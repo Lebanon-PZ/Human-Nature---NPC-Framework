@@ -8188,3 +8188,24 @@ One small string to save, nothing to go through, and you can read it yourself in
 **What went wrong.** In the game nobody did anything, and at the desk all was green. The mod keeps count of how many bases there are, so that asking costs nothing. The count was taken before the first base was made, and nobody told it to count again. At the desk the base was always there first. The check now asks once *before*. When something is remembered, find everybody who changes it.
 
 **Try it.** Paint somebody's night as work and their day as sleep, and make them a guard.
+
+## 288. Joining two halves that never met (v0.3.40)
+
+**What we built.** The Trade tab: your people take goods out of the trade stall, walk to another group, swap, and bring home what they got.
+
+**The problem.** One chat had written trade between groups far away, on paper: numbers and lists, no bodies. Another had written the base: real people, real crates. The paper side refused to send anybody from a house you stand in, and that is the only house you would ever send them from.
+
+**The idea: hand over at the edge.** Near you they are bodies with a goal (`trek`): fetch, wait for each other, walk off. The moment the last of them is out of the world that is loaded round you, the same people become an errand on paper:
+
+```lua
+for i = 1, #all do if HN.RT.bodies[all[i].id] ~= nil then return end end   -- not all of them yet
+local trip = Envoy.start(t.gid, t.k, t.to, all, data, now, { x = rec.x, y = rec.y })
+```
+
+Neither half had to learn how the other works. Only the edge between them had to be written.
+
+**What went wrong.** Nearly everything on the way home. The test put them beside the player ("the road cut short"), and passed. A second pair of eyes asked: and who walks them in? Nobody did. While you stayed at home they would have stood 90 tiles off for ever. And their old order to walk away was still in the save, so once home they went off again. A test that skips a part says nothing about that part. It walks all of it now.
+
+**Whose is it?** On the way home they carry their own hammer and your bandages. So everything they had when they left gets a mark (`x.ow = true`). What has no mark when they come back is the base's. Marking the few things you know is easier than following the many you don't.
+
+**Try it.** In `HN_Deal.lua`, set `Deal.THINGS` to 2, and see what a poor trade looks like.

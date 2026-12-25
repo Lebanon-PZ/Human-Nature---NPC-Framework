@@ -4,7 +4,7 @@
 -- New checks go in a function of their own, called at the end.
 
 local HN
-local GROUP_MODS = { "Group", "Commons", "Envoy", "Barter", "War", "GroupCheck" }
+local GROUP_MODS = { "Group", "Commons", "Envoy", "Barter", "War", "GroupCheck", "Deal" }
 ONLY_GROUP = ONLY_GROUP -- (a check may ask for fewer of the files: { Group = true })
 
 -- A fresh session with the group files on top of the mod.
@@ -966,7 +966,7 @@ local function groupsG5()
     G, C, E, Bt, S, Ca, Gr, Gv = HN.Group, HN.Commons, HN.Envoy, HN.Barter, HN.Store, HN.Carry, HN.Grudge, HN.Give
     stock(ga, "Base.Bandage", 12); stock(gb, "Base.Bandage", 12)
     local c8 = { entry("Base.Apple"), entry("Base.Apple") }
-    H.expect(select(4, Bt.offer(ga, gb, c8, "food", "care", G.now())) == "worth", "their last apples for bandages they have plenty of: the callers would not, whatever the hosts put down")
+    H.expect(select(4, Bt.offer(ga, gb, c8, "food", "care", G.now())) == "dear", "their last apples for bandages they have plenty of: the callers would not, whatever the hosts put down")
 
     -- friends give a better price; a feared side gets one too, and it is held against it
     A, B, ga, gb = fresh(53000)
@@ -1805,6 +1805,138 @@ local function groupsReview()
     HN.removeAll()
 end
 
+---------------------------------------------------------------------------
+-- v0.3.40: you deal with other groups, out of the base you stand in (HN_Deal)
+---------------------------------------------------------------------------
+local function groupsDeal()
+    session()
+    farLand = function(x, y) return math.abs(x - player:getX()) > 76 or math.abs(y - player:getY()) > 76 end -- (as far as a big screen loads)
+    local G, C, E, Bt, S, Ca, B, Z, D, RT, Go, W = HN.Group, HN.Commons, HN.Envoy, HN.Barter, HN.Store, HN.Carry, HN.Base, HN.Zone, HN.Deal, HN.RT, HN.Goals, HN.War
+    HN.Commons.SHORT.water = function() return 0 end
+    HN.Commons.SHORT.arms = function() return 0 end
+    H.expect(D ~= nil, "(it is there)")
+    local sm = ScriptManager; ScriptManager = { instance = { getItem = function(_, t) return { getDisplayCategory = function() return t == "Base.Apple" and "Food" or t == "Base.Bandage" and "Bandage" or "Tool" end } end } }
+    local you = "player"
+    HN.Grudge.key = function(p) return you end
+    -- your house, two who live with you, a base with a trade stall and a drop box
+    local hh = HN.House.found({ b = "yours", x = 100, y = 100, z = 0, q = 20 }, nil)
+    S.houses("hh")[hh].you = { player = true }
+    local m1, m2 = person({ nerve = 70 }, nil, 101, 101), person({ nerve = 60 }, nil, 102, 101)
+    for _, r in ipairs({ m1, m2 }) do r.home = { b = "yours", x = 100, y = 100, z = 0, q = 20 } HN.House.moveIn(r, hh, "love", you) r.home = { b = "yours", x = 100, y = 100, z = 0, q = 20 } end
+    G.sync()
+    local gy = G.of(you)
+    H.expect(gy ~= nil and G.isYours(gy) and m1.grp == gy, "you and those who live with you are a group")
+    B.all().b1 = { who = you, n = "Mill", at = 0, x = 100, y = 100, areas = { { 90, 90, 115, 115 } }, b = { yours = { 95, 95, 105, 105, k = "house" } }, parts = {} }
+    B.touch("b1")
+    local base = B.get("b1")
+    -- people down the road
+    local A = { person(nil, true, 400, 100), person(nil, nil, 400, 100) }
+    household(A[1], A[2])
+    G.sync()
+    local ga = A[1].grp
+    local now = HN.Places.now()
+    H.expect(#D.known(you, 100, 100) == 0 and D.no("b1", you, ga, "trade") == "nohome", "nobody knows of them yet")
+    HN.Meet.face(m1, A[1].id, now); HN.Meet.face(A[1], m1.id, now)
+    H.expect(#D.known(you, 100, 100) == 1 and D.known(you, 100, 100)[1].home == nil and D.no("b1", you, ga, "gift") == "nohome", "a face is known, but not where they live")
+    HN.Meet.face(m1, A[1].id, now).h = A[1].home.b
+    H.expect(D.home(you, ga) ~= nil and D.known(you, 100, 100)[1].d2 == 90000 and D.word(you, ga) == "nothing", "now it is: three hundred steps away, strangers")
+    H.expect(D.no("b1", you, ga, "trade") == "nostall", "no trade stall")
+    local stall, box = cupboard("crate", 100, 98, 110), cupboard("crate", 100, 94, 110)
+    local at = {}
+    for i, r in ipairs({ m1, m2 }) do
+        at[r.id] = { x = 100.5 + i, y = 108.5 }
+        local q = at[r.id]
+        RT.bodies[r.id] = { getX = function() return q.x end, getY = function() return q.y end, getZ = function() return 0 end, faceLocationF = function() end, getCurrentSquare = function() return getCell():getGridSquare(math.floor(q.x), math.floor(q.y), 0) end }
+        HN.Paper.bodies = RT.bodies
+    end
+    H.expect(B.set("b1", "store", 98, 110, 0, "trade") == true and B.set("b1", "store", 94, 110, 0, "drop") == true, "a stall and a drop box")
+    H.expect(D.no("b1", you, ga, "trade") == "stallempty" and D.no("b1", you, ga, "gift") == "stallempty" and D.no("b1", you, ga, "ask") == nil, "nothing in the stall: nothing to trade, but they can ask")
+    for _ = 1, 12 do stall.items[#stall.items + 1] = instanceItem("Base.Apple") end
+    stock(ga, "Base.Bandage", 12)
+    H.expect(D.no("b1", you, ga, "trade") == nil, "apples in it: they can go")
+    local l = D.goers(base, ga, "trade"); H.expect(#l == 2 and l[1].no == nil and l[1].r == m1, "who would go, the readiest first")
+    m2.party = { w = you, at = 1, why = "love" }; H.expect(D.goers(base, ga, "trade")[2].no == "party" and D.no("b1", you, ga, "raid") == "few", "who goes with you does not go there; and one alone raids nobody"); m2.party = nil
+    -- off they go
+    local clock = HN.now() + 1000
+    local realNow, realGo, realStand, realMeal, realStop, realHalt = HN.now, Go.go, HN.Places.standBeside, HN.Meal.start, HN.Meal.stop, HN.Walk.halt
+    HN.now = function() return clock end
+    Go.go = function(body, rec, st, g, x, y) at[rec.id].x, at[rec.id].y = x + 0.5, y + 0.5 end
+    HN.Places.standBeside = function(x, y) return x, y + 1 end
+    HN.Meal.start, HN.Meal.stop, HN.Walk.halt = function() end, function() end, function() end
+    give(m1, "Base.Hammer", 1) -- (something of their own)
+    local ok, why = D.send("b1", you, ga, "trade", nil, "care")
+    H.expect(ok == true and m1.trek ~= nil and m2.trek ~= nil and base.news[1].k == "sent_trade" and D.no("b1", you, ga, "trade") == "out", "sent: both, and nobody else meanwhile (" .. tostring(why) .. ")")
+    local goal = Go.byName.trek
+    H.expect(goal.score(m1, RT.walkState(m1.id)) == D.SCORE, "it comes before all work")
+    local g = { [m1.id] = { name = "trek", goal = goal }, [m2.id] = { name = "trek", goal = goal } }
+    for _ = 1, 40 do
+        clock = clock + 1000
+        for _, r in ipairs({ m1, m2 }) do if RT.bodies[r.id] ~= nil and r.trek ~= nil then goal.own(RT.bodies[r.id], r, RT.walkState(r.id), g[r.id], clock) r.x, r.y = math.floor(at[r.id].x), math.floor(at[r.id].y) end end
+        for _, r in ipairs({ m1, m2 }) do if at[r.id].x > 163 then RT.bodies[r.id] = nil if r.trek ~= nil then r.goalX, r.goalY, r.goalZ = 190, 100, 0 end end end
+        D.step(clock)
+    end
+    H.expect(#stall.items == 12 - D.THINGS and Ca.count(m1, "Base.Apple") == 4 and Ca.count(m2, "Base.Apple") == 4, "each took a share out of the stall (" .. #stall.items .. " left)")
+    local t = E.busy(gy)
+    H.expect(m1.trek == nil and t ~= nil and t.k == "trade" and #t.who == 2 and #E.cargo(t) == 8 and t.d.kind == "food" and t.d.want == "care", "out of sight: an errand now, with the goods marked")
+    H.expect(m1.pp ~= nil and m1.pp.trip == t.id, "and they are on the road"); H.expect(m1.goalX == nil and m2.goalX == nil, "their walk off your land is over: they do not go on with it when they are home again")
+    errands(12)
+    H.expect(E.busy(gy) == nil and Bt.last.res == "swap" and C.count(ga, "Base.Apple") == Bt.last.give, "they swapped, and are on their way home (" .. tostring(Bt.last ~= nil and Bt.last.res) .. ")")
+    H.expect(base.news[#base.news].k == "res_swap" and G.slot(gy, ga).log[1].res == "swap" and D.wares(you, ga).has.care == true, "that is news at home, and it is known now what they have")
+    local bs, own = 0, 0 for _, r in ipairs({ m1, m2 }) do Ca.best(r, function(x) if x.bs then bs = bs + 1 elseif x.t == "Base.Hammer" then own = own + 1 end return nil end) end
+    H.expect(bs == Bt.last.get + 8 - Bt.last.give and own == 1, "what they bring is the base's, what was theirs is theirs (" .. bs .. ")")
+    -- home
+    H.expect(m1.trek ~= nil and m1.trek.stage == "back" and m1.pp == nil and m1.x > 170, "over: they are on their way back, not home yet (" .. m1.x .. ")")
+    D.step(clock); hours(0.2); D.step(clock); local x1 = m1.x; H.expect(x1 < 400 and x1 > 100, "nearer by the minute (" .. x1 .. ")")
+    hours(6) D.step(clock) D.step(clock)
+    H.expect(m1.x < 170 and D.ground(m1.x, m1.y) and m1.trek ~= nil, "as far as the land round you, and no further by themselves: from here on you see them (" .. m1.x .. ")")
+    for i, r in ipairs({ m1, m2 }) do at[r.id].x, at[r.id].y = r.x + 0.5, r.y + 0.5; HN.Paper.arrive(r); local q = at[r.id]; RT.bodies[r.id] = { getX = function() return q.x end, getY = function() return q.y end, getZ = function() return 0 end, faceLocationF = function() end, getCurrentSquare = function() return getCell():getGridSquare(math.floor(q.x), math.floor(q.y), 0) end } end
+    for _, r in ipairs({ m1, m2 }) do local gb9 = { name = "trek", goal = goal } H.expect(goal.score(r, RT.walkState(r.id)) == D.SCORE, "they walk in") for _ = 1, 6 do clock = clock + 3000 if r.trek ~= nil then goal.own(RT.bodies[r.id], r, RT.walkState(r.id), gb9, clock) end end H.expect(r.trek == nil and B.kindAt("b1", at[r.id].x, at[r.id].y) == "main", "home") r.x, r.y = math.floor(at[r.id].x), math.floor(at[r.id].y) end
+    clock = clock + 1000; D.step(clock)
+    H.expect(m1.haul ~= nil and Ca.count(m1, "Base.Bandage") == 0, "back on your land: it is in their arms, for the stores")
+    for _, r in ipairs({ m1, m2 }) do local gs = { name = "sort", goal = Go.byName.sort } for _ = 1, 30 do clock = clock + 1000 if r.haul ~= nil then Go.byName.sort.own(RT.bodies[r.id], r, RT.walkState(r.id), gs, clock) end end end
+    H.expect(box.count("Base.Bandage") == Bt.last.get and box.count("Base.Apple") == 8 - Bt.last.give, "into the drop box with it (" .. box.count("Base.Bandage") .. " bandages, " .. box.count("Base.Apple") .. " apples)")
+    H.expect(#stall.items + box.count("Base.Apple") + C.count(ga, "Base.Apple") == 12 and box.count("Base.Bandage") + C.count(ga, "Base.Bandage") == 12, "nothing is made and nothing is lost")
+
+    -- (what the second reader found) goods of one kind
+    stall.items[#stall.items + 1] = instanceItem("Base.Hammer"); for _ = 1, 6 do stall.items[#stall.items + 1] = instanceItem("Base.Apple") end
+    H.expect(D.goods(base, ga) == "food", "of a mixed stall they take one kind")
+    -- a sleeper is not sent, and what is in the stall is nobody's dinner
+    local as = HN.Needs.asleep; HN.Needs.asleep = function(r) return r == m2 end; local sl = nil for _, q in ipairs(D.goers(base, ga, "trade")) do if q.r == m2 then sl = q.no end end; H.expect(sl == "asleep", "somebody asleep is not sent"); HN.Needs.asleep = as
+    H.expect(Z.may(m1, "food", 98, 110, 0) == false and Z.may(m1, "food", 94, 110, 0) == true, "nobody eats out of the trade stall")
+    -- you go after them: they are there, and go on
+    D.send("b1", you, ga, "trade", nil, "care"); g[m1.id], g[m2.id] = { name = "trek", goal = goal }, { name = "trek", goal = goal }
+    local kept = { [m1.id] = RT.bodies[m1.id], [m2.id] = RT.bodies[m2.id] }
+    for _ = 1, 60 do clock = clock + 1000 for _, r in ipairs({ m1, m2 }) do if RT.bodies[r.id] ~= nil and r.trek ~= nil then goal.own(RT.bodies[r.id], r, RT.walkState(r.id), g[r.id], clock) r.x, r.y = math.floor(at[r.id].x), math.floor(at[r.id].y) end end for _, r in ipairs({ m1, m2 }) do if at[r.id].x > 163 then RT.bodies[r.id] = nil end end D.step(clock) end
+    local t2 = E.busy(gy); H.expect(t2 ~= nil and getCell():getGridSquare(m1.x, m1.y, 0) == nil and Ca.count(m1, "Base.Hammer") + Ca.count(m2, "Base.Hammer") == 1, "(on the road again, out of the world round you; only apples and the one hammer of their own)")
+    local had = #E.cargo(t2); HN.Paper.arrive(m1); H.expect(E.busy(gy) == nil and m1.trek ~= nil and m2.trek ~= nil and m1.trek.stage == "out" and m2.pp == nil and base.news[#base.news].k == "sent_trade", "you come up behind them: they go on in person, nothing is broken off")
+    for _ = 1, 3 do clock = clock + 10000 D.step(clock) end; t2 = E.busy(gy); H.expect(t2 ~= nil and #E.cargo(t2) == had, "and out of sight again it is the same errand, with the same goods (" .. had .. ")")
+    errands(12); for _ = 1, 40 do hours(0.5) D.step(clock) end; for _, r in ipairs({ m1, m2 }) do r.trek, r.pp, r.haul = nil, nil, nil; Ca.best(r, function(x) x.bs = nil return nil end) RT.bodies[r.id] = kept[r.id] at[r.id].x, at[r.id].y = 101.5, 108.5 end
+    -- nothing in the stall any more when they come to it
+    D.send("b1", you, ga, "gift", { m1.id }); local was = stall.items; stall.items = {}; g[m1.id] = { name = "trek", goal = goal }; for _ = 1, 4 do clock = clock + 1000 if m1.trek ~= nil then goal.own(RT.bodies[m1.id], m1, RT.walkState(m1.id), g[m1.id], clock) end end; H.expect(m1.trek == nil and base.news[#base.news].k == "empty", "emptied meanwhile: they do not go with empty hands"); for i = 1, #was do stall.items[i] = was[i] end
+    -- a truce broken
+    E.makeTruce(gy, ga, G.now()); H.expect(D.no("b1", you, ga, "demand") == nil, "(a truce does not hold your hand)"); D.done({ id = "tx", k = "demand", from = gy, to = ga, who = { m1.id }, d = { you = "b1" }, x = 1, y = 1 }, "gave"); H.expect(E.truce(gy, ga) == nil and D.word(you, ga) ~= "good", "taking from them under a truce ends it"); m1.trek = nil
+    D.done({ id = "ty", k = "raid", from = gy, to = ga, who = { m1.id }, d = { you = "b1" }, x = 1, y = 1 }, "lost"); H.expect(base.news[#base.news].k == "res_beaten", "a raid that failed: beaten off, not dead"); m1.trek = nil
+    -- hurt, or with no marks at all in the base: what is in their arms is put away all the same
+    m1.haul = { { e = entry("Base.Apple"), s = "food" } }; local pt = base.parts; base.parts = nil; H.expect(Go.byName.sort.score(m1, RT.walkState(m1.id), 0, 100, 100) > 0, "nothing marked in the base: they still put it down"); base.parts, m1.haul = pt, nil
+
+    -- called back in time
+    D.send("b1", you, ga, "gift", { m1.id }); g[m1.id] = { name = "trek", goal = goal }
+    for _ = 1, 4 do clock = clock + 1000 goal.own(RT.bodies[m1.id], m1, RT.walkState(m1.id), g[m1.id], clock) end
+    H.expect(Ca.count(m1, "Base.Apple") > 0 and m2.trek == nil, "(one with a gift)"); H.expect(D.callBack("b1") == 1 and m1.trek == nil and m1.haul ~= nil and Ca.count(m1, "Base.Apple") == 0, "called back: the apples go back into the stores"); m1.haul = nil
+    -- taken along by you
+    D.send("b1", you, ga, "ask", { m1.id }, "food"); m1.party = { w = you, at = 1, why = "love" }; D.step(clock); H.expect(m1.trek == nil, "you take them along: they do not go there"); m1.party = nil
+    -- you have seen where they live
+    H.expect(D.home(you, ga) ~= nil, "(known)"); for _, r in ipairs({ m1, m2 }) do for _, f in pairs(r.met or {}) do f.h = nil end end; H.expect(D.home(you, ga) == nil, "(not any more)")
+    A[1].x, A[1].y = 400, 100; RT.bodies[A[1].id] = { getX = function() return 401 end, getY = function() return 101 end, getZ = function() return 0 end }
+    HN.Meet.face(A[1], you, now); D.look({ getX = function() return 395 end, getY = function() return 100 end }); H.expect(D.home(you, ga) ~= nil, "you saw one of them at their door: now you know"); RT.bodies[A[1].id] = nil
+
+    HN.now, Go.go, HN.Places.standBeside, HN.Meal.start, HN.Meal.stop, HN.Walk.halt = realNow, realGo, realStand, realMeal, realStop, realHalt
+    nothingFailed({ "group", "commons", "envoy", "barter", "war", "deal", "zone" })
+    farLand = nil
+    B.giveUp("b1"); ScriptManager = sm
+    HN.removeAll()
+end
+
 do
     local ok, err = pcall(groupsG1)
     H.expect(ok, "groups G1 ran to the end (" .. tostring(err) .. ")")
@@ -1822,6 +1954,8 @@ do
     H.expect(ok, "the review's checks ran to the end (" .. tostring(err) .. ")")
     ok, err = pcall(groupsG7)
     H.expect(ok, "groups G7 (the self-test) ran to the end (" .. tostring(err) .. ")")
+    ok, err = pcall(groupsDeal)
+    H.expect(ok, "dealing with groups ran to the end (" .. tostring(err) .. ")")
     ok, err = pcall(groupsMonth)
     H.expect(ok, "the made-up month ran to the end (" .. tostring(err) .. ")")
 end

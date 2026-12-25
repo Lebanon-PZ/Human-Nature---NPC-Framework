@@ -190,6 +190,23 @@ end
 function Farm.spot(rec)
     local h, cell = rec.home, getCell()
     local best, bestD = nil, nil
+    -- (v0.3.40) you marked a garden: there, and nowhere else
+    local _, base = nil, nil
+    if HN.Watch ~= nil then _, base = HN.Watch.base(rec) end
+    local rooms = base ~= nil and HN.Base.parts(base, "garden") or {}
+    for i = 1, #rooms do
+        local a = rooms[i]
+        for x = a.x, a.x2 do
+            for y = a.y, a.y2 do
+                local sq = cell:getGridSquare(x, y, 0)
+                if sq ~= nil and sq:isOutside() and ISFarmingMenu.canDigHereSquare(sq) then
+                    local d = HN.dist2(h.x, h.y, x, y)
+                    if bestD == nil or d < bestD then best, bestD = { x = x, y = y, z = 0 }, d end
+                end
+            end
+        end
+    end
+    if #rooms > 0 then return best end
     for r = 1, Farm.R do
         for dx = -r, r do
             for dy = -r, r do

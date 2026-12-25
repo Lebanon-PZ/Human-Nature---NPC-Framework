@@ -158,6 +158,10 @@ function Work.scan(id, base, now, fresh)
         for i = 1, HN.Zone ~= nil and base.parts ~= nil and #base.parts or 0 do
             local p = base.parts[i]
             if p.k == "mineonly" then s.go.mine = true end
+            if p.k == "store" and p.s == "trade" then -- (v0.3.40: what is in the trade stall is to be traded)
+                s.go.stall = s.go.stall or {}
+                s.go.stall[p.x .. "," .. p.y .. "," .. p.z] = true
+            end
             if not p.far then floors[p.z] = true end
         end
         s.go.floors = {}
@@ -183,7 +187,7 @@ function Work.scan(id, base, now, fresh)
                 local z = g.floors[q]
                 local sq = cell:getGridSquare(x, y, z)
                 if sq ~= nil then
-                    look(sq, x, y, z, g.list, theirs or g.mine and HN.Zone.inRoom(base, "mineonly", x, y, z) ~= nil or nil, g)
+                    look(sq, x, y, z, g.list, theirs or g.stall ~= nil and g.stall[x .. "," .. y .. "," .. z] or g.mine and HN.Zone.inRoom(base, "mineonly", x, y, z) ~= nil or nil, g)
                     local dead = sq:getDeadBodys()
                     if dead ~= nil and dead:size() > 0 then g.dead[#g.dead + 1] = { x = x, y = y, z = z } end
                     local bed = Places.onSquare(sq, "bed")

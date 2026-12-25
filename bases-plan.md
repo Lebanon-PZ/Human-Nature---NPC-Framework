@@ -40,6 +40,7 @@ Joe: "I want it more like jeems, but don't remove features. Needs to be pretty a
 | B7 | **Stores and rooms** (v0.3.32) | A store for each kind of thing, a drop box that is sorted; the crew's beds, a sick bay, rooms that are only yours; posts with names, a patrol; the alarm |
 | B8 | **Work** (v0.3.32) | A dump for the dead, a woodlot, and work to give people |
 | B9 | **The hub** (v0.3.32) | An overview with news, and hours of the day for each of your people |
+| B10 | **Dealing with others** (v0.3.40) | A tab for trade: swap with whoever is near, send people to a group you know (trade, gift, ask, peace, warn, demand, raid); a trade stall; a garden |
 
 Joe, the same day: "keep making it a little more like Jeems, needs more functionality. This ui is the hub of your entire base, trading, etc". Trading with other groups needs the groups work of the night (`night/all`): its engine is done and has no screen. That tab is built where the two are joined.
 

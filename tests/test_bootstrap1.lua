@@ -11575,7 +11575,7 @@ local function section50()
                 "job " .. name .. " has a call rate: " .. tostring(job.rate))
         end
     end
-    H.expect(#names == 36, "36 background jobs registered (a base: two; homes; radio: air.step, come.step; weather: once a game minute; v0.3.3: the sweep just after loading) (" .. #names .. ")")
+    H.expect(#names == 37, "37 background jobs registered (a base: three; homes; radio: air.step, come.step; weather: once a game minute; v0.3.3: the sweep just after loading) (" .. #names .. ")")
     H.expect(#(handlers.OnTick or {}) == 1, "one OnTick hook in the whole mod")
     for _, name in ipairs({ "sense.update", "sound.hear", "flee.update", "sound.steps", "walk.step" }) do
         H.expect(S.jobs[name] ~= nil and S.jobs[name].perNpc, name .. " is per survivor, staggered")
@@ -36933,7 +36933,7 @@ local function section156()
     H.expect(has("card_of<2>") and has("card_tool") and has("card_you"), "point at one: what it takes, what there is of it, who can (" .. table.concat(drew, "|"):sub(-160) .. ")")
     -- by the mouse: tabs, kinds, pictures
     U.dock.mx, U.dock.my = U.tabAt[2][1] + 4, 5; U.dock:onMouseDown() U.dock:onMouseUp(U.dock.mx, U.dock.my); draw()
-    H.expect(U.tab == "zones" and names() == "store arms ammo meds tools mats clothes drop beds sick mineonly post patrol dump wood more yard", "a click on a tab (" .. U.tab .. ": " .. names() .. ")")
+    H.expect(U.tab == "zones" and names() == "store arms ammo meds tools mats clothes drop trade beds sick mineonly post patrol dump garden wood more yard", "a click on a tab (" .. U.tab .. ": " .. names() .. ")")
     U.go("build"); draw(); U.dock:onMouseDown() U.dock:onMouseUp(L.kindX + 3, L.tabH + L.pad + L.kindH * 4 + 3); draw()
     H.expect(U.kind == "floor" and names() == "Floor", "a click on a kind (" .. U.kind .. ")")
     U.dock.over = false
@@ -37059,6 +37059,23 @@ local function section156()
     hx(8); U.dock:onMouseDown(U.dock.mx, U.dock.my) draw() hx(17) draw() U.dock:onMouseUp(U.dock.mx, U.dock.my) draw(); H.expect(r3.hours == "aaaaaaaawwwwwwwwwwaaaaaa", "dragged from eight to five: work (" .. tostring(r3.hours) .. ")")
     hx(3); draw(); H.expect(r3.hours == "aaaaaaaawwwwwwwwwwaaaaaa", "let go: no more is painted"); U.pickKind(4); U.fill(); H.expect(Hm.brush == "s", "sleep"); hx(0); U.dock:onMouseDown(U.dock.mx, U.dock.my) hx(5) draw() U.dock:onMouseUp(U.dock.mx, U.dock.my); H.expect(r3.hours == "ssssssaawwwwwwwwwwaaaaaa", "and the night")
     U.pickKind(1); U.dock.mx = U.ownAt[1] + 5; U.dock:onMouseDown(U.dock.mx, U.dock.my) U.dock:onMouseUp(U.dock.mx, U.dock.my); H.expect(r3.hours == nil, "a click on the name: the whole day"); U.dock.over = false
+    -- (v0.3.40) other people: near you, and groups
+    for _, m in ipairs({ "HN_Deal", "HN_BaseTrade" }) do package.loaded["HumanNature/" .. m] = nil end
+    local Tr = require "HumanNature/HN_BaseTrade"; local De, Gp = HN.Deal, HN.Group
+    H.expect(table.concat(U.order, " ") == "home build zones people hours stores trade plans land", "a tab for trade, beside the stores (" .. table.concat(U.order, " ") .. ")")
+    local kd = { De.known, De.word, De.home, De.goers, De.no, De.send, De.stall, De.busy, De.gid, Gp.get, Gp.name, Gp.isYours }
+    local sent, hm, no9 = nil, { x = 39100, y = 38900, b = "Z" }, nil
+    De.known = function() return { { id = "grp7", home = hm, d2 = 20000 }, { id = "grp8" } } end; De.word = function(_, s9) return s9 == "grp7" and "good" or "wary" end; De.home = function() return hm end; De.gid = function() return nil end
+    De.goers = function() return { { r = r3, v = 9 } } end; De.no = function(_, _, _, k9, ids) return no9 or #ids == 0 and "nobody" or nil end; De.send = function(b9, k9, s9, w9, i9, a9) sent = table.concat({ b9, s9, w9, #i9, tostring(a9) }, " ") return true end
+    De.stall = function() return { { item = { getFullType = function() return "Base.Apple" end } }, { item = { getFullType = function() return "Base.Apple" end } } }, true end; De.busy = function() return BUSY156 == true end; Gp.get = function() return {} end; Gp.name = function(g9) return "folk of " .. g9 end; Gp.isYours = function() return false end
+    U.go("trade"); draw(); H.expect(names() == "g_grp7 g_grp8?" and has("folk of") and has("grp7") and has("standshort_good") and U.kindList == nil, "the groups you know, whose house nobody knows pale (" .. names() .. ")")
+    H.expect(Tr.where(hm) == "IGUI_HNB_deal_way<IGUI_HNB_dir_ne>", "which way, and how far (" .. Tr.where(hm) .. ")")
+    pick("g_grp7"); draw(); H.expect(names() == "back k_trade k_gift k_ask k_truce k_warn k_demand k_raid send w_" .. r3.id and U.kindList[1] == "food" and U.want == "food", "one of them: what for, who goes, what you are after (" .. names() .. ")")
+    U.pickKind(3); U.fill(); pick("send"); H.expect(sent == id .. " grp7 trade 1 care", "sent to trade for medicine (" .. tostring(sent) .. ")")
+    pick("k_gift"); draw(); H.expect(Tr.k == "gift" and U.kindList == nil, "a gift: nothing is asked for it"); pick("w_" .. r3.id); H.expect(string.find(names(), "send?!", 1, true) ~= nil, "ticked off: nobody left to send (" .. names() .. ")"); pick("w_" .. r3.id); H.expect(string.find(names(), "send?!", 1, true) == nil, "and on again")
+    no9 = "nostall"; sent = nil; U.fill(); pick("send"); H.expect(sent == nil, "can't be done: nothing is sent"); no9 = nil; BUSY156 = true; U.fill(); H.expect(string.find(names(), "callback", 1, true) ~= nil, "on their way: they can be called back"); BUSY156 = nil
+    pick("back"); H.expect(Tr.side == nil and names() == "g_grp7 g_grp8?", "back to all of them"); De.known = function() return {} end; U.fill(); H.expect(names() == "nogroups?!", "nobody known: that is said")
+    De.known, De.word, De.home, De.goers, De.no, De.send, De.stall, De.busy, De.gid, Gp.get, Gp.name, Gp.isYours = unpack(kd, 1, 12); for i, k9 in ipairs(U.order) do if k9 == "trade" then table.remove(U.order, i) end end; U.go("hours")
     HN.Store.houses("hh").h8 = nil; S.remove(r3.id); HN.House.touch(); HN.Work.supply[id] = nil; draw(); H.expect(has("none_people"), "(nobody)"); table.remove(U.order, 1); for i, k9 in ipairs(U.order) do if k9 == "hours" then table.remove(U.order, i) end end
     getCell, HN.Body.isStandable = gcr, str; for i = #(b.parts or {}), 1, -1 do table.remove(b.parts, i) end; B.touch(id); U.go("land")
     -- the floor plan
@@ -38161,7 +38178,7 @@ local function section164()
     local how = run(l[2], "chop", 400)
     local logs = 0 for _, i in ipairs(meds.l) do if i.t == "Base.Log" then logs = logs + 1 end end
     H.expect(trees[k3(39034, 39004)] == nil and trees[k3(39038, 39004)] == nil and logs == 6, "both felled, and all six logs in the store for materials (" .. tostring(how) .. ", " .. logs .. ")")
-    H.expect(#l[2].rec.inv == 0 and l[2].rec.haul ~= nil and l[2].rec.haul[1].e.t == "Base.Axe", "the axe is not theirs: it is brought back"); l[2].rec.gNo = nil; run(l[2], "sort", 40); local where = nil for k, q9 in pairs(lying) do for _, w in ipairs(q9) do if w.it.t == "Base.Axe" then where = k end end end; H.expect(l[2].rec.haul == nil and where ~= nil and B.kindAt("b1", tonumber(string.match(where, "^(%d+)")), tonumber(string.match(where, " (%d+) "))) == "main", "no store for tools: laid down in the house, not in the woods (" .. tostring(where) .. ")")
+    H.expect(#l[2].rec.inv == 0 and l[2].rec.haul ~= nil and l[2].rec.haul[1].e.t == "Base.Axe", "the axe is not theirs: it is brought back"); l[2].rec.gNo = nil; run(l[2], "sort", 40); H.expect(l[2].rec.haul == nil and string.find(holds(drop), "Axe", 1, true) ~= nil, "no store for tools: into the drop box, not left in the woods (" .. holds(drop) .. ")")
     rest0(); Wo.supply.b1 = { list = {}, at = clock, done = true, dead = {} }; Wo.supply.b1.list["Base.Log"] = { { x = 1, y = 1, z = 0, n = 60 } }; arms.AddItem(nil, item("Base.Axe")); Wo.supply.b1.list["Base.Axe"] = { { x = 38996, y = 38996, z = 0, n = 1, box = true } }
     H.expect(score(l[2], "chop") < 5, "sixty logs about: no hurry (" .. score(l[2], "chop") .. ")")
 

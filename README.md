@@ -301,6 +301,8 @@ What a base is for (v0.3.32; `HN_Zone.lua`, `HN_Watch.lua`): under Zones you say
 
 At a glance (v0.3.32; `HN_BaseHome.lua`): the base mode opens on an overview: people, days of food, beds, guards, weapons, rounds, medicine, plans, the dead on your land, each a click away from its tab; what happened lately; what everybody is doing. Under Hours you paint each one's day: work, free time, sleep. Work hours put work first, free hours are theirs, and in their hours of sleep a little tired is enough to go to bed. Hunger, thirst, fear and wounds still come first. Cost: the open tab only.
 
+Dealing with other groups (v0.3.40; `HN_Deal.lua`, `HN_BaseTrade.lua`): the base mode has a tab for it. Swap with whoever stands near you, call people on the radio, or send your own people to a group you know: to trade, with a gift, to ask for help, to make peace, to warn them, to demand or to raid. What you would swap lies in a cupboard you marked as the trade stall. They take it out themselves, walk off, and come home with what they got, which goes into your stores. Nobody can be sent where none of you knows the way, and nobody goes who does not want to. Also new here: a garden you mark, and the work of a farmer. Cost: a compare a second for each survivor near you; the tab while it is open. Test: "Trade test" on the Routes page.
+
 Loaded line: `[HumanNature] loaded v0.3.40`.
 
 Everything below this line was written for the 0.1 builds (walking, doors, sight, sound) and is kept as it was.

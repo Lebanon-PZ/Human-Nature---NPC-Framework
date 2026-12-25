@@ -341,7 +341,9 @@ function Envoy.cargo(t, who)
     end
     return out
 end
+Envoy.finished = nil -- (v0.3.40) fn(t, res): it is over; what they carry still has its mark (HN_Deal)
 local function finish(t, res)
+    if Envoy.finished ~= nil then Envoy.finished(t, res or t.res) end
     for i = 1, #t.who do
         local r = Store.get(t.who[i])
         if r ~= nil then Carry.best(r, function(x) if x.cg == t.id then x.cg = nil end return nil end) end
@@ -351,10 +353,12 @@ local function finish(t, res)
     did(t, res or t.res)
 end
 
+Envoy.finish = finish
 -- Send people. who: records. data: what the errand is about. Returns the trip, or nil and why:
 -- "home" (no house to set out from), "where" (nowhere to go), "far", "near" (an end is on loaded
 -- ground), "busy".
-function Envoy.start(gid, kind, to, who, data, now)
+-- from: { x, y } they are on their way already, from there (HN_Deal: sent off from a base you stand in).
+function Envoy.start(gid, kind, to, who, data, now, from)
     now = now or Group.now()
     local home, dest = Group.home(gid), Envoy.place(to)
     to = Group.side(to) -- (where those people are now)
@@ -362,9 +366,9 @@ function Envoy.start(gid, kind, to, who, data, now)
     if home == nil then return nil, "home" end
     if dest == nil then return nil, "where" end
     if Envoy.busy(gid) ~= nil then return nil, "busy" end
-    local d = math.sqrt(HN.dist2(home.x, home.y, dest.x, dest.y))
+    local d = math.sqrt(HN.dist2(from ~= nil and from.x or home.x, from ~= nil and from.y or home.y, dest.x, dest.y))
     if d > Envoy.REACH then return nil, "far" end
-    if loaded(home.x, home.y) or loaded(dest.x, dest.y) then return nil, "near" end
+    if from == nil and loaded(home.x, home.y) or loaded(dest.x, dest.y) then return nil, "near" end
     local walk = Paper.walkMinutes(d)
     local t = { id = nextId("t"), k = kind, from = gid, to = to, who = {}, at = now, arrive = now + walk, stage = "out", walk = walk,
         x = dest.x, y = dest.y, z = dest.z or 0, fx = home.x, fy = home.y, fz = home.z or 0, d = data or {} }

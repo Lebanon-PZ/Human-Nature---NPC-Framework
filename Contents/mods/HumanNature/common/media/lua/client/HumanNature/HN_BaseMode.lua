@@ -83,12 +83,14 @@ BM.ZONES = {
     { k = "store", s = "mats", pic = "mats", c = { 0.73, 0.54, 0.33 }, head = "stores" },
     { k = "store", s = "clothes", pic = "clothes", c = { 0.71, 0.54, 0.75 }, head = "stores" },
     { k = "store", s = "drop", pic = "drop", c = { 0.93, 0.90, 0.82 }, head = "stores" },
+    { k = "store", s = "trade", pic = "trade", c = { 0.60, 0.80, 0.88 }, head = "stores" },
     { k = "beds", room = true, pic = "beds", c = { 0.37, 0.62, 0.88 }, head = "places" },
     { k = "sick", room = true, pic = "sick", c = { 0.40, 0.80, 0.74 }, head = "places" },
     { k = "mineonly", room = true, pic = "mineonly", c = { 0.81, 0.78, 0.68 }, head = "places" },
     { k = "post", pic = "post", c = { 0.94, 0.82, 0.31 }, head = "places" },
     { k = "patrol", pic = "patrol", c = { 0.96, 0.70, 0.20 }, head = "places" },
     { k = "dump", pic = "dump", c = { 0.63, 0.29, 0.25 }, head = "places" },
+    { k = "garden", room = true, pic = "garden", c = { 0.52, 0.78, 0.36 }, head = "places" },
     { k = "wood", room = true, pic = "wood", c = { 0.35, 0.60, 0.30 }, head = "places" },
 }
 function BM.zone(p) for i = 1, #BM.ZONES do local z = BM.ZONES[i] if z.k == p.k and z.s == p.s then return z end end return nil end
@@ -295,7 +297,7 @@ function BM.living()
     return out
 end
 -- At the left their work: whose picture is picked gets it.
-BM.jobKinds = { "any", "watch", "build", "sort", "clear", "chop" }
+BM.jobKinds = { "any", "watch", "build", "sort", "clear", "chop", "farm" }
 function BM.setJob(k)
     local r = Store.get(BM.person)
     if r == nil then return end

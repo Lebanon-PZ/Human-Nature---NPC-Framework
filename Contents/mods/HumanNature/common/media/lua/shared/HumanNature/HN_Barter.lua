@@ -188,7 +188,7 @@ end
 -- What would change hands. a: those who came, with cargo (entries, of kind ka) and wanting kw; b:
 -- the hosts. room: fn(e) -> true when the callers can still carry it. Returns give (cargo that is
 -- handed over), get (entries out of b's stores), whether b was leaned on, and why not ("shut",
--- "none": they have none to spare, "worth": not worth it to one of them).
+-- "none": they have none to spare, "worth": not worth it to the hosts, "dear": not to the callers).
 function Barter.offer(a, b, cargo, ka, kw, now, room)
     if Barter.shut(b, a, now) or Barter.shut(a, b, now) then return nil, nil, false, "shut" end
     local ammo = ammoOf(a, b)
@@ -196,6 +196,7 @@ function Barter.offer(a, b, cargo, ka, kw, now, room)
     if #stock == 0 or Commons.short(b, kw, now) >= Envoy.ASK then return nil, nil, false, "none" end
     local edgeB, forced = Barter.edge(b, a, now)
     local edgeA = Barter.edge(a, b, now)
+    local dear = false -- (v0.3.40: it was the callers who would not have it)
     -- (the goods the hosts want most go first)
     local order = {}
     for i = 1, #cargo do order[i] = cargo[i] end
@@ -216,13 +217,14 @@ function Barter.offer(a, b, cargo, ka, kw, now, room)
                 get[#get + 1] = stock[i]
             end
         end
+        if #get > 0 and gainA < lossA * (1 + edgeA) then dear = true end
         if #get > 0 and gainA >= lossA * (1 + edgeA) then
             local give = {}
             for i = 1, n do give[i] = order[i] end
             return give, get, forced and gainB < lossB * 1.1, nil
         end
     end
-    return nil, nil, false, "worth"
+    return nil, nil, false, dear and "dear" or "worth"
 end
 
 -- A swap is done between the two: both remember it, and expect the next.
