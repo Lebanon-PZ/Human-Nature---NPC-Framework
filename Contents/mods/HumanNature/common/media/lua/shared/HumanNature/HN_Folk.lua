@@ -34,6 +34,7 @@ Folk.NEAR = 8
 Folk.LIKED = 5
 Folk.FRESH = 6 * 1440          -- a death is fresh for so many game minutes
 Folk.GONE_MOST = 5
+Folk.missHook = nil             -- fn(r, rec, close, met) -> true: r does not know yet (HN_Air)
 Folk.WORD = 12                 -- what you say of somebody weighs as much as a tale of this
 
 -- What they saw a third person do: "killed", "stole" or "helped".
@@ -57,7 +58,8 @@ function Folk.died(rec, body)
                 r.sawDeath = now
                 if HN.Mood ~= nil then HN.tryOnce("mood.death", HN.Mood.sawDeath, r, st, close) end
             end
-            if close or m ~= nil and (m.n or 1) >= 3 then
+            local wonders = not sees and Folk.missHook ~= nil and HN.tryOnce("folk.miss", Folk.missHook, r, rec, close, m ~= nil) == true -- (radio: they go on calling)
+            if not wonders and (close or m ~= nil and (m.n or 1) >= 3) then
                 r.gone = r.gone or {}
                 r.gone[#r.gone + 1] = { name = name, at = now, close = close or nil, saw = sees or nil }
                 if #r.gone > Folk.GONE_MOST then table.remove(r.gone, 1) end
