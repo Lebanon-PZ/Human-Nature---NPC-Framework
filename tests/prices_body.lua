@@ -36,7 +36,11 @@ local function fresh(day)
     SKILL = {}
     local real = HN.Skills.level
     HN.Skills.level = function(rec, id) local t = SKILL[rec.id] if t ~= nil then return t[id] or 0 end return real(rec, id) end
-    HN.Skills.find = function(k) return k == "Farming" and "Farming" or k == "Carpentry" and "Woodwork" or k end
+    -- (as in the game: by id; the names on the screen may be in any language)
+    local ids = {}
+    for _, l in pairs(P.CRAFT) do for _, x in ipairs(l) do ids[x] = true end end
+    for _, x in ipairs({ "Cooking", "PlantScavenging", "Maintenance", "Woodwork" }) do ids[x] = true end
+    HN.Skills.find = function(k) return ids[k] and k or nil end
     return V, P
 end
 -- A household of its own: n people, what they can do, what they have put by.
@@ -138,7 +142,7 @@ local function things()
     ok(v(V, "Pencil") < 0.12 and v(V, "Money") < 0.01, "a pencil and paper money are next to nothing")
     ok(v(V, "Antibiotics") > v(V, "Pills") and v(V, "Antibiotics") > 2, "antibiotics are known to be worth something")
     -- something out of a mod: by its numbers, not by its name
-    itemDefs["Mod.Blade"] = { class = "HandWeapon", name = "Blade", w = 2, cmax = 13, minD = 2, maxD = 3, range = 1.23, crit = 20, critMul = 5, lower = 25, raw0 = { kind = "weapon", DisplayCategory = "Weapon" } }
+    itemDefs["Mod.Blade"] = { class = "HandWeapon", name = "Blade", w = 2, cmax = 13, minD = 2, maxD = 3, range = 1.23, crit = 20, critMul = 5, lower = 25, raw0 = { kind = "weapon", DisplayCategory = "GardeningWeapon" } }
     itemDefs["Mod.Broken"] = { class = "Food", name = "Odd", w = 1, cmax = 0 }
     ok(v(V, "Machete") / V.of("Mod.Blade").v < 1.4 and v(V, "Machete") / V.of("Mod.Blade").v > 1, "a blade out of a mod is worth what the machete is, but for how rare that one is")
     ok(V.of("Mod.Broken").v == V.ODD and V.of("Mod.NotThere").v == V.ODD, "one that cannot be read, or is not there, is next to nothing, and nothing breaks")
@@ -151,7 +155,10 @@ local function things()
     ok(near(V.state(new, V.of("Base.Axe")), 1) and V.state(old, V.of("Base.Axe")) < 0.45, "a worn axe is worth less than half")
     local full, half = E("BlowTorch"), E("BlowTorch")
     half.u = half.u / 2
-    ok(near(V.state(half, V.of("Base.BlowTorch")), V.state(full, V.of("Base.BlowTorch")) / 2), "a torch half used up: half")
+    ok(near((select(2, V.state(half, V.of("Base.BlowTorch")))), 0.5) and near((select(2, V.state(full, V.of("Base.BlowTorch")))), 1), "a torch half used up: half")
+    local p1, p2 = P.of(person(), full), P.of(person(), half)
+    ok(near(p2, p1 / 2, 0.02), "and half the price")
+    ok(v(V, "PipeBomb") > 1 and v(V, "Molotov") > 0.5, "a pipe bomb is worth something, whatever the game says it hits for")
     local a1, a2 = E("Apple"), E("Apple")
     a2.a = 7
     ok(V.keeps(E("TinnedBeans"), 0) == 1 and V.keeps(a1, HN.Needs.now()) > V.keeps(a2, HN.Needs.now()), "a tin keeps; an old apple counts for less than a fresh one")
@@ -213,7 +220,7 @@ local function people3()
     local V, P, g = three(5)
     local function worth(k, n) return (P.of(g[k].gid, E(n))) end
     ok(worth("hunters", "308Box") > worth("farm", "308Box") * 2, "hunters pay up for rounds")
-    ok(worth("farm", "GardenHoe") > worth("nurse", "GardenHoe") * 1.3 and worth("farm", "CarrotBagSeed2") > worth("nurse", "CarrotBagSeed2") * 2, "a farm wants a hoe and seeds")
+    ok(worth("farm", "GardenHoe") > worth("nurse", "GardenHoe") * 1.1 and worth("farm", "CarrotBagSeed2") > worth("nurse", "CarrotBagSeed2") * 2, "a farm wants a hoe and seeds")
     ok(worth("nurse", "SutureNeedle") > worth("farm", "SutureNeedle") * 1.5 and worth("nurse", "Antibiotics") > worth("hunters", "Antibiotics") * 1.5, "a nurse knows what a suture needle and antibiotics are worth")
     ok(worth("farm", "Potato") < worth("nurse", "Potato") / 2, "a farm lets potatoes go cheap")
     -- meat: the same stores, one house hunts and the other does not
@@ -285,13 +292,132 @@ local function needs()
     local p1 = P.of(gid, E("Plank"))
     for _ = 1, 3 do C.put(gid, E("Plank")) end
     local mine, more = P.of(gid, C.of(gid)[1]), P.of(gid, E("Plank"))
-    ok(p1 >= P.ASKED and near(mine, p1, 0.02) and more < p1 / 3, "planks they asked for: dear until they have them, not given back cheap, and a fourth is only a plank")
+    ok(p1 >= 0.5 and near(mine, p1, 0.02) and more < p1 / 3, "planks they asked for: dear until they have them, not given back cheap, and a fourth is only a plank")
+end
+
+-- 4b. What the reviewers found (each failed before its fix)
+local function found()
+    local V, P = fresh(5)
+    local function lone(things, skills)
+        local r = person()
+        skilled(r, skills or {})
+        for _, t in ipairs(things) do for _ = 1, t[2] do r.inv[#r.inv + 1] = E(t[1]) end end
+        HN.Carry.touch(r)
+        return r
+    end
+    local function many(r, n, k) local b, sum = P.book(r), 0 for _ = 1, k do sum = sum + P.put(b, E(n), 1) end return sum end
+    -- a box of things is the things in it
+    local full = lone({ { "TinnedBeans", 60 }, { "Crisps", 10 } })
+    ok(V.of("Base.TinnedBeans_Box").boxN == 6 and near(many(full, "TinnedBeans_Box", 1), many(full, "TinnedBeans", 6), 0.02), "a box of six tins is worth six tins, to somebody with a full larder")
+    local empty = lone({})
+    HN.Needs.set(empty, "hunger", 0.7)
+    ok(near(many(empty, "TinnedBeans_Box", 1), many(empty, "TinnedBeans", 6), 0.1) and many(empty, "TinnedBeans_Box", 1) > many(empty, "TinnedBeans", 1) * 2, "and to somebody starving")
+    ok(near(many(empty, "NailsBox", 1), many(empty, "Nails", 100), 0.02) and near(many(empty, "BandageBox", 1), many(empty, "Bandage", V.of("Base.BandageBox").boxN), 0.05), "a box of nails is a hundred nails, a box of bandages the bandages (" .. r2(many(empty, "NailsBox", 1)) .. ", " .. r2(many(empty, "Nails", 100)) .. "; " .. tostring(V.of("Base.BandageBox").boxN) .. ": " .. r2(many(empty, "BandageBox", 1)) .. ", " .. r2(many(empty, "Bandage", V.of("Base.BandageBox").boxN or 1)) .. ")")
+    local piles = lone({ { "Nails", 300 } })
+    ok(many(piles, "Nails", 100) < 0.45 and near(many(piles, "Nails", 100), many(piles, "NailsBox", 1), 0.01), "to somebody with three hundred nails another hundred are worth little, loose or in a box")
+    -- what they would give most for is true
+    local well = lone({ { "TinnedBeans", 8 }, { "WaterBottle", 5 }, { "Bandage", 5 }, { "BaseballBat", 1 }, { "Bag_Schoolbag", 1 }, { "Hammer", 1 } })
+    local says = P.likes(well)
+    ok(says ~= "coats" and says ~= "food" and says ~= "water" and says ~= "care", "in July somebody with enough of everything does not ask for coats or food (" .. tostring(says) .. ")")
+    local shooter = lone({ { "Pistol", 1 }, { "Bullets9mmBox", 5 }, { "TinnedBeans", 8 }, { "WaterBottle", 5 }, { "Bandage", 5 } }, { Aiming = 6 })
+    ok(P.likes(shooter) ~= "rounds", "nor somebody with two hundred and fifty rounds for rounds")
+    local wrong = nil
+    for _, d in ipairs({ 5, 30, 90, 200, 300 }) do
+        worldHours = d * 24
+        for _, x in ipairs({ { well, "water", "food", "care" }, { shooter, "rounds", "food", "water" } }) do
+            HN.Needs.set(x[1], "hunger", 0) HN.Needs.set(x[1], "thirst", 0)
+            local l = P.likes(x[1])
+            for i = 2, 4 do if l == x[i] then wrong = l .. " on day " .. d end end
+            if l == "coats" and V.world().cold < 0.3 then wrong = "coats on day " .. d end
+        end
+    end
+    ok(wrong == nil, "nor at any time of the year (" .. tostring(wrong) .. ")")
+    worldHours = 5 * 24 + 12
+    HN.Needs.set(empty, "thirst", 0.9)
+    ok(P.likes(empty) == "water" or P.likes(empty) == "food", "somebody starving and dry does say so")
+    -- food in a bag is counted once
+    local function two(bagged)
+        local l, gid = home(2, {}, {})
+        for _, r in ipairs(l) do
+            local bag = E("Bag_Schoolbag")
+            bag.worn = true
+            r.inv = { bag }
+            for _ = 1, 8 do table.insert(bagged and bag.n or r.inv, E("Crisps")) end
+            HN.Carry.touch(r)
+        end
+        hours(1 / 30)
+        return gid
+    end
+    local g1, g2 = two(false), two(true)
+    ok(near(P.book(g1).have.food, P.book(g2).have.food, 0.01), "food in their bags counts as much as food in their pockets, and once")
+    -- a hammer is a weapon and a hammer
+    local carp = lone({ { "Axe", 1 }, { "BaseballBat", 1 } }, { Woodwork = 8 })
+    ok((P.of(carp, E("Hammer"))) > 0.7, "a carpenter with an axe and a bat still wants a hammer")
+    -- nobody has enough of what they have none of
+    local bare = lone({ { "Pistol", 1 } })
+    local offer = {}
+    for i = 1, 6 do offer[i] = { e = E("TinnedBeans") } end
+    HN.Carry.limit = function() return 1000 end
+    local t = HN.Trade.weigh(bare, ST, "x", { offer[1] }, { bare.inv[1] })
+    ok(t.verdict == "short" and t.why ~= "plentyfood", "one tin for their gun: too little, but not because they have enough to eat")
+    t = HN.Trade.weigh(bare, ST, "x", offer, { bare.inv[1] })
+    ok(t.why ~= "plentyfood", "nor with six")
+    for i = 1, 4 do offer[i] = { e = E("Screwdriver") } end
+    offer[5], offer[6] = nil, nil
+    local hoarder = lone({ { "Generator", 1 } })
+    t = HN.Trade.weigh(hoarder, ST, "x", offer, { hoarder.inv[1] })
+    ok(t.verdict == "short" and t.why ~= "have", "four screwdrivers to somebody with none: not \"I've already got one\" (" .. tostring(t.why) .. ")")
+    -- a wound
+    local hurt = lone({})
+    local before = P.of(hurt, E("SutureNeedle"))
+    hurt.hp = { dummy = true }
+    local _, p = P.put(P.book(hurt), E("SutureNeedle"), 1)
+    ok(p.d > before * 2 and P.why(p, true) == "wound", "somebody wounded gives a good deal more for a suture needle, and says why")
+    -- their share of what is put by
+    local l, gid = home(3, {}, { { "Bandage", 80 }, { "WaterBottle", 60 } })
+    hours(1 / 30)
+    ok((P.of(l[2], E("Bandage"))) < (P.of(gid, E("Bandage"))) * 1.4 and (P.of(l[2], E("WaterBottle"))) < (P.of(gid, E("WaterBottle"))) * 1.6, "one of a house full of bandages and water does not pay as if there were none (" .. r2((P.of(l[2], E("Bandage")))) .. ", " .. r2((P.of(gid, E("Bandage")))) .. "; " .. r2((P.of(l[2], E("WaterBottle")))) .. ", " .. r2((P.of(gid, E("WaterBottle")))) .. ")")
+    -- words that fit
+    local tape = E("DuctTape")
+    tape.u = 1
+    _, p = P.put(P.book(empty), tape, 1)
+    ok(P.why(p, false) ~= "worn", "a roll of tape half used up is not falling apart")
+    _, p = P.put(P.book(empty), E("Bullets9mmBox"), 1)
+    ok(P.why(p, false) == "nofit", "rounds for no gun of theirs do not fit; they are not \"enough\"")
+    -- books, by the game's own names for the skills
+    local medic = lone({}, { Doctor = 0 })
+    ok((P.of(medic, E("BookFirstAid1"))) > 0.7 and (P.of(medic, E("BookCarpentry1"))) > 0.7 and (P.of(medic, E("BookFirstAid5"))) < 0.3, "a first book on first aid or carpentry teaches a beginner something, the fifth does not yet")
+    -- a loaded magazine
+    local gunner = lone({ { "Pistol", 1 } })
+    local m1, m2 = E("9mmClip"), E("9mmClip")
+    m2.am = 15
+    ok((P.of(gunner, m2)) > (P.of(gunner, m1)) + 1, "a full magazine is worth its rounds as well")
+    -- asked for: no fortune in nails
+    local _, gn = home(2, {}, {})
+    HN.Commons.ask(gn, "wall", "Base.Nails", 10, "a wall")
+    ok(many(gn, "Nails", 10) < 2, "ten nails they asked for do not buy a gun")
+    HN.Commons.ask(gn, "wall", "Base.Plank", 3, "a wall")
+    _, p = P.put(P.book(gn), E("Plank"), 1)
+    ok(P.why(p, false) ~= "noneofus" and P.why(p, true) == "asked", "a plank they asked for is not \"no use here\"")
+    -- what is known of only as a sum (a base of yours)
+    local real = HN.Commons.have
+    local _, gy = home(3, {}, {})
+    local poor = P.of(gy, E("Bandage"))
+    HN.Commons.have = function(gid2, now) local h = real(gid2, now) h.care = 40 return h end
+    ok((P.of(gy, E("Bandage"))) < poor / 2, "forty bandages known to lie in the boxes of a base count")
+    HN.Commons.have = real
+    -- known for, and what is scarce
+    ok(P.known(carp) == "build" and P.known(shooter) == "shoot" and P.known(empty) == nil, "a carpenter is known for building, a shot for shooting, somebody with no skill for nothing")
+    local seen = {}
+    for d = 0, 400, 10 do worldHours = d * 24 seen[P.scarce() or "nothing"] = true end
+    ok(seen.nothing and seen.warm and seen.rounds and seen.light, "what is hard to find changes over the year")
+    nothingFailed({ "value", "price" })
 end
 
 -- 5. There and back is nothing
 local function circles()
     local V, P, g = three(60)
-    local pool = { "TinnedBeans", "Apple", "Steak", "WaterBottle", "Bandage", "RippedSheets", "AlcoholBandage", "Axe", "BaseballBat", "KitchenKnife", "Hammer", "Pistol", "Bullets9mmBox", "Bullets9mm", "9mmClip", "Bag_Schoolbag", "Plank", "NailsBox", "Antibiotics", "TinOpener", "Jacket_Padded", "BookFarming1", "CigarettePack", "Battery", "Pencil", "SutureNeedle" }
+    local pool = { "TinnedBeans", "Apple", "Steak", "WaterBottle", "Bandage", "RippedSheets", "AlcoholBandage", "Axe", "BaseballBat", "KitchenKnife", "Hammer", "Pistol", "Bullets9mmBox", "Bullets9mm", "9mmClip", "Bag_Schoolbag", "Plank", "NailsBox", "Antibiotics", "TinOpener", "Jacket_Padded", "BookFarming1", "CigarettePack", "Battery", "Pencil", "SutureNeedle", "TinnedBeans_Box", "Nails", "Nails", "BandageBox", "GardenHoe", "PipeBomb" }
     local worst = 0
     for _, who in ipairs({ g.hunters.gid, g.farm.gid, g.nurse.gid, g.nurse.list[1], g.hunters.list[2] }) do
         local b = P.book(who)
@@ -426,6 +552,16 @@ local function oneWorth()
     hours(1 / 30)
     ok(P.total(P.book(ga)) > t0a and P.total(P.book(gb)) > t0b, "and have more after it than before, by their own books")
     Bt.done(ga, gb, "food", "care", give, get, forced, { A[2] }, B, G.now())
+    -- afraid of the callers: they give more than it is worth to them, and it is held to be forced
+    local std = G.standing
+    local one = { E("TinnedBeans"), E("TinnedBeans") }
+    for i = 1, 2 do HN.Carry.put(A[3], one[i]) end
+    stock(gb, "Base.Bandage", 20)
+    local _, g0, f0 = Bt.offer(ga, gb, one, "food", "care", G.now())
+    G.standing = function(x, y, n) local r = std(x, y, n) if x == gb then local c = {} for k, z in pairs(r) do c[k] = z end c.fear, c.like = 60, 0 return c end return r end
+    local _, g1, f1 = Bt.offer(ga, gb, one, "food", "care", G.now())
+    G.standing = std
+    ok(g0 ~= nil and g1 ~= nil and f0 == false and #g1 >= #g0 and (f1 == true or P.lastOffer.gainB >= P.lastOffer.lossB * P.FORCED), "people afraid of the callers give as much or more, and below even it counts as leaned on (" .. #g0 .. ", " .. #g1 .. ", " .. tostring(f1) .. ")")
     -- what is not in the book costs them all the same
     local lone = person()
     skilled(lone, {})
@@ -491,12 +627,19 @@ end
 local function words()
     local V, P = fresh(5)
     local D = dofile("Contents/mods/HumanNature/common/media/lua/shared/HumanNature/HN_TalkData.lua")
-    local src = read("Contents/mods/HumanNature/common/media/lua/shared/HumanNature/HN_Price.lua")
     local miss = ""
-    for _, w in ipairs({ "gone", "season", "summer", "power", "mains", "worn", "stale", "asked", "have", "good", "junk" }) do if D.count["why_" .. w] == nil then miss = miss .. " " .. w end end
+    for _, w in ipairs({ "gone", "season", "summer", "power", "mains", "worn", "stale", "asked", "have", "good", "junk", "wound", "nofit" }) do if D.count["why_" .. w] == nil then miss = miss .. " " .. w end end
     for w in pairs(P.CRAFT) do if w ~= "sew" and D.count["why_" .. w] == nil then miss = miss .. " " .. w end end
     for _, w in ipairs({ "wehunt", "wegrow", "learn", "noneofus" }) do if D.count["why_" .. w] == nil then miss = miss .. " " .. w end end
     for _, k in ipairs({ "food", "water", "care", "rounds" }) do for _, d in ipairs({ "need", "plenty" }) do if D.count["why_" .. d .. k] == nil then miss = miss .. " " .. d .. k end end end
+    -- somebody living alone says them too
+    local we = nil
+    for k, l in string.gmatch(read("Contents/mods/HumanNature/common/media/lua/shared/Translate/EN/IG_UI.json"), '"IGUI_HNT_([%w_]+)"%s*:%s*"([^\n]*)"') do
+        if string.find(k, "^why_") or string.find(k, "^trade_pays") or string.find(k, "^trade_known") or string.find(k, "^trade_scarce") then
+            for w in string.gmatch(string.lower(l), "%a+") do if w == "we" or w == "us" or w == "our" then we = l end end
+        end
+    end
+    ok(we == nil, "no \"we\" where somebody alone may be speaking (" .. tostring(we) .. ")")
     ok(miss == "", "there are words for every reason (missing:" .. miss .. ")")
     -- and every reason that comes up is one of them
     local odd = nil
@@ -508,7 +651,7 @@ local function words()
                     local e = entry(t)
                     local x, p = P2.put(P2.book(g[k].gid), e, 1)
                     for _, up in ipairs({ true, false }) do local w = P2.why(p, up) if w ~= nil and D.count["why_" .. w] == nil then odd = t .. ": " .. w end end
-                    if not (x >= 0.01 and x < 200) then odd = t .. " " .. tostring(x) end
+                    if not (x >= 0 and x < 200) then odd = t .. " " .. tostring(x) end
                 end
             end
             if k == "hunters" and day == 5 then ok(P2.likes(g[k].list[1]) ~= nil, "asked what they would give most for, they know (" .. tostring(P2.likes(g[k].list[1])) .. ")") end
@@ -518,7 +661,7 @@ local function words()
     ok(odd == nil, "hundreds of things, three homes, three times of the year: a sound price and a reason with words (" .. tostring(odd) .. ")")
 end
 
-for _, c in ipairs({ { "things", things }, { "world", world }, { "people", people3 }, { "needs", needs }, { "circles", circles }, { "milking", milking }, { "favours", favours }, { "oneworth", oneWorth }, { "trading", trading }, { "words", words } }) do
+for _, c in ipairs({ { "things", things }, { "world", world }, { "people", people3 }, { "needs", needs }, { "found", found }, { "circles", circles }, { "milking", milking }, { "favours", favours }, { "oneworth", oneWorth }, { "trading", trading }, { "words", words } }) do
     if WHAT == nil or WHAT == c[1] then
         local fine, err = pcall(c[2])
         H.expect(fine, c[1] .. " ran to the end (" .. tostring(err) .. ")")

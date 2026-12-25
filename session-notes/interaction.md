@@ -147,3 +147,12 @@ How to work here (from `CLAUDE.md`, the living plan's section 6, and what held u
 - **Counting commits by hand.** The count of commits waiting to be pushed was reported one too high several times. Ask git: `git log --oneline origin/main..HEAD | wc -l`.
 - **A first design that broke his colour rule.** The first Sleek guess had gold trim everywhere. Name the three colours and check where the third lands before showing anything.
 - **Right-click was assumed** because the game uses it for players. He does not want context menus for anything a player uses.
+
+## Prices (2026-12-25, branch night/values)
+
+What Joe asked for on 2026-12-24 as "item weights" is built: `prices-plan.md`. `HN_Value.lua` is the thing itself and the world, `HN_Price.lua` who they are, what they have, and the hooks into `Trade.weigh`, `Trade.seal`, `Barter.worth`, `Barter.offer` and `Barter.done`. The game loads both by itself (every file in `shared`); nothing had to be added to `HN_Runtime`. The old sums in `HN_Trade` and `HN_Barter` stay as the fallback.
+
+- **One rule to keep:** what a side has is counted the same way before and after a swap. Any new reason for a price goes into what a thing is (`Value.of`), what the world does (`Value.today`), who they are (`Price.bend`), or how short they are; never into the act of buying or selling. Else somebody can trade round in circles. `tests/test_prices.lua circles` and `milking` watch it.
+- **Words:** a new reason needs its lines in `writing/why.txt` (`why_<word>`) and its word in the list in the check `words`.
+- **Tests:** `lua5.1 tests/test_prices.lua` (`table` prints everyday things for three homes in July and January, `values` what things are in themselves, `time` how long it takes). It reads the real items out of the game's folder. In game: the Prices test (Company page), then the Trade test.
+- **Not built:** what a group pays well for, shown on the base's Trade tab. `Price.likes(rec)` and `Price.why` are there for it. Gifts still go by need alone (`Give.worth`).

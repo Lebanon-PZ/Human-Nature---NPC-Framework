@@ -71,7 +71,7 @@ local function check()
     end
     local wrong = most("308Box", hunter) or most("CarrotBagSeed2", farmer) or most("SutureNeedle", nurse)
     if wrong ~= nil then return wrong end
-    local dry = who({}, { "BaseballBat" })
+    local dry = who({ Strength = 5 }, { "BaseballBat" })
     Needs.set(dry, "thirst", 0.95)
     local st = { ppl = {} }
     local function offer() return HN.Trade.weigh(dry, st, "price", { { e = thing("WaterBottle") }, { e = thing("WaterBottle") } }, { dry.inv[1] }) end

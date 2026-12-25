@@ -30,7 +30,7 @@
 -- Call rate: a type once a session (one thing made, 10 to 20 game calls), when its price is first asked. The
 -- loot tables: once a session, one pass of some 60,000 entries when the world starts. The world: once a
 -- game day, about 25 game calls. Nothing on a timer.
--- Game calls (javap, 42.23): Item.getLootType, getDoubleClickRecipe; InventoryItem.getScriptItem, getDisplayCategory, getActualWeight,
+-- Game calls (javap, 42.23): Item.getLootType, getDoubleClickRecipe; InventoryItem.getAmmoType, AmmoType.getItemKey, getScriptItem, getDisplayCategory, getActualWeight,
 -- getConditionMax, getMaxAmmo, getCurrentUses; ScriptManager.getItem; HandWeapon.getMinDamage, getMaxDamage, getMaxRange,
 -- getCriticalChance, getCriticalDamageMultiplier, getConditionLowerChance, isRanged; Food.getHungChange, getProteins,
 -- getCarbohydrates; Clothing.getInsulation, getBiteDefense, getScratchDefense, getBulletDefense; Literature
@@ -53,6 +53,8 @@ Value.BAG = { 0.3, 0.14 }        -- a bag to wear, and each kilo it takes off yo
 Value.CLOTHES = { 0.06, 0.9, 1.5, 0.5, 0.5 } -- clothes; warmth; bites, scratches and bullets kept off (in 100)
 Value.BOOK, Value.RECIPE = 0.9, 0.4
 Value.RAW = 0.5                  -- what is not eaten as it is (rice, flour): this share of what it fills
+Value.TINS = 6                   -- tins in a box of them (the game's packing recipe)
+Value.TOOL = { ToolWeapon = 0.6, GardeningWeapon = 0.5 } -- what hits and is a tool as well: the tool of it
 Value.PETROL, Value.LIQUID = 0.25, 0.15 -- a litre
 Value.KEEP_DAYS = 14             -- food that keeps this long counts in full ...
 Value.KEEP_LEAST = 0.55          -- ... what is gone tomorrow only this much
@@ -141,18 +143,19 @@ end
 -- number; else the weight says it.
 local function boxed(t, w, recipe)
     local inner = string.match(t, "^(.*)Carton$")
-    local try = inner ~= nil and { inner .. "Box" } or nil
+    local try = inner ~= nil and { inner .. "Box", inner } or nil
     if try == nil then
         inner = string.match(t, "^(.*)Box$")
         if inner == nil then return nil end
         inner = string.gsub(inner, "_$", "")
-        try = { inner, inner .. "Bullets", inner .. "Shells" }
+        try = { inner, inner .. "2", inner .. "Bullets", inner .. "Shells" } -- ("CannedCarrots2" comes in a "CannedCarrots_Box")
     end
     for _, x in ipairs(try) do
         local known = ScriptManager == nil or ScriptManager.instance:getItem(x) ~= nil
         local one = known and instanceItem(x) or nil
         if one ~= nil and one:getActualWeight() > 0 then
             local n = tonumber(string.match(tostring(recipe or ""), "(%d+)$")) or math.floor(w / one:getActualWeight() + 0.5)
+            if Pack.CANS[x] ~= nil then n = Value.TINS end
             if n >= 2 and n <= 1000 then return x, n end
         end
     end
@@ -171,10 +174,12 @@ local function read(t, i)
     if instanceof(item, "DrainableComboItem") then i.uses = item:getCurrentUses() end
     local v = Value.SORT[i.dc] or Value.ODD
     if instanceof(item, "HandWeapon") then
-        local tool = i.dc == "ToolWeapon" and 0.5 or i.dc == "GardeningWeapon" and 0.3 or 0 -- (it is good for more than hitting)
+        local tool = Value.TOOL[i.dc] or 0 -- (it is good for more than hitting)
+        i.tool = tool > 0 and tool * Value.rare(t) or nil
         if item:isRanged() then
             i.role, v = "gun", Value.GUN[1] + Value.GUN[2] * item:getMaxDamage() + Value.GUN[3] * math.max(0, item:getMaxAmmo())
         else i.role, v = "arms", weapon(item, i) + tool end
+        if i.dc == "Explosives" then i.role, v = "stuff", Value.SORT.Explosives end -- (a pipe bomb hits for nothing, to the game)
         if i.dc == "MaterialWeapon" then i.role, v = "stuff", Value.SORT.MaterialWeapon * math.max(1, w / 2) end -- (a plank is a plank)
     elseif instanceof(item, "Food") then
         i.role = "food"
@@ -192,7 +197,11 @@ local function read(t, i)
         i.warm = C[2] * item:getInsulation() * size
         v = C[1] + (C[3] * item:getBiteDefense() + C[4] * item:getScratchDefense() + C[5] * item:getBulletDefense()) / 100 * size
     elseif i.lt == "Ammo" then
-        if item:getMaxAmmo() > 0 then i.role, v = "mag", Value.MAG[1] + Value.MAG[2] * item:getMaxAmmo() else i.role, v = "round", Value.ROUND[1] + Value.ROUND[2] * math.min(w, 0.15) end
+        if item:getMaxAmmo() > 0 then
+            i.role, v = "mag", Value.MAG[1] + Value.MAG[2] * item:getMaxAmmo()
+            local at = item:getAmmoType()
+            if at ~= nil then i.at = tostring(at:getItemKey()) end -- (what goes in it)
+        else i.role, v = "round", Value.ROUND[1] + Value.ROUND[2] * math.min(w, 0.15) end
     elseif i.dc == "SkillBook" and instanceof(item, "Literature") then
         i.role = "book"
         i.skill, i.from, i.to = tostring(item:getSkillTrained() or ""), item:getLvlSkillTrained(), item:getLvlSkillTrained() + item:getNumLevelsTrained() - 1
@@ -209,7 +218,7 @@ local function read(t, i)
         v = one.v * n
         i.lt = one.lt
         if one.box ~= nil then i.box, i.boxN = one.box, one.boxN * n end
-        i.role = one.role == "round" and "round" or i.role
+        i.role = one.role == "round" and "round" or "box" -- (HN_Price takes it apart: so many loose ones)
     elseif i.dc == "WeaponCrafted" then v = v * 0.6 -- (anybody with a knife can make one)
     elseif i.role ~= "food" then v = v * Value.rare(t) end
     if i.dc == "FirstAid" and i.role == "food" then i.role = "med" end -- (antibiotics are "food" to the game)
@@ -217,7 +226,7 @@ local function read(t, i)
     i.v = v
 end
 
--- { v = what it is worth in itself, role, lt = the game's loot type, dc, cmax, uses, warm, meat, raw, box, boxN, skill, from, to }
+-- { v = what it is worth in itself (tool = the part of that which is not hitting), role, lt = the game's loot type, dc, cmax, uses, at = the round a magazine takes, warm, meat, raw, box, boxN, skill, from, to }
 function Value.of(t)
     local i = infos[t]
     if i ~= nil then return i end
@@ -236,12 +245,13 @@ end
 -- What state is it in?
 ---------------------------------------------------------------------------
 
+-- Two shares: how worn it is, and how much of it is used up.
 function Value.state(e, i)
-    local v = 1
+    local v, left = 1, 1
     if e.c ~= nil and i.cmax ~= nil then v = Value.WORN + (1 - Value.WORN) * clamp(e.c / i.cmax, 0, 1) end
     if e.wd == nil and i.role == "arms" then v = v * 0.2 end -- (HN_Carry gives a broken weapon no damage)
-    if e.u ~= nil and i.uses ~= nil and i.uses > 0 then v = v * clamp(e.u / i.uses, 0, 1) end
-    return v
+    if e.u ~= nil and i.uses ~= nil and i.uses > 0 then left = clamp(e.u / i.uses, 0, 1) end
+    return v, left
 end
 -- How much of food counts, by how long it will still keep.
 function Value.keeps(e, now)

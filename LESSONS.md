@@ -8188,3 +8188,31 @@ One small string to save, nothing to go through, and you can read it yourself in
 **What went wrong.** In the game nobody did anything, and at the desk all was green. The mod keeps count of how many bases there are, so that asking costs nothing. The count was taken before the first base was made, and nobody told it to count again. At the desk the base was always there first. The check now asks once *before*. When something is remembered, find everybody who changes it.
 
 **Try it.** Paint somebody's night as work and their day as sleep, and make them a guard.
+
+## Prices. What is it worth? (prices)
+
+**What we built.** Every thing has a value of its own now, and that value moves with the world, with who the people are, and with what they have already.
+
+**The idea: price the pile, not the thing.** The easy way is a price for each thing: "an axe is 3". Then you need a second price for buying, a third for a second axe, and somebody always finds two prices that don't match and trades between them for ever. So we never ask "what is an axe worth?". We ask "what is all they have worth, with the axe and without it?"
+
+```lua
+local was = listWorth(book, g)      -- what their weapons are worth together
+insert(g.v, p.v)                    -- put the axe in
+return listWorth(book, g) - was     -- so much more: that is what the axe is worth to them
+```
+
+Take the axe out again and you get the same number back, with a minus. There and back is always zero, whatever you trade in between. Nobody has to write a rule against cheating, because there is nothing to cheat.
+
+**Where the numbers come from.** The game knows how hard an axe hits and how long it lasts. We ask it, once for each kind of thing, and keep the answer in a table. That's why things from other mods have a price too. Only a few things are written by hand: no number in the game says that antibiotics save lives.
+
+**What went wrong.** Three times the pile was not counted the same way before and after:
+
+- A tin of beans was worth half to somebody without a can opener. So: sell them the opener, sell them the beans at the full price, buy the opener back, buy the beans back at half. Tins count in full now.
+- Planks a group had asked for were bought dear, and once they had enough they were sold back cheap. Now they are worth the same as long as the group needs that many.
+- The hungry house got less hungry when one of them bought food. The price before the swap knew that, the price after it didn't.
+
+They were found by asking of each number: is it the same before and after? Since then a made-up trader keeps watch in the checks: he tries fifteen hundred swaps on three people, and we look at who got poorer.
+
+**Somebody else reads it.** Two readers who had not written it found fifteen faults more. The best one: the game lets you pack six tins into a box. The box had a price of its own, so a man with a full larder gave sixteen tins for a box of six. A box has no price now. It is taken apart, and what counts is what is in it. And a mistake in the checks themselves: they used a stand-in for the game's list of skills that knew every name. The real one does not know "FirstAid" (it calls that skill "Doctor"), so first aid books were worth nothing and all was green.
+
+**Try it.** In `HN_Value.lua`, set `["Base.Pencil"] = 5` in the hand-written list (`Value.HAND`), and see what they give you for a pencil. Then offer them ten.

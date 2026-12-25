@@ -204,6 +204,26 @@ Thread.facts["pays.coats"] = function(c) return pays(c, "coats") end
 Thread.facts["pays.light"] = function(c) return pays(c, "light") end
 Thread.facts["pays.weapons"] = function(c) return pays(c, "weapons") end
 Thread.facts["pays.parts"] = function(c) return pays(c, "parts") end
+local function known(c, craft)
+    if c.knownFor == nil then c.knownFor = HN.Price ~= nil and HN.tryOnce("price.known", HN.Price.known, c.rec) or "nothing" end
+    return c.knownFor == craft
+end
+Thread.facts["known.heal"] = function(c) return known(c, "heal") end
+Thread.facts["known.hunt"] = function(c) return known(c, "hunt") end
+Thread.facts["known.shoot"] = function(c) return known(c, "shoot") end
+Thread.facts["known.grow"] = function(c) return known(c, "grow") end
+Thread.facts["known.build"] = function(c) return known(c, "build") end
+Thread.facts["known.mech"] = function(c) return known(c, "mech") end
+Thread.facts["known.wire"] = function(c) return known(c, "wire") end
+Thread.facts["known.sew"] = function(c) return known(c, "sew") end
+Thread.facts["known.fight"] = function(c) return known(c, "fight") end
+local function scarce(what) return HN.Price ~= nil and HN.tryOnce("price.scarce", HN.Price.scarce) == what end
+Thread.facts["scarce.warm"] = function() return scarce("warm") end
+Thread.facts["scarce.light"] = function() return scarce("light") end
+Thread.facts["scarce.water"] = function() return scarce("water") end
+Thread.facts["scarce.rounds"] = function() return scarce("rounds") end
+Thread.facts["scarce.medicine"] = function() return scarce("medicine") end
+Thread.facts["scarce.tins"] = function() return scarce("tins") end
 Thread.facts["trade.nothing"] = function(c) return select(2, HN.Trade.would(c.rec, c.st, c.who)) == "nothing" end
 Thread.facts["deal.good.before"] = function(c) return c.rec.deals ~= nil and c.rec.deals[c.who] ~= nil and c.rec.deals[c.who].how == "good" end
 Thread.facts["deal.bad.before"] = function(c) return c.rec.deals ~= nil and c.rec.deals[c.who] ~= nil and c.rec.deals[c.who].how == "sour" end

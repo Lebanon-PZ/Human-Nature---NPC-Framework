@@ -2650,6 +2650,16 @@ return {
     toomany = { plain = 1, rough = 1, sweet = 1 },
     ["trade.comecloser"] = { plain = 2, rough = 2, sweet = 2 },
     ["trade.goodlast"] = { blunt = 4, careful = 4, cold = 4, dry = 4, nervous = 4, plain = 2, rough = 2, sweet = 2, talkative = 4, terse = 4, warm = 4 },
+    ["trade.knownbuild"] = { plain = 2, rough = 2, sweet = 2 },
+    ["trade.knownfight"] = { plain = 2, rough = 2, sweet = 2 },
+    ["trade.knowngrow"] = { plain = 2, rough = 2, sweet = 2 },
+    ["trade.knownheal"] = { plain = 2, rough = 2, sweet = 2 },
+    ["trade.knownhunt"] = { plain = 2, rough = 2, sweet = 2 },
+    ["trade.knownmech"] = { plain = 2, rough = 2, sweet = 2 },
+    ["trade.knownnothing"] = { plain = 2, rough = 2, sweet = 2 },
+    ["trade.knownsew"] = { plain = 2, rough = 2, sweet = 2 },
+    ["trade.knownshoot"] = { plain = 2, rough = 2, sweet = 2 },
+    ["trade.knownwire"] = { plain = 2, rough = 2, sweet = 2 },
     ["trade.lasttime"] = { plain = 2, rough = 2, sweet = 2 },
     ["trade.nothing"] = { plain = 2, rough = 2, sweet = 2 },
     ["trade.notwithyou"] = { plain = 2, rough = 2, sweet = 2 },
@@ -2665,6 +2675,13 @@ return {
     ["trade.paystools"] = { plain = 2, rough = 2, sweet = 2 },
     ["trade.payswater"] = { plain = 2, rough = 2, sweet = 2 },
     ["trade.paysweapons"] = { plain = 2, rough = 2, sweet = 2 },
+    ["trade.scarcelight"] = { plain = 2, rough = 2, sweet = 2 },
+    ["trade.scarcemedicine"] = { plain = 2, rough = 2, sweet = 2 },
+    ["trade.scarcenothing"] = { plain = 2, rough = 2, sweet = 2 },
+    ["trade.scarcerounds"] = { plain = 2, rough = 2, sweet = 2 },
+    ["trade.scarcetins"] = { plain = 2, rough = 2, sweet = 2 },
+    ["trade.scarcewarm"] = { plain = 2, rough = 2, sweet = 2 },
+    ["trade.scarcewater"] = { plain = 2, rough = 2, sweet = 2 },
     ["trade.showme"] = { plain = 2, rough = 2, sweet = 2 },
     treated = { plain = 2, rough = 2, sweet = 2 },
     upcall = { plain = 2, rough = 2, sweet = 2 },
@@ -2691,6 +2708,7 @@ return {
     why_needfood = { plain = 2, rough = 2, sweet = 2 },
     why_needrounds = { plain = 2, rough = 2, sweet = 2 },
     why_needwater = { plain = 2, rough = 2, sweet = 2 },
+    why_nofit = { plain = 2, rough = 2, sweet = 2 },
     why_noneofus = { plain = 2, rough = 2, sweet = 2 },
     why_plentycare = { plain = 2, rough = 2, sweet = 2 },
     why_plentyfood = { plain = 2, rough = 2, sweet = 2 },
@@ -2705,6 +2723,7 @@ return {
     why_wehunt = { plain = 2, rough = 2, sweet = 2 },
     why_wire = { plain = 2, rough = 2, sweet = 2 },
     why_worn = { plain = 2, rough = 2, sweet = 2 },
+    why_wound = { plain = 2, rough = 2, sweet = 2 },
     wont = { blunt = 2, careful = 2, cold = 2, dry = 2, nervous = 2, talkative = 2, terse = 3, warm = 2 },
     yousaid = { blunt = 2, careful = 2, cold = 2, dry = 2, nervous = 2, talkative = 2, terse = 2, warm = 2 },
     ["youthem.asked"] = { blunt = 2, careful = 2, cold = 2, dry = 2, nervous = 2, talkative = 2, terse = 2, warm = 2 },
@@ -22477,6 +22496,30 @@ return {
       turns = { { to = "together.use" } },
       when = { { "together", "-leads.you" } }
     },
+    ["trade.knownfor"] = {
+      again = 2880,
+      ask = "IGUI_HNT_you_trade_knownfor",
+      id = "trade.knownfor",
+      press = { { v = 4 } },
+      start = "start",
+      steps = {
+        start = {
+          they = {
+            { cond = { { "known.heal" } }, t = "trade.knownheal" },
+            { cond = { { "known.hunt" } }, t = "trade.knownhunt" },
+            { cond = { { "known.shoot" } }, t = "trade.knownshoot" },
+            { cond = { { "known.grow" } }, t = "trade.knowngrow" },
+            { cond = { { "known.build" } }, t = "trade.knownbuild" },
+            { cond = { { "known.mech" } }, t = "trade.knownmech" },
+            { cond = { { "known.wire" } }, t = "trade.knownwire" },
+            { cond = { { "known.sew" } }, t = "trade.knownsew" },
+            { cond = { { "known.fight" } }, t = "trade.knownfight" },
+            { t = "trade.knownnothing" }
+          }
+        }
+      },
+      when = { { "would.trade" } }
+    },
     ["trade.payswell"] = {
       again = 720,
       ask = "IGUI_HNT_you_trade_payswell",
@@ -22533,6 +22576,27 @@ return {
         }
       },
       when = { { "in.reach", "would.trade" } }
+    },
+    ["trade.whatsscarce"] = {
+      again = 2880,
+      ask = "IGUI_HNT_you_trade_whatsscarce",
+      id = "trade.whatsscarce",
+      press = { { v = 3 } },
+      start = "start",
+      steps = {
+        start = {
+          they = {
+            { cond = { { "scarce.warm" } }, t = "trade.scarcewarm" },
+            { cond = { { "scarce.light" } }, t = "trade.scarcelight" },
+            { cond = { { "scarce.water" } }, t = "trade.scarcewater" },
+            { cond = { { "scarce.rounds" } }, t = "trade.scarcerounds" },
+            { cond = { { "scarce.medicine" } }, t = "trade.scarcemedicine" },
+            { cond = { { "scarce.tins" } }, t = "trade.scarcetins" },
+            { t = "trade.scarcenothing" }
+          }
+        }
+      },
+      when = { { "would.trade" } }
     },
     ["youthem.away"] = {
       again = 11520,

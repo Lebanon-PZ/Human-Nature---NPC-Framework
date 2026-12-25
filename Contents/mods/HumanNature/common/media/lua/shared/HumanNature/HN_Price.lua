@@ -45,6 +45,7 @@ local Stock = require "HumanNature/HN_Stock"
 local Grudge = require "HumanNature/HN_Grudge"
 local Bond = require "HumanNature/HN_Bond"
 local Give = require "HumanNature/HN_Give"
+local Treat = require "HumanNature/HN_Treat"
 local Trade = require "HumanNature/HN_Trade"
 local Group = require "HumanNature/HN_Group"
 local Commons = require "HumanNature/HN_Commons"
@@ -61,12 +62,14 @@ Price.UNIT = { food = 1 / Pack.FOOD_DAY, water = 0.5, care = 0.6 } -- a stomach,
 Price.LASTS = 3                   -- somebody hungry is not hungry for ever: days of it that take that down
 Price.BARTER = 0.6                -- rounds for a gun they do not have: something to swap, no more
 Price.RAW = 0.8                   -- raw food: this share of what it fills
-Price.ASKED = 1                   -- a thing the group has asked for, at the least
+Price.ASKED = { 1, 6 }            -- a thing the group has asked for: so much more, but at most so many times its own worth
+Price.WOUND = 2.5                 -- somebody of them is wounded: what treats a wound
 -- { how many a head count in full (0: one, for all), how much each one more counts of the one before, and at the least }
 Price.ROLES = {
     arms = { 1, 0.35, 0.06 }, gun = { 1, 0.5, 0.15 }, mag = { 1, 0.6, 0.1 }, bag = { 1, 0.3, 0.06 }, clothes = { 1, 0.5, 0.1 }, tool = { 0, 0.35, 0.08 }, med = { 1, 0.75, 0.2 },
-    book = { 0, 0.1, 0.05 }, paper = { 0, 0.5, 0.1 }, stuff = { 0, 0.94, 0.15 }, food = { 0, 0.9, 0.2 },
+    book = { 0, 0.1, 0.05 }, paper = { 0, 0.5, 0.1 }, stuff = { 0, 0.9, 0.15 }, food = { 0, 0.9, 0.2 },
 }
+Price.BULK = { 0.05, 2, 0.15 }    -- things worth less than this apiece go by the heap (nails): so much worth of them (in days) before it bends, and what each one more is worth at the least
 Price.ONE = { arms = true, gun = true, bag = true } -- all of a role together; the others by their type
 Price.CRAFT = {
     heal = { "Doctor" }, shoot = { "Aiming", "Reloading" }, hunt = { "Trapping", "Tracking", "Butchering", "Fishing" }, grow = { "Farming", "Husbandry" },
@@ -79,6 +82,7 @@ Price.BED, Price.KILLS = 1, 0.08  -- a bed sown, a zombie killed, in levels
 Price.FAVOUR = { 0.4, 0.025 }     -- a favour: this much, and for each point of trust; the same again ...
 Price.FAVOUR_MIN = 4 * 1440       -- ... within this long
 Price.FORCED = 0.98               -- less than this share of what it cost them, out of fear: forced
+Price.LEAST = 0.01                -- nothing they have is quite for nothing
 Price.TELL = 0.25                 -- a reason under this strength is not worth saying
 Price.last = nil                  -- the last swap weighed, for tests and the console
 
@@ -130,8 +134,10 @@ function Price.crafts(side)
 end
 
 -- What a thing is worth more or less to them for that: x, and the word for why.
+-- (what the game's books call a skill, where that is not its id)
+Price.BOOKS = { FirstAid = "Doctor", Carpentry = "Woodwork", Foraging = "PlantScavenging" }
 local function learns(list, i)
-    local id = Skills.find(i.skill)
+    local id = Skills.find(Price.BOOKS[i.skill] or i.skill)
     if id == nil then return false end
     for k = 1, #list do
         local lv = (Skills.level(list[k], id) or 0) + 1
@@ -139,7 +145,7 @@ local function learns(list, i)
     end
     return false
 end
-function Price.bend(i, t, c, list)
+function Price.bend(i, t, c, list, part)
     if Price.bendHook ~= nil then
         local v, word = Price.bendHook(i, t, c)
         if v ~= nil then return v, word end
@@ -151,15 +157,16 @@ function Price.bend(i, t, c, list)
         return 1 - 0.4 * c.grow, "wegrow"
     end
     if i.role == "book" then if learns(list, i) then return 1.2, "learn" end return 0.15, "noneofus" end
+    if i.role == "arms" and part ~= "tool" then return 0.9 + 0.35 * c.fight, "fight" end
     if i.dc == "Gardening" or i.dc == "GardeningWeapon" then return 0.5 + 1.5 * c.grow, c.grow >= 0.35 and "grow" or "noneofus" end
     if i.dc == "VehicleMaintenance" then return 0.45 + 1.3 * c.mech, c.mech >= 0.4 and "mech" or "noneofus" end
-    if i.dc == "Electronics" then return 0.6 + 0.9 * c.wire, c.wire >= 0.45 and "wire" or "noneofus" end
+    if i.dc == "Electronics" and Value.DARK[t] == nil then -- (anybody can put in a battery)
+        return 0.6 + 0.9 * c.wire, c.wire >= 0.45 and "wire" or "noneofus" end
     if i.dc == "Material" or i.dc == "MaterialWeapon" then return 0.65 + 0.9 * math.max(c.build, c.sew * 0.5), c.build >= 0.3 and "build" or "noneofus" end
     if i.dc == "Tool" or i.dc == "ToolWeapon" then
         local b = math.max(c.build, c.mech * 0.9)
-        return 0.8 + 0.6 * b, b > c.build and "mech" or "build"
+        return 0.75 + 0.9 * b, b > c.build and "mech" or "build"
     end
-    if i.role == "arms" then return 0.9 + 0.35 * c.fight, "fight" end
     return 1, nil
 end
 Price.bendHook = nil
@@ -170,11 +177,28 @@ Price.bendHook = nil
 
 -- { { kind = "food" | "water" | "care", a = how much } or { round = type, n, v = one } or { role, key, v } , ... }, each with
 -- why = { [word] = x }: all that moved its price but need and how many there are.
+local loose = {} -- type -> a new one of it, as an entry
 local function pieces(book, e, out)
     local i, t = Value.of(e.t), e.t
+    if i.role == "box" and Trade.base[t] == nil then -- (a box of things is the things in it)
+        local one = loose[i.box]
+        if one == nil then
+            one = Carry.read(instanceItem(i.box))
+            loose[i.box] = one
+        end
+        local from = #out + 1
+        pieces(book, one, out)
+        for k = from, #out do
+            local p = out[k]
+            if p.kind ~= nil then p.a, p.f = p.a * i.boxN, (p.f or 0) * i.boxN else p.n = (p.n or 1) * i.boxN end
+        end
+        return
+    end
     local today, w = Value.today(t, i, book.world)
     local bend, word = Price.bend(i, t, book.craft, book.list)
-    local state = Value.state(e, i)
+    local state, left = Value.state(e, i)
+    if book.hurt and Treat.isTool(e) then bend, word = math.max(1, bend) * Price.WOUND, "wound" end
+    if word == "noneofus" and book.side.gid ~= nil and Price.askedFor(book, t) ~= nil then word = nil end
     local why = { gone = w.gone, season = w.shift or w.season, power = w.power, mains = w.mains, worn = state }
     if word ~= nil then why[word] = bend end
     local function put(p) p.why = p.why or why out[#out + 1] = p end
@@ -192,7 +216,7 @@ local function pieces(book, e, out)
             local more = (book.world.by[i.lt] or 1) / (book.world.by.Food or 1) -- (tins run out sooner than the rest)
             why.stale = k
             if word ~= nil and not fresh then why[word] = nil end -- (it is what does not keep that they have too much of)
-            put({ kind = "food", a = fill * k * bad * more * (fresh and bend or 1) })
+            put({ kind = "food", a = fill * k * bad * more * (fresh and bend or 1), f = Pack.fill(e, book.now, 1) or 0 })
         else put({ role = "food", key = t, v = i.v * today }) end
         return
     end
@@ -209,7 +233,12 @@ local function pieces(book, e, out)
         put({ round = i.box or t, n = n, v = i.v / n * today * bend })
         return
     end
-    put({ role = i.role, key = Price.ONE[i.role] and i.role or i.role .. ":" .. t, v = i.v * today * bend * state, t = t, base = i.v })
+    local tool = i.tool or 0
+    put({ role = i.role, key = Price.ONE[i.role] and i.role or i.role .. ":" .. t, v = (i.v - tool) * today * bend * state * left, t = t, base = i.v, bulk = i.v < Price.BULK[1] or nil })
+    if tool > 0 then -- (a hammer is a weapon and a hammer)
+        local x, w2 = Price.bend(i, t, book.craft, book.list, "tool")
+        put({ role = "tool", key = "tool:" .. t, v = tool * today * x * state, t = t, base = i.v, why = { gone = w.gone, worn = state, [w2 or "gone"] = w2 ~= nil and x or w.gone } })
+    end
     if (i.role == "gun" or i.role == "mag") then
         if e.at ~= nil then put({ gunFor = e.at }) end
         local n = (e.am or 0) + (e.ch and 1 or 0)
@@ -236,7 +265,7 @@ local function pull(book, kind, a)
     if book.side.rec ~= nil then
         local own = kind == "care" and "bandages" or kind
         local was = h[own]
-        h[own] = a
+        h[own] = a + (book.store[kind] or 0) -- (their share of what is put by; of food HN_Larder tells)
         s = math.min(1, Give.SHORT[kind](book.side.rec, h, 0))
         h[own] = was
         -- (Give.SHORT has how short the group is in it, as it stands now: but what they get, their group has as well)
@@ -251,7 +280,7 @@ local function pull(book, kind, a)
         end
         if kind ~= "care" then
             local day = kind == "food" and Pack.FOOD_DAY or Pack.WATER_DAY
-            s = s * (0.4 + 0.6 * math.exp(-a / day / Price.LASTS))
+            s = s * (0.4 + 0.6 * math.exp(-(a + (book.store[kind] or 0)) / day / Price.LASTS))
         end
     else
         local was = h[kind]
@@ -285,20 +314,25 @@ local function perOf(book, role, key)
 end
 -- What a list of goods, best first, is worth together.
 local function listWorth(book, g)
+    if g.bulk then
+        local v, n = g.one or 0, g.n
+        local bend = Price.BULK[2] / math.max(0.001, v)
+        if g.role ~= "stuff" or g.junk then bend = math.min(bend, 10) end
+        return v * (Price.BULK[3] * n + (1 - Price.BULK[3]) * bend * (1 - math.exp(-n / bend))) + math.min(n, g.asked or 0) * math.min(Price.ASKED[1], v * Price.ASKED[2])
+    end
     local per, f, least = perOf(book, g.role, g.key)
     local sum = 0
     for i = 1, #g.v do
         local x = i <= per and 1 or math.max(least, f ^ (i - per))
-        local v = g.v[i] * x
-        if g.asked ~= nil and i <= g.asked then v = math.max(v, Price.ASKED) end
-        sum = sum + v
+        sum = sum + g.v[i] * x
+        if g.asked ~= nil and i <= g.asked then sum = sum + math.min(Price.ASKED[1], g.v[i] * Price.ASKED[2]) end
     end
     return sum
 end
 local function goods(book, p)
     local g = book.goods[p.key]
     if g == nil then
-        g = { role = p.role, key = p.key, v = {} }
+        g = { role = p.role, key = p.key, v = {}, n = 0, had = 0, bulk = p.bulk, junk = p.bulk and (p.why == nil or Value.of(p.t).dc ~= "Material") or nil }
         if p.t ~= nil and not Price.ONE[p.role] and book.side.gid ~= nil then g.asked = Price.askedFor(book, p.t) end
         book.goods[p.key] = g
     end
@@ -339,7 +373,7 @@ local function move(book, p, by, quiet)
     if p.round ~= nil or p.gunFor ~= nil then
         local r = book.rounds[p.round or p.gunFor]
         if r == nil then
-            r = { n = 0, guns = 0 }
+            r = { n = 0, guns = 0, had = 0 }
             book.rounds[p.round or p.gunFor] = r
         end
         if p.v ~= nil then r.v = p.v elseif r.v == nil then
@@ -352,8 +386,16 @@ local function move(book, p, by, quiet)
         return quiet and 0 or roundsWorth(r.guns, r.n) * r.v - was
     end
     local g = goods(book, p)
+    if g.bulk then g.one = g.one or p.v end
+    if by < 0 and g.bulk and g.n < (p.n or 1) then g.n = p.n or 1 end
     local was = quiet and 0 or listWorth(book, g)
-    if by > 0 then insert(g.v, p.v) elseif not remove(g.v, p.v) then return -p.v end
+    if g.bulk then g.n = g.n + (p.n or 1) * by
+    elseif by > 0 then for _ = 1, p.n or 1 do insert(g.v, p.v) end
+    else
+        local gone = 0
+        for _ = 1, p.n or 1 do if not remove(g.v, p.v) then gone = gone + p.v end end
+        if gone > 0 then return -gone end
+    end
     return quiet and 0 or listWorth(book, g) - was
 end
 
@@ -364,14 +406,17 @@ function Price.book(who, now)
     book.list = people(side)
     book.heads = math.max(1, #book.list)
     book.craft = Price.crafts(side)
+    for _, r in ipairs(book.list) do if r.hp ~= nil then book.hurt = true end end
+    book.store = {}
     local w = book.world
-    book.up = { food = (w.by.Food or 1) * (1 + Value.COLD_FOOD * w.cold), water = 0.7 + 0.8 * w.mains, care = w.by.Medical or 1 }
+    book.up = { food = (w.by.Food or 1) * (1 + Value.COLD_FOOD * w.cold), water = 0.9 + 0.7 * w.mains, care = w.by.Medical or 1 }
     -- the things: a survivor's needs are what is on them; goods are their whole group's
-    local plain, all = 0, { food = 0, water = 0, care = 0 } -- (food, as the stores count it; and what all of them have, as it is counted here)
+    local plain, cares, all = 0, 0, { food = 0, water = 0, care = 0 } -- (food, as the stores count it; and what all of them have, as it is counted here)
     local same = {} -- (forty planks are taken apart once)
-    local function look(list, mine)
+    local function look(list, mine, by)
         for i = 1, #list do
             local e = list[i]
+            if by ~= nil and Treat.isTool(e) then cares = cares + 1 end -- (the stores count these with the bandages)
             local key = (e.ok == nil and e.rw == nil and e.fl == nil and e.n == nil and not e.g and e.am == nil) and e.t .. "|" .. tostring(e.c) .. "|" .. tostring(e.u) or nil
             local out = key ~= nil and same[key] or nil
             if out == nil then
@@ -381,23 +426,27 @@ function Price.book(who, now)
             end
             for j = 1, #out do
                 if out[j].kind == nil or mine then move(book, out[j], 1, true) end
-                if out[j].kind ~= nil then all[out[j].kind] = all[out[j].kind] + out[j].a end
-                if out[j].kind == "food" then plain = plain + (Pack.fill(e, book.now, 1) or 0) end
+                if out[j].kind ~= nil then
+                    all[out[j].kind] = all[out[j].kind] + out[j].a
+                    if by and out[j].kind ~= "food" then book.store[out[j].kind] = (book.store[out[j].kind] or 0) + out[j].a / book.heads end
+                end
+                plain = plain + (out[j].f or 0)
+                if out[j].kind == "care" then cares = cares + 1 end
             end
         end
     end
     for _, r in ipairs(book.list) do look(r.inv or {}, side.rec == nil or r == side.rec) end
     if side.gid ~= nil then
         local g = Group.get(side.gid) or {}
-        look(g.stock or {}, side.rec == nil)
-        look(g.real or {}, side.rec == nil)
+        look(g.stock or {}, side.rec == nil, side.rec ~= nil)
+        look(g.real or {}, side.rec == nil, side.rec ~= nil)
     end
     local h = nil
     if side.gid ~= nil then
         h = {}
         for k, v in pairs(Commons.have(side.gid, book.now)) do h[k] = v end
         -- (what is known of only as a sum: the cupboard as somebody last saw it, a base's own stores)
-        h.food, h.water, h.care = all.food + math.max(0, h.food - plain), math.max(all.water, h.water), all.care
+        h.food, h.water, h.care = all.food + math.max(0, h.food - plain), math.max(all.water, h.water), all.care + math.max(0, h.care - cares)
     end
     if side.rec ~= nil then
         book.h, book.gh = Stock.have(side.rec), h
@@ -408,6 +457,9 @@ function Price.book(who, now)
     -- (there is more where that came from)
     local more = Price.MORE * Pack.FOOD_DAY * (book.craft.hunt + book.craft.grow) * (side.rec ~= nil and 1 or book.heads)
     book.have.food = book.have.food + more
+    -- (what they had before anything changes hands: nobody has "enough already" of what they had none of)
+    for _, g in pairs(book.goods) do g.had = g.bulk and g.n or #g.v end
+    for _, r in pairs(book.rounds) do r.had = r.n end
     book.first = { food = book.have.food, water = book.have.water, care = book.have.care }
     return book
 end
@@ -427,11 +479,11 @@ function Price.copy(book)
     for k, v in pairs(book) do out[k] = v end
     out.goods, out.rounds, out.have, out.h = {}, {}, {}, {}
     for k, g in pairs(book.goods) do
-        local n = { role = g.role, key = g.key, asked = g.asked, v = {} }
+        local n = { role = g.role, key = g.key, asked = g.asked, v = {}, n = g.n, one = g.one, had = g.had, bulk = g.bulk, junk = g.junk }
         for i = 1, #g.v do n.v[i] = g.v[i] end
         out.goods[k] = n
     end
-    for k, r in pairs(book.rounds) do out.rounds[k] = { n = r.n, guns = r.guns, v = r.v } end
+    for k, r in pairs(book.rounds) do out.rounds[k] = { n = r.n, guns = r.guns, v = r.v, had = r.had } end
     for k, v in pairs(book.have) do out.have[k] = v end
     for k, v in pairs(book.h) do out.h[k] = v end
     return out
@@ -446,10 +498,20 @@ function Price.put(book, e, by)
         local p = out[i]
         local d = move(book, p, by)
         sum = sum + d
-        if best == nil or math.abs(d) > most then most, best = math.abs(d), p p.d = math.abs(d) end
+        if best == nil or math.abs(d) > most then
+            most, best = math.abs(d), p
+            p.d = math.abs(d)
+            if p.kind ~= nil then p.enough = pull(book, p.kind, book.first[p.kind]) * book.up[p.kind] < 0.6 -- (they had enough before this)
+            elseif p.round ~= nil then
+                local r = book.rounds[p.round]
+                p.fits, p.enough = r.guns > 0, r.had >= r.guns * Commons.ROUNDS_ENOUGH
+            elseif p.key ~= nil then
+                local g = book.goods[p.key]
+                p.enough = g ~= nil and g.had >= 1
+            end
+        end
     end
-    local v = math.max(Value.ODD * 0.5, sum * by)
-    return v, best
+    return math.max(0, sum * by), best
 end
 
 ---------------------------------------------------------------------------
@@ -468,13 +530,13 @@ function Price.why(p, up)
     for word, x in pairs(p.why or {}) do try(word, x) end
     if p.kind ~= nil then
         local each = p.d / math.max(0.001, p.a * Price.UNIT[p.kind])
-        try((up and "need" or "plenty") .. p.kind, each / 0.8)
+        if up or p.enough then try((up and "need" or "plenty") .. p.kind, each / 0.8) end
     elseif p.round ~= nil then
         local each = p.d / math.max(0.0001, p.n * p.v)
-        try((up and "need" or "plenty") .. "rounds", each / 0.8)
+        if up then if p.fits then try("needrounds", each / 0.8) end elseif not p.fits then try("nofit", each / 0.8) elseif p.enough then try("plentyrounds", each / 0.8) end
     elseif p.v ~= nil and p.v > 0 then
-        local x = p.d / p.v
-        if x > 1.3 then try("asked", x) elseif x < 0.7 then try("have", x) end
+        local x = p.d / (p.v * (p.n or 1))
+        if x > 1.3 then try("asked", x) elseif x < 0.7 and p.enough then try("have", x) end
         if p.role == "arms" or p.role == "gun" or p.role == "bag" or p.role == "tool" then try(up and "good" or "junk", ((p.base or 1) / 1) ^ 0.45) elseif not up and (p.base or 1) < 0.1 then try("junk", 0.3) end
     end
     if best == "season" and not up then best = "summer" end
@@ -494,10 +556,13 @@ function Price.likes(rec)
             Price.samples[t] = e
         end
         if not e then return end
-        local v, p = Price.put(Price.copy(book), e, 1)
+        local _, p = Price.put(Price.copy(book), e, 1)
         if p == nil then return end
-        local plain = p.kind ~= nil and p.a * Price.UNIT[p.kind] or p.round ~= nil and p.n * Value.of(p.round).v or Value.of(t).v
-        local x = v / math.max(0.01, plain)
+        -- (of the thing itself, not the bottle it is in; what is needed only when they are short of it, a coat only for the cold)
+        local i = Value.of(t)
+        local plain = p.kind ~= nil and p.a * Price.UNIT[p.kind] or p.round ~= nil and p.n * p.v or i.v + (i.warm or 0)
+        local x = p.d / math.max(0.0001, plain)
+        if (p.kind ~= nil or p.round ~= nil) and (p.enough or x < 1.25) or i.warm ~= nil and (p.why.season or 1) <= 1 then return end
         if x > bv or best ~= nil and x == bv and word < best then best, bv = word, x end
     end
     for word, t in pairs(Price.SAMPLES) do try(word, t) end
@@ -505,6 +570,26 @@ function Price.likes(rec)
     return best
 end
 function Price.forget() Price.samples = {} end
+-- What they are known for: the craft they are best at, or nil.
+Price.KNOWN = 0.35
+function Price.known(rec)
+    local best, bv = nil, Price.KNOWN
+    for craft, x in pairs(Price.crafts(Price.side(rec))) do
+        if craft == "fight" then x = x * 0.8 end -- (everybody fights a little)
+        if x > bv or best ~= nil and x == bv and craft < best then best, bv = craft, x end
+    end
+    return best
+end
+-- What has got dearest in the world, as everybody can tell: "warm", "light", "water", "rounds", "medicine", "tins", or nil.
+Price.SCARCE = 1.3
+function Price.scarce()
+    local w = Value.world()
+    local best, bv = nil, Price.SCARCE
+    for _, x in ipairs({ { "warm", 1 + w.cold }, { "rounds", w.gone.Ammo or 1 }, { "medicine", (w.gone.Medical or 1) * 0.99 }, { "tins", w.gone.CannedFood or 1 }, { "light", 1 + Value.POWER * w.power }, { "water", 1 + Value.MAINS * w.mains * 0.98 } }) do
+        if x[2] > bv then best, bv = x[1], x[2] end
+    end
+    return best
+end
 
 ---------------------------------------------------------------------------
 -- Under even: favours
@@ -563,6 +648,7 @@ function Price.weigh(r, rec, st, who, yours, theirs)
             if why ~= nil and (dear == nil or v > dear.all) then dear = { p = p, why = why, all = v } end
         end
     end
+    if loss < Price.LEAST then loss = Price.LEAST end
     local now = Grudge.now()
     local trust, fear = Bond.trust(rec, who), Bond.fear(rec, who)
     local edge = clamp(Trade.EDGE - trust * Trade.TRUST, Trade.EDGE_LEAST, Trade.EDGE_MOST)
