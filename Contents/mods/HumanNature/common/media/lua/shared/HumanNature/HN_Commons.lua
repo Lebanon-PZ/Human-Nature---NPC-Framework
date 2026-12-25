@@ -524,7 +524,7 @@ function Commons.spare(rec, g, now)
     local bestW = Carry.best(rec, function(x) return x.wd end)
     local gun = HN.Gun ~= nil and HN.Gun.has(rec) or nil
     local held = HN.Fight ~= nil and HN.Fight.held[rec.id] or nil
-    local bandages, rounds = 0, 0
+    local bandages, rounds, water = 0, 0, 0
     Carry.best(rec, function(x)
         if held ~= nil and held.e == x then return nil end
         if x.wd ~= nil and x ~= bestW then add(x)
@@ -532,10 +532,13 @@ function Commons.spare(rec, g, now)
         elseif x.bp ~= nil and x.bp > 1 and string.find(x.t, "Dirty", 1, true) == nil then
             bandages = bandages + 1
             if bandages > Commons.BANDAGES then add(x) end
+        elseif x.fp ~= nil and not x.sl and (x.fl or 0) > 0.05 then
+            if water >= Pack.WATER_DAY then add(x) end
+            water = water + x.fl * x.fp * 2
         elseif gun ~= nil and x.t == gun.at then
             rounds = rounds + 1
             if rounds > Commons.ROUNDS * 2 then add(x) end
-        elseif g.asks ~= nil and Commons.wanted(g.id, x.t) then add(x)
+        elseif g.asks ~= nil and x ~= bestW and x ~= gun and Commons.wanted(g.id, x.t) then add(x)
         end
         return nil
     end)
@@ -607,7 +610,7 @@ local count = Larder.count
 Larder.count = function(rec, obj)
     count(rec, obj)
     local g = Commons.ON and rec.grp ~= nil and Group.get(rec.grp) or nil
-    if g ~= nil and g.hh ~= nil and Larder.mine(rec, obj) then HN.tryOnce("commons.look", Commons.look, g, obj) end
+    if g ~= nil and g.hh ~= nil and rec.hh == g.hh and Larder.mine(rec, obj) then HN.tryOnce("commons.look", Commons.look, g, obj) end
 end
 
 -- So many of each type out of a real container: what was used up far away. Returns how many.
@@ -675,6 +678,14 @@ function Commons.hour(now)
     local cell = getCell ~= nil and getCell() or nil
     if cell == nil then return end
     for gid, g in pairs(Group.all()) do
+        local lives = g.hh ~= nil and Store.houses("hh")[g.hh] or nil
+        local left = lives ~= nil and Store.houses("left")[lives.b] or nil
+        if left ~= nil then -- (what was put by when nobody else was left)
+            g.stock = g.stock or {}
+            for i = 1, #left do g.stock[#g.stock + 1] = left[i] end
+            Store.houses("left")[lives.b] = nil
+            cache[gid] = nil
+        end
         local owes = false
         for _ in pairs(g.owe or {}) do owes = true break end
         if g.hh ~= nil and ((g.stock ~= nil and #g.stock > 0) or owes) then
@@ -702,6 +713,10 @@ Group.onChange(function(what, gid, other, ids)
     if what == "merged" then -- (two became one: one store)
         local g, o = Group.get(gid), Group.get(other)
         if g == nil or o == nil then return end
+        for _, id in ipairs(ids or {}) do
+            local r = Store.get(id)
+            if r ~= nil and r.grp ~= gid and r.home ~= nil and r.home.b == o.hb then return end
+        end
         g.stock = g.stock or {}
         for i = 1, o.stock ~= nil and #o.stock or 0 do g.stock[#g.stock + 1] = o.stock[i] end
         o.stock = nil
@@ -716,12 +731,16 @@ Group.onChange(function(what, gid, other, ids)
         local keeper = nil
         for _, id in ipairs(ids or {}) do
             local r = Store.get(id)
-            if r ~= nil and r.home ~= nil and (hh == nil or r.home.b == hh.b) and keeper == nil then keeper = r end
+            if r ~= nil and r.home ~= nil and r.home.b == (hh ~= nil and hh.b or g.hb) and keeper == nil then keeper = r end
         end
         if keeper ~= nil then
             keeper.home.store = keeper.home.store or {}
             for i = 1, #g.stock do keeper.home.store[#keeper.home.store + 1] = g.stock[i] end
             HN.log(name(keeper) .. " is left with what was put by: " .. #g.stock .. " thing(s)")
+        elseif g.hb ~= nil and Group.isYours(gid) then -- (you still live there: kept with the building, for whoever moves in next)
+            local left = Store.houses("left")
+            left[g.hb] = left[g.hb] or {}
+            for i = 1, #g.stock do left[g.hb][#left[g.hb] + 1] = g.stock[i] end
         else
             HN.log("Nobody is left where " .. #g.stock .. " thing(s) were put by: they stay behind")
         end

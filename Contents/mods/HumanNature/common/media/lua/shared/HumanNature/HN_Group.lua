@@ -335,14 +335,14 @@ end
 local add, deed, scare = Grudge.add, Grudge.deed, Grudge.scare
 Grudge.add = function(rec, who, harm, now, how)
     local out = add(rec, who, harm, now, how)
-    if Group.ON and rec.grp ~= nil and harm ~= nil and harm > 0 then
+    if Group.ON and rec.grp ~= nil and harm ~= nil and harm > 0 and not (how ~= nil and how.k == "told") then
         HN.tryOnce("group.noted", Group.noted, rec, who, -harm, 0, how ~= nil and how.what or nil, how ~= nil and how.k or "struck", now)
     end
     return out
 end
 Grudge.deed = function(rec, who, kind, now, m)
     local got, off = deed(rec, who, kind, now, m)
-    if Group.ON and rec.grp ~= nil and (got or 0) + (off or 0) > 0 then
+    if Group.ON and rec.grp ~= nil and kind ~= "told" and (got or 0) + (off or 0) > 0 then
         local d = Grudge.DEEDS[kind]
         HN.tryOnce("group.noted", Group.noted, rec, who, (got or 0) + (off or 0), 0, m ~= nil and m.words or d ~= nil and d.words or nil, kind, now)
     end
@@ -419,7 +419,11 @@ local function inherit(into, from, only, now)
     for side, m in pairs(from.mem) do
         if side ~= into.id then
             for i = 1, #m.l do
-                if only == nil or only(m.l[i]) then put(into, side, copyReason(m.l[i]), now) end
+                local r, had = m.l[i], false
+                for _, o in ipairs(into.mem ~= nil and into.mem[side] ~= nil and into.mem[side].l or {}) do
+                    if o.k == r.k and o.by == r.by and o.src == r.src and math.abs(o.at - r.at) < Group.MERGE_MIN then had = true end
+                end
+                if not had and (only == nil or only(r)) then put(into, side, copyReason(r), now) end
             end
         end
     end
@@ -529,11 +533,12 @@ function Group.sync(now)
     for id, r in pairs(recs) do if r.grp ~= nil and all[r.grp] ~= nil then was[id] = r.grp end end
     for gid, g in pairs(all) do if g.you ~= nil then for key in pairs(g.you) do wasYou[key] = gid end end end
     -- each set of people is the group most of them were, and the one whose house it is before that
-    local claimed = {}
+    local claimed, keeps = {}, {}
+    for _, c in ipairs(order) do for _, hid in ipairs(c.hh) do for gid, g in pairs(all) do if g.hh == hid then keeps[gid] = c end end end end
     for _, c in ipairs(order) do
         local votes = {}
         local function vote(gid, w)
-            if gid ~= nil and all[gid] ~= nil and not claimed[gid] then votes[gid] = (votes[gid] or 0) + w end
+            if gid ~= nil and all[gid] ~= nil and not claimed[gid] and (keeps[gid] == nil or keeps[gid] == c) then votes[gid] = (votes[gid] or 0) + w end
         end
         for _, id in ipairs(c.ids) do vote(was[id], 1) end
         for _, key in ipairs(c.you) do vote(wasYou[key], 1) end
@@ -559,7 +564,9 @@ function Group.sync(now)
         local g = all[c.gid]
         local hh = c.hh[1]
         if g.hh ~= nil then for _, hid in ipairs(c.hh) do if hid == g.hh then hh = g.hh end end end
-        if g.hh ~= hh then g.hh, any = hh, true end
+        if g.hh ~= hh then g.hh, g.real, g.owe, g.full, any = hh, nil, nil, nil, true end
+        local lives = Store.houses("hh")[hh or ""]
+        if lives ~= nil then g.hb = lives.b end
         local you = nil
         for _, key in ipairs(c.you) do
             you = you or {}
