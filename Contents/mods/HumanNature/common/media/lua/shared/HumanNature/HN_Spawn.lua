@@ -1,0 +1,458 @@
+-- HN_Spawn.lua (spawning-plan.md): who is in the world at the start, and who comes later.
+--
+-- Until now survivors only came from the test menu (HN_Runtime, RT.newPerson). Joe, 2026-12-25:
+-- "Start spawning". His rules: everything organic, nothing spawns big, no ready-made group bigger
+-- than a pair, and nobody ever appears on loaded ground or in sight.
+--
+-- THE START. On a world's first day loners and pairs already live in real houses all over the map.
+--   which house   the game keeps every building of the whole map, and of map mods, from the moment
+--                 a world starts (IsoMetaGrid.getBuildings): one is picked by dice, so a town with
+--                 many houses gets more people and no list of towns is needed. It must be a home (a
+--                 bedroom: the game's own test, BuildingDef.isResidential), not too big, nobody's
+--                 yet, not one you have been in, not loaded, and not within Spawn.KEEP tiles of
+--                 you. Where the dead are thick (HN_Roads.dead) it is taken less often.
+--   near you      one household in four (Spawn.NEAR_SHARE) is put in your own part of the map,
+--                 within Spawn.NEAR tiles of where you start, so that you meet somebody early.
+--   who           made as every survivor is (the game's professions, traits and skills; a name; a
+--                 nature; a past from a Knox town: HN_Past).
+--   pairs         one household in three or so (Spawn.PAIR) is two: brother or sister (the same
+--                 surname), partners, or friends (rec.kin[id] = "sibling", "partner", "friend").
+--                 They share the home (HN_House), have known each other for years (HN_Meet) and
+--                 trust each other more than strangers ever would (Bond.more). Never three.
+--   supplies      they go through their own house first, by the game's own loot dice, as a far
+--                 survivor goes through any house (HN_Paper): what they have is what it held.
+--   spread out    one household a game second, once your own spawn has settled (Spawn Selector):
+--                 no freeze as the world starts. How far it has got is in the save (the root's
+--                 "spawn"): loading again makes nobody twice.
+--
+-- NEWCOMERS. Later, people come in at the edge of the map where a real road crosses it
+-- (Spawn.edge), never within Spawn.EDGE_KEEP tiles of you: alone or as a pair, with a traveller's
+-- kit and a past from outside Knox County (rec.from; Past.townHook). They walk inward by HN_Travel
+-- (Travel.arrive) like anybody on the road, and settle when they find a house good enough.
+--
+-- BALANCE. The world leans toward a number: the one chosen for the start (Spawn.TARGET). Once a
+-- game day: the chance that somebody arrives is the chosen rate times how empty the world is
+-- (full: nobody; half empty: half the rate). So a death is not made good at once: the world
+-- thins, and fills slowly.
+--
+-- Sandbox options (fixed when the world is made): HumanNature.StartPeople (1 none, 2 a few, 3 some,
+-- 4 many, 5 a lot) and HumanNature.Newcomers (1 off, 2 rarely, 3 now and then, 4 often).
+--
+-- All numbers are Joe's to change. Hooks: Spawn.fitHook, fn(h, def) -> false: not this house;
+-- Spawn.madeHook, fn(rec, how): somebody was made ("start" or "came").
+-- Game calls (javap, 42.23): IsoMetaGrid.getBuildings, getBuildingsIntersecting, getMinX, getMaxX,
+-- getMinY, getMaxY; BuildingDef.getX, getX2, getY, getY2, getIDString, isUserDefined,
+-- isHasBeenVisited; ArrayList.size, get; instanceItem.
+-- Call rate: "spawn.start", once a game second: until the start is made, one household a pass (at
+-- most Spawn.TRIES picks off the building list, a few game calls each, and one or two people
+-- made); after that one compare. "spawn.hour", once a game hour: two compares; once a game day
+-- one count of the people and a roll; an arrival (rare): at most Spawn.TRIES looks at the map's
+-- edge. Everybody made here is a record on paper: bodies are built only near you, as before.
+
+local HN = require "HumanNature/HN_Core"
+local Store = require "HumanNature/HN_Store"
+local RT = require "HumanNature/HN_Runtime"
+local Sched = require "HumanNature/HN_Sched"
+local Needs = require "HumanNature/HN_Needs"
+local Places = require "HumanNature/HN_Places"
+local Look = require "HumanNature/HN_Look"
+local Traits = require "HumanNature/HN_Traits"
+local Carry = require "HumanNature/HN_Carry"
+local Meet = require "HumanNature/HN_Meet"
+local Bond = require "HumanNature/HN_Bond"
+local Paper = require "HumanNature/HN_Paper"
+local Past = require "HumanNature/HN_Past"
+local Roads = require "HumanNature/HN_Roads"
+local Travel = require "HumanNature/HN_Travel"
+-- (HN_Home, HN_House, HN_Party are asked by HN.Name)
+
+local Spawn = {}
+HN.Spawn = Spawn
+
+Spawn.ON = true
+Spawn.START = { 0, 12, 25, 50, 90 }     -- people at the start, by the option
+Spawn.TARGET = { 12, 12, 25, 50, 90 }   -- what the world leans toward (started empty: it still fills to a few)
+Spawn.RATE = { 0, 0.25, 0.6, 1.2 }      -- arrivals a game day into an empty world, by the option
+Spawn.DAY_MOST = 2                      -- households arriving in one day, at most
+Spawn.KEEP = 150            -- tiles from you: nobody is put nearer
+Spawn.NEAR = 900            -- tiles from where you start: "your part of the map"
+Spawn.NEAR_SHARE = 0.25     -- of the households, how many are put there
+Spawn.PAIR = 0.35           -- of the households, how many are two people
+Spawn.KINDS = { { "sibling", 35 }, { "partner", 40 }, { "friend", 25 } }
+Spawn.KIN = { sibling = 25, partner = 30, friend = 15 } -- trust on top, for good (Bond.more)
+Spawn.KNOWN_DAYS = 400      -- how long a pair have known each other
+Spawn.ROOMS = 16            -- a house with more rooms is no home for one or two
+Spawn.DEAD = 0.7            -- where the map is at its thickest a house is passed over this often
+Spawn.TRIES = 8             -- picks off the building list in one pass; looks at the map's edge in one try
+Spawn.MISSES = 120          -- passes with no house found, in a row: the start is over with those it has
+Spawn.WAIT_MS = 10000       -- after your spawn has settled, before the first is made
+Spawn.EDGE_KEEP = 300       -- tiles from you: nobody comes in nearer
+Spawn.EDGE_IN = { 24, 220 } -- tiles inside the map's edge that a way in is looked for, from and to
+Spawn.EDGE_GIVE_UP = 6      -- tries with no road found: in over open country
+Spawn.FAR = { 500, 1000 }   -- tiles inward a newcomer makes for first
+Spawn.OUTSIDE = { "Lexington", "Frankfort", "Bowling Green", "Owensboro", "Paducah", "Cincinnati", "Dayton", "Columbus", "Indianapolis",
+    "Evansville", "Nashville", "Knoxville", "Huntington", "Charleston", "St. Louis" }
+Spawn.KIT_FOOD = { "Base.TinnedBeans", "Base.CannedSardines", "Base.TinnedSoup", "Base.CannedCorn", "Base.CannedChili", "Base.Crisps", "Base.BeefJerky" }
+Spawn.KIT_WEAPON = { "Base.BaseballBat", "Base.KitchenKnife", "Base.Hammer", "Base.Crowbar", "Base.HuntingKnife" }
+Spawn.fitHook, Spawn.madeHook = nil, nil
+Spawn.rollHook = nil        -- fn() -> 0 to 1: a test's dice
+Spawn.count = { tries = 0, made = 0, pairs = 0, came = 0, worstMs = 0 }
+
+local floor, max, min, sqrt = math.floor, math.max, math.min, math.sqrt
+local function roll()
+    if Spawn.rollHook ~= nil then return Spawn.rollHook() end
+    return ZombRand(10000) / 10000
+end
+local function oneOf(list) return list[min(#list, 1 + floor(roll() * #list))] end
+local function grid()
+    local w = getWorld ~= nil and getWorld() or nil
+    return w ~= nil and w:getMetaGrid() or nil
+end
+local function loaded(x, y) return getCell():getGridSquare(floor(x), floor(y), 0) ~= nil end
+local function you()
+    local p = getSpecificPlayer ~= nil and getSpecificPlayer(0) or nil
+    if p == nil then return nil end
+    return floor(p:getX()), floor(p:getY())
+end
+
+-- What the save knows of it: { want, made, houses, near, done, sx, sy = where you started, day,
+-- due = { game minutes }, came, miss }.
+function Spawn.state() return Store.houses("spawn") end
+
+-- A sandbox option, 1 to n; anything else: the default.
+function Spawn.setting(key, default, n)
+    local sv = SandboxVars ~= nil and SandboxVars.HumanNature or nil
+    local v = sv ~= nil and sv[key] or nil
+    if type(v) ~= "number" or v < 1 or v > n then return default end
+    return floor(v)
+end
+function Spawn.startSetting() return Spawn.setting("StartPeople", 3, #Spawn.START) end
+function Spawn.comeSetting() return Spawn.setting("Newcomers", 3, #Spawn.RATE) end
+
+---------------------------------------------------------------------------
+-- People
+---------------------------------------------------------------------------
+
+-- Somebody new, on paper, at (x, y). how: "start" or "came".
+function Spawn.person(x, y, z, how)
+    local rec = { id = Store.newId() }
+    Look.newLook(rec)
+    Look.newName(rec)
+    HN.tryOnce("traits.makePerson", Traits.makePerson, rec)
+    rec.x, rec.y, rec.z = floor(x), floor(y), floor(z or 0)
+    rec.born = floor(getGameTime():getWorldAgeHours())
+    rec.sp = how
+    HN.tryOnce("needs.ensure", Needs.ensure, rec)
+    Store.add(rec)
+    Spawn.count.made = Spawn.count.made + 1
+    if Spawn.madeHook ~= nil then HN.tryOnce("spawn.madeHook", Spawn.madeHook, rec, how) end
+    return rec
+end
+
+local function draw(list)
+    local all = 0
+    for i = 1, #list do all = all + list[i][2] end
+    local r = roll() * all
+    for i = 1, #list do
+        r = r - list[i][2]
+        if r < 0 then return list[i][1] end
+    end
+    return list[#list][1]
+end
+-- Two who belong together. kind: "sibling", "partner" or "friend".
+function Spawn.pair(a, b, kind, now)
+    a.kin, b.kin = a.kin or {}, b.kin or {}
+    a.kin[b.id], b.kin[a.id] = kind, kind
+    if kind == "sibling" or (kind == "partner" and roll() < 0.6) then b.last = a.last end
+    for _, x in ipairs({ { a, b }, { b, a } }) do -- (they have known each other for years)
+        local m = Meet.face(x[1], x[2].id, now)
+        m.n, m.f = 30, now - Spawn.KNOWN_DAYS * 1440
+    end
+    Spawn.count.pairs = Spawn.count.pairs + 1
+end
+function Spawn.kin(rec, id) return rec.kin ~= nil and rec.kin[id] or nil end
+
+-- Kin trust each other, whatever else has happened between them (on top of the rest: HN_Bond).
+local more = Bond.more
+Bond.more = function(rec, who, now)
+    local v = more ~= nil and more(rec, who, now) or 0
+    local k = rec.kin ~= nil and rec.kin[who] or nil
+    if k ~= nil then v = v + (Spawn.KIN[k] or 0) end
+    return v
+end
+-- Somebody who came from outside says so.
+local town = Past.townHook
+Past.townHook = function(rec)
+    if rec.from ~= nil then return rec.from end
+    if town ~= nil then return town(rec) end
+    return nil
+end
+
+local function give(rec, t)
+    local item = instanceItem(t)
+    if item == nil then return end -- (a type a mod has taken away)
+    local e = Carry.read(item)
+    if e ~= nil and Carry.fits(rec, e) then Carry.put(rec, e) end
+end
+-- What somebody on the road has with them.
+function Spawn.kit(rec)
+    for _ = 1, 1 + floor(roll() * 3) do give(rec, oneOf(Spawn.KIT_FOOD)) end
+    if roll() < 0.8 then give(rec, "Base.WaterBottle") end
+    if roll() < 0.6 then give(rec, oneOf(Spawn.KIT_WEAPON)) end
+    if roll() < 0.5 then give(rec, "Base.Bandage") end
+    if roll() < 0.5 then give(rec, "Base.TinOpener") end
+    Carry.touch(rec)
+end
+
+---------------------------------------------------------------------------
+-- The start: a house, and who lives in it
+---------------------------------------------------------------------------
+
+local function taken(b)
+    for _, r in pairs(Store.records()) do
+        if r.home ~= nil and r.home.b == b then return true end
+    end
+    return false
+end
+-- Is this building a home for somebody new? What the map says of it (HN_Paper.read), or nil.
+function Spawn.fit(def, px, py)
+    if def == nil or def:isUserDefined() or def:isHasBeenVisited() then return nil end
+    local cx, cy = floor((def:getX() + def:getX2()) / 2), floor((def:getY() + def:getY2()) / 2)
+    if px ~= nil and HN.dist2(cx, cy, px, py) < Spawn.KEEP * Spawn.KEEP then return nil end
+    if loaded(cx, cy) then return nil end
+    local b = def:getIDString()
+    if Store.houses("gone")[b] ~= nil or Store.houses("real")[b] ~= nil or taken(b) then return nil end
+    local h = Paper.read(def)
+    if h == nil or h.bed == nil or h.n > Spawn.ROOMS or loaded(h.x, h.y) then return nil end
+    if Spawn.fitHook ~= nil and HN.tryOnce("spawn.fitHook", Spawn.fitHook, h, def) == false then return nil end
+    return h
+end
+
+local nearList = nil -- the buildings of your part of the map, while the start is being made (this session)
+-- A home by dice: at most Spawn.TRIES picks. sx, sy: only in that part of the map.
+function Spawn.pick(px, py, sx, sy)
+    local g = grid()
+    if g == nil then return nil end
+    local list
+    if sx ~= nil then
+        if nearList == nil then
+            nearList = ArrayList.new()
+            g:getBuildingsIntersecting(sx - Spawn.NEAR, sy - Spawn.NEAR, Spawn.NEAR * 2, Spawn.NEAR * 2, nearList)
+        end
+        list = nearList
+    else
+        list = g:getBuildings()
+    end
+    local n = list:size()
+    if n == 0 then return nil end
+    for _ = 1, Spawn.TRIES do
+        Spawn.count.tries = Spawn.count.tries + 1
+        local h = Spawn.fit(list:get(min(n - 1, floor(roll() * n))), px, py)
+        -- (fewer people lasted where the dead are thick)
+        if h ~= nil and roll() >= Spawn.DEAD * min(1, Roads.dead(h.x, h.y)) then return h end
+    end
+    return nil
+end
+
+-- They live there: the home, as HN_Paper.consider would have written it.
+function Spawn.settle(rec, h, now)
+    local Home = HN.Home
+    local s = h.bed or h
+    local q = (h.bed ~= nil and Home.BED[3] or h.couch and Home.BED[2] or 0) + (h.wet and Home.WATER or 0) + (h.foody and Home.FOOD or 0) - Paper.OPEN
+    rec.home = { b = h.b, x = s.x, y = s.y, z = s.z, q = q, at = floor(now), wet = h.wet, far = true }
+    Store.setPos(rec, s.x, s.y, s.z)
+end
+-- They go through their own house, as a far survivor goes through any (the cupboards a few at a
+-- time: HN_Paper's "paper.work" job). second: somebody was there before them.
+function Spawn.stock(rec, h, now, second)
+    rec.pp = { k = "supplies", own = true, til = now, from = now, to = now, b = h.b, x = h.x, y = h.y, z = h.z, fx = rec.x, fy = rec.y, fz = rec.z,
+        rooms = h.rooms, wet = h.wet, foody = h.foody, bed = h.bed, couch = h.couch, n = h.n }
+    Paper.markGone(h.b, floor(now / 1440))
+    local w = Paper.search(rec, rec.pp)
+    if second and w ~= nil then w.looted = true end
+end
+
+-- One household of the start. Returns how many people it made (0: no house found this time).
+function Spawn.household(s, now)
+    local px, py = you()
+    local wantNear = (s.near or 0) < floor(((s.houses or 0) + 1) * Spawn.NEAR_SHARE) and (s.nearMiss or 0) < 5
+    local h = Spawn.pick(px, py, wantNear and s.sx or nil, wantNear and s.sy or nil)
+    if h == nil then
+        if wantNear then s.nearMiss = (s.nearMiss or 0) + 1 end -- (you started where nobody lives: anywhere will do)
+        return 0
+    end
+    local a = Spawn.person(h.x, h.y, h.z, "start")
+    Spawn.settle(a, h, now)
+    Spawn.stock(a, h, now, false)
+    local n = 1
+    if s.want - s.made >= 2 and roll() < Spawn.PAIR and HN.House ~= nil then
+        local b = Spawn.person(h.x, h.y, h.z, "start")
+        local id = HN.House.found(a.home, a)
+        HN.House.moveIn(b, id, "love", a.id)
+        Spawn.pair(a, b, draw(Spawn.KINDS), now)
+        Store.setPos(b, a.x, a.y, a.z)
+        Spawn.stock(b, h, now, true)
+        n = 2
+    end
+    s.houses = (s.houses or 0) + 1
+    if wantNear then s.near = (s.near or 0) + 1 end
+    HN.dlog("a household of " .. n .. " lives at " .. a.x .. "," .. a.y .. (wantNear and " (your part of the map)" or ""))
+    return n
+end
+
+local seenAt = nil -- when your spawn was first seen settled (this session)
+-- The "spawn.start" job: once a game second.
+function Spawn.startStep()
+    if not Spawn.ON or not RT.active or not Store.ready() then return end
+    local s = Spawn.state()
+    if s.done then return end
+    local px, py = you()
+    if px == nil or RT.settling() then return end
+    seenAt = seenAt or HN.now()
+    if HN.now() - seenAt < Spawn.WAIT_MS then return end
+    if s.want == nil then
+        s.want, s.made, s.houses, s.near, s.sx, s.sy = Spawn.START[Spawn.startSetting()], 0, 0, 0, px, py
+    end
+    if s.made < s.want and (s.miss or 0) < Spawn.MISSES then
+        local t0 = getTimestampMs()
+        local n = HN.tryOnce("spawn.household", Spawn.household, s, Places.now())
+        if n == nil then s.miss = Spawn.MISSES -- (it failed: no more tries, and it is said once)
+        elseif n == 0 then s.miss = (s.miss or 0) + 1
+        else s.made, s.miss = s.made + n, 0 end
+        Spawn.count.worstMs = max(Spawn.count.worstMs, getTimestampMs() - t0)
+        return
+    end
+    s.done, s.day, s.miss, s.nearMiss = true, floor(Places.now() / 1440), nil, nil
+    nearList = nil
+    HN.log("the world has its people: " .. s.made .. " of " .. s.want .. " in " .. s.houses .. " households, " .. (s.near or 0) .. " of them in your part of the map")
+end
+
+---------------------------------------------------------------------------
+-- Newcomers
+---------------------------------------------------------------------------
+
+-- The map, in tiles: x0, y0, x1, y1.
+function Spawn.bounds()
+    local g = grid()
+    if g == nil then return nil end
+    return g:getMinX() * Roads.CELL, g:getMinY() * Roads.CELL, (g:getMaxX() + 1) * Roads.CELL - 1, (g:getMaxY() + 1) * Roads.CELL - 1
+end
+
+local gates = {} -- ways in found this session: { x, y, ox, oy }
+-- A way in: a spot on a road just inside the map's edge, and a point straight outside it. road:
+-- false when it is open country (nothing better was found). nil: not this time.
+function Spawn.edge(px, py, anyGround)
+    local x0, y0, x1, y1 = Spawn.bounds()
+    if x0 == nil then return nil end
+    local function ok(x, y) return not loaded(x, y) and (px == nil or HN.dist2(x, y, px, py) >= Spawn.EDGE_KEEP * Spawn.EDGE_KEEP) end
+    if #gates >= 3 and roll() < 0.7 then -- (a road they are known to come by)
+        local g = oneOf(gates)
+        if ok(g[1], g[2]) then return g[1], g[2], g[3], g[4], true end
+    end
+    for _ = 1, Spawn.TRIES do
+        local side, t = floor(roll() * 4), roll()
+        local inn = Spawn.EDGE_IN[1] + (Spawn.EDGE_IN[2] - Spawn.EDGE_IN[1]) * roll()
+        local x, y, ox, oy
+        if side == 0 then x, y = x0 + inn, y0 + (y1 - y0) * t ox, oy = x0 - 600, y
+        elseif side == 1 then x, y = x1 - inn, y0 + (y1 - y0) * t ox, oy = x1 + 600, y
+        elseif side == 2 then x, y = x0 + (x1 - x0) * t, y0 + inn ox, oy = x, y0 - 600
+        else x, y = x0 + (x1 - x0) * t, y1 - inn ox, oy = x, y1 + 600 end
+        x, y = floor(x), floor(y)
+        local rx, ry = Roads.nearRoad(x, y, 2)
+        if rx ~= nil and ok(rx, ry) then
+            if #gates < 40 then gates[#gates + 1] = { rx, ry, ox, oy } end
+            return rx, ry, ox, oy, true
+        end
+        if anyGround and ok(x, y) then
+            local _, _, water = Roads.kind(x, y)
+            if not water then return x, y, ox, oy, false end
+        end
+    end
+    return nil
+end
+
+-- Somebody arrives: alone, or two together. Returns how many (0: no way in found this time).
+function Spawn.arrive(now, anyGround)
+    local px, py = you()
+    local x, y, ox, oy, road = Spawn.edge(px, py, anyGround)
+    if x == nil then return 0 end
+    local a = Spawn.person(x, y, 0, "came")
+    a.from = oneOf(Spawn.OUTSIDE)
+    Spawn.kit(a)
+    local n = 1
+    if roll() < Spawn.PAIR and HN.Party ~= nil then
+        local b = Spawn.person(x, y, 0, "came")
+        local kind = draw(Spawn.KINDS)
+        b.from = (kind ~= "friend" or roll() < 0.6) and a.from or oneOf(Spawn.OUTSIDE)
+        Spawn.kit(b)
+        Spawn.pair(a, b, kind, now)
+        HN.Party.join(b, a.id, "love")
+        n = 2
+    end
+    -- inward: a town down the road if the map shows one, else toward the middle of the map
+    local far = Spawn.FAR[1] + (Spawn.FAR[2] - Spawn.FAR[1]) * roll()
+    local tx, ty = Travel.ahead(a, x, y, far, true, ox, oy, now)
+    if tx == nil then
+        local x0, y0, x1, y1 = Spawn.bounds()
+        local mx, my = (x0 + x1) / 2, (y0 + y1) / 2
+        local d = max(1, sqrt(HN.dist2(x, y, mx, my)))
+        tx, ty = x + (mx - x) * min(1, far / d), y + (my - y) * min(1, far / d)
+    end
+    Travel.arrive(a, tx, ty)
+    local s = Spawn.state()
+    s.came = (s.came or 0) + n
+    Spawn.count.came = Spawn.count.came + n
+    HN.dlog(n .. " new at the edge of the map, " .. x .. "," .. y .. (road and " (a road)" or " (open country)") .. ", from " .. tostring(a.from))
+    return n
+end
+
+-- The "spawn.hour" listener: once a game hour.
+function Spawn.hour()
+    if not Spawn.ON or not RT.active or not Store.ready() then return end
+    local s = Spawn.state()
+    if not s.done then return end
+    local rate = Spawn.RATE[Spawn.comeSetting()] or 0
+    if rate <= 0 then return end
+    local now = Places.now()
+    local day = floor(now / 1440)
+    if s.day ~= day then
+        s.day = day
+        -- the emptier the world, the likelier somebody comes
+        local gap = max(0, 1 - Store.count() / Spawn.TARGET[Spawn.startSetting()])
+        local want = rate * gap
+        local n = floor(want)
+        if roll() < want - n then n = n + 1 end
+        n = min(n, Spawn.DAY_MOST)
+        s.due = nil
+        if n > 0 then
+            s.due = {}
+            for i = 1, n do s.due[i] = day * 1440 + floor((7 + roll() * 11) * 60) end -- (by day, between 7 and 18)
+        end
+    end
+    local due = s.due
+    for i = 1, due ~= nil and #due or 0 do
+        if now >= due[i] then
+            local n = HN.tryOnce("spawn.arrive", Spawn.arrive, now, (s.miss or 0) >= Spawn.EDGE_GIVE_UP) or 0
+            if n > 0 or HN.disabled["spawn.arrive"] then
+                table.remove(due, i)
+                s.miss = nil
+            else
+                s.miss = (s.miss or 0) + 1
+            end
+            break -- (one an hour)
+        end
+    end
+    if due ~= nil and #due == 0 then s.due = nil end
+end
+
+function Spawn.reset()
+    seenAt, nearList = nil, nil
+    for i = #gates, 1, -1 do gates[i] = nil end
+end
+
+Sched:add({ name = "spawn.start", every = 1000, clock = "game", perNpc = false, minRealMs = 1000,
+    fn = function() Spawn.startStep() end, why = "the people of a new world, one household a second; one compare once they are made" })
+Sched:onClock("hour", "spawn.hour", function() Spawn.hour() end, false)
+Events.OnGameStart.Add(function() Spawn.reset() end)
+
+return Spawn

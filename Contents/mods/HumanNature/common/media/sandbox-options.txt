@@ -15,3 +15,23 @@ option HumanNature.Debug
 	page = HumanNature,
 	translation = HumanNature_Debug,
 }
+
+option HumanNature.StartPeople
+{
+	type = enum,
+	numValues = 5,
+	default = 3,
+	page = HumanNature,
+	translation = HumanNature_StartPeople,
+	valueTranslation = HumanNature_StartPeople,
+}
+
+option HumanNature.Newcomers
+{
+	type = enum,
+	numValues = 4,
+	default = 3,
+	page = HumanNature,
+	translation = HumanNature_Newcomers,
+	valueTranslation = HumanNature_Newcomers,
+}

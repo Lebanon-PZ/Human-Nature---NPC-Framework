@@ -50,6 +50,7 @@ local grid = H.java("IsoMetaGrid", {
     getChunkDataFromTile = function() return chunkData end,
     getMinX = function() return 0 end, getMinY = function() return 0 end, getMaxX = function() return 70 end, getMaxY = function() return 70 end,
     getBuildingAt = function(_, x, y) return within(defs, x, y)[1] end,
+    getBuildings = function() local out = {} for i, d in ipairs(defs) do out[i] = d.obj end return jl(out) end, -- (the whole map's: HN_Spawn)
     getBuildingsIntersecting = function(_, x, y, w, h, out) for _, d in ipairs(within(defs, x, y, w, h)) do out.add(d) end end,
 })
 getWorld = function() return H.java("IsoWorld", { getMetaGrid = function() return grid end, getWorld = function() return "AllTest" end }) end
@@ -103,6 +104,16 @@ pcall = function(fn, ...)
 end
 farLand = function(x, y) return math.abs(x - player:getX()) > 60 or math.abs(y - player:getY()) > 60 end
 
+-- (the fake game's dice count up one by one, which would pick the same house for ever: the people
+-- of the start are drawn with dice of their own)
+if HN.Spawn ~= nil then
+    local seed = 20261225
+    HN.Spawn.rollHook = function()
+        seed = seed * 1103515245 + 12345
+        seed = seed - math.floor(seed / 2147483648) * 2147483648
+        return seed / 2147483648
+    end
+end
 local S = HN.Store
 local function person(x, y, home)
     local rec = { id = S.newId() }
@@ -157,6 +168,13 @@ table.sort(bad)
 for _, id in ipairs(bad) do H.expect(false, "went wrong on the way: " .. id) end
 for i = 1, math.min(#why, 8) do io.write("  error: " .. string.sub(why[i], 1, 300) .. "\n") end
 H.expect(#bad == 0, "nothing went wrong in " .. ALL_DAYS .. " days with everything on")
+if HN.Spawn ~= nil then
+    local sp = HN.Spawn.state()
+    io.write("the start: " .. tostring(sp.made) .. " of " .. tostring(sp.want) .. " people in " .. tostring(sp.houses) .. " households; newcomers since: " .. tostring(sp.came or 0) .. "\n")
+    -- (this map has 40 houses, and here a game hour is three seconds long: the others have been
+    -- through every house before the start is over, so it ends short of its number, as it should)
+    H.expect(sp.done == true and (sp.made or 0) >= 10, "the people of the start are there, as many as found a house nobody had been through (" .. tostring(sp.made) .. " of " .. tostring(sp.want) .. ")")
+end
 io.write("switched on: " .. table.concat(off, " ") .. "\nsave size by day: " .. table.concat(sizes, " ") .. "\n")
 table.sort(askedList)
 io.write("answered with nothing: " .. table.concat(askedList, " ") .. "\n")

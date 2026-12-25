@@ -3,5 +3,18 @@
   "Sandbox_HumanNature_Enabled": "Survivors on",
   "Sandbox_HumanNature_Enabled_tooltip": "Off: Human Nature does nothing in this world. Survivors already saved stay saved and come back if you turn it on again.",
   "Sandbox_HumanNature_Debug": "Debug tools",
-  "Sandbox_HumanNature_Debug_tooltip": "Adds a Human Nature (debug) entry to the right-click menu: spawn a test survivor, send it somewhere, and run the Week 1 tests. Results print to the console. Also on when the game runs in debug mode."
+  "Sandbox_HumanNature_Debug_tooltip": "Adds a Human Nature (debug) entry to the right-click menu: spawn a test survivor, send it somewhere, and run the Week 1 tests. Results print to the console. Also on when the game runs in debug mode.",
+  "Sandbox_HumanNature_StartPeople": "People at the start",
+  "Sandbox_HumanNature_StartPeople_tooltip": "How many survivors already live on the map when the world begins. They live alone or in pairs, in real houses all over the map, and about a quarter of them in your own part of it. They are made over the first minute, not all at once. None: you start alone.",
+  "Sandbox_HumanNature_StartPeople_option1": "None",
+  "Sandbox_HumanNature_StartPeople_option2": "A few (12)",
+  "Sandbox_HumanNature_StartPeople_option3": "Some (25)",
+  "Sandbox_HumanNature_StartPeople_option4": "Many (50)",
+  "Sandbox_HumanNature_StartPeople_option5": "A lot (90)",
+  "Sandbox_HumanNature_Newcomers": "Newcomers",
+  "Sandbox_HumanNature_Newcomers_tooltip": "How often new people walk in from the edge of the map, along the roads, alone or two together. The emptier the world is compared with the number chosen above, the likelier somebody comes; when it is full nobody does. So people who die are not replaced at once. Now and then: about one arrival every two days into an empty world, fewer as it fills. Off: nobody ever comes.",
+  "Sandbox_HumanNature_Newcomers_option1": "Off",
+  "Sandbox_HumanNature_Newcomers_option2": "Rarely",
+  "Sandbox_HumanNature_Newcomers_option3": "Now and then",
+  "Sandbox_HumanNature_Newcomers_option4": "Often"
 }

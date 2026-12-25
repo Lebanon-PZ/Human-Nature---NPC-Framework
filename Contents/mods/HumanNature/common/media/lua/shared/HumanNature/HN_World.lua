@@ -150,7 +150,7 @@ end
 
 -- A house gone through on paper (HN_Paper.back): n things taken; looted: somebody was there before.
 function World.searched(rec, p, n, looted)
-    if not World.ON or p == nil or p.x == nil then return end
+    if not World.ON or p == nil or p.x == nil or p.own then return end -- (own: their own house, at the world's start: HN_Spawn)
     if n == 0 then
         rec.tvE = (rec.tvE or 0) + 1
         if looted then News.note(rec, "bare", p.x, p.y) end

@@ -1,0 +1,515 @@
+-- The body of tests/test_spawn.lua (see there). In reach: the fake game (H, startSession,
+-- placePlayer, worldHours, nowMs ...) and the fake map (LW).
+
+-- real dice for a section (the fake game's count up one by one)
+function LW.lcg(seed)
+    return function()
+        seed = seed * 1103515245 + 12345
+        seed = seed - math.floor(seed / 2147483648) * 2147483648
+        return seed / 2147483648
+    end
+end
+-- a street of houses: n of them from (x, y), 40 tiles apart, ten to a row
+function LW.street(tag, x, y, n, names)
+    for i = 1, n do
+        LW.house(tag .. i, x + ((i - 1) % 10) * 40, y + math.floor((i - 1) / 10) * 40, names or { "bedroom", "kitchen", "bathroom", "livingroom" })
+    end
+end
+local function people(HN)
+    local l = {}
+    for _, r in pairs(HN.Store.records()) do l[#l + 1] = r end
+    table.sort(l, function(a, b) return tonumber(string.sub(a.id, 2)) < tonumber(string.sub(b.id, 2)) end)
+    return l
+end
+-- the start, run to its end: passes of the "spawn.start" job, a game second apart
+local function runStart(HN, most)
+    local passes = 0
+    for _ = 1, most or 400 do
+        if HN.Spawn.state().done then break end
+        nowMs = nowMs + 1000
+        HN.Spawn.startStep()
+        passes = passes + 1
+    end
+    return passes
+end
+local function settle(HN) -- (they go through their own houses: the "paper.work" job)
+    for _ = 1, 2000 do
+        if HN.Paper.workN == 0 then return end
+        HN.Paper.workStep()
+    end
+end
+
+---------------------------------------------------------------------------
+-- 0. Kahlua's rules, and the options
+---------------------------------------------------------------------------
+do
+    local bad = {}
+    for _, f in ipairs({ "shared/HumanNature/HN_Spawn", "client/HumanNature/HN_SpawnTest" }) do
+        local h = io.open(LUA .. "/" .. f .. ".lua", "r")
+        if h ~= nil then
+            local n = 0
+            for line in h:lines() do
+                n = n + 1
+                local code = string.gsub(string.gsub(line, "%-%-.*$", ""), '"[^"]*"', '""')
+                if string.find(code, "[%w_%)%]]%s*%%%s*[%w_%(]") then bad[#bad + 1] = f .. ":" .. n .. " (bare %)" end
+                if string.find(code, "%f[%w_]next%s*%(") then bad[#bad + 1] = f .. ":" .. n .. " (next)" end
+                if string.find(line, "string%.format%(.*%%%.%d") then bad[#bad + 1] = f .. ":" .. n .. " (%.Nf)" end
+            end
+            h:close()
+        end
+    end
+    H.expect(#bad == 0, "no bare %, next() or \"%.2f\" in the spawning files (" .. table.concat(bad, ", ") .. ")")
+    -- the options exist, with words for every choice
+    local opt = io.open("Contents/mods/HumanNature/common/media/sandbox-options.txt", "r"):read("*a")
+    local tr = io.open("Contents/mods/HumanNature/common/media/lua/shared/Translate/EN/Sandbox.json", "r"):read("*a")
+    H.expect(string.find(opt, "option HumanNature.StartPeople", 1, true) ~= nil and string.find(opt, "option HumanNature.Newcomers", 1, true) ~= nil, "the two sandbox options are there")
+    local missing = {}
+    for _, k in ipairs({ "StartPeople", "StartPeople_tooltip", "StartPeople_option1", "StartPeople_option2", "StartPeople_option3", "StartPeople_option4", "StartPeople_option5",
+            "Newcomers", "Newcomers_tooltip", "Newcomers_option1", "Newcomers_option2", "Newcomers_option3", "Newcomers_option4" }) do
+        if string.find(tr, '"Sandbox_HumanNature_' .. k .. '"', 1, true) == nil then missing[#missing + 1] = k end
+    end
+    H.expect(#missing == 0, "each has a name, an explanation and words for every choice (" .. table.concat(missing, ", ") .. ")")
+end
+
+---------------------------------------------------------------------------
+-- 1. The start: loners and pairs in real houses
+---------------------------------------------------------------------------
+do
+    worldHours, timeOfDay = 9, nil
+    placePlayer(20000.5, 20000.5)
+    LW.clear()
+    LW.world()
+    -- your own town (houses 200 to 600 tiles off), a far town, and things that are no home
+    LW.street("near", 20200, 20000, 30)
+    LW.street("far", 60000, 60000, 60)
+    LW.street("shop", 61000, 60000, 10, { "grocery", "storage" })
+    LW.house("big", 62000, 60000, { "bedroom", "kitchen", "hall", "hall", "hall", "hall", "hall", "hall", "hall", "hall", "hall", "hall", "hall", "hall", "hall", "hall", "hall", "hall" })
+    LW.house("seen", 62200, 60000, { "bedroom", "kitchen" }, { seen = true })
+    LW.house("mine", 62400, 60000, { "bedroom", "kitchen" }, { mine = true })
+    LW.house("close", 20060, 20090, { "bedroom", "kitchen" })
+    LW.house("door", 20020, 20000, { "bedroom", "kitchen" })
+    local HN = LW.session()
+    local Sp, S, B = HN.Spawn, HN.Store, HN.Bond
+    HN.Home.ON = true
+    Sp.rollHook = LW.lcg(7)
+    local realRand = ZombRand
+    ZombRand = function(n) return math.floor(Sp.rollHook() * (n or 1)) end
+
+    H.expect(Sp.startSetting() == 3 and Sp.comeSetting() == 3 and Sp.START[3] == 25, "no choice made: some people (25), newcomers now and then")
+    SandboxVars.HumanNature.StartPeople, SandboxVars.HumanNature.Newcomers = 9, "x"
+    H.expect(Sp.startSetting() == 3 and Sp.comeSetting() == 3, "a choice the mod does not know is taken as none made")
+    SandboxVars.HumanNature.StartPeople, SandboxVars.HumanNature.Newcomers = 2, 1
+    H.expect(Sp.startSetting() == 2 and Sp.comeSetting() == 1 and Sp.RATE[1] == 0, "a few, and no newcomers: as chosen")
+
+    -- which house will do
+    local byId = {}
+    for _, d in ipairs(LW.defs) do byId[d.id] = d.def end
+    H.expect(Sp.fit(byId.far1, 20000, 20000) ~= nil and Sp.fit(byId.near1, 20000, 20000) ~= nil, "an ordinary house, far off or in your own town: a home")
+    H.expect(Sp.fit(byId.shop1, 20000, 20000) == nil, "a shop is no home")
+    H.expect(Sp.fit(byId.big, 20000, 20000) == nil, "nor a building of 18 rooms")
+    H.expect(Sp.fit(byId.seen, 20000, 20000) == nil and Sp.fit(byId.mine, 20000, 20000) == nil, "nor a house you have been in, or built")
+    H.expect(Sp.fit(byId.close, 20000, 20000) == nil and Sp.fit(byId.door, 20000, 20000) == nil, "nor one within " .. Sp.KEEP .. " tiles of you")
+    placePlayer(60000.5, 60000.5)
+    H.expect(Sp.fit(byId.far1, 1, 1) == nil, "nor one on loaded ground, wherever you are said to be")
+    placePlayer(20000.5, 20000.5)
+    S.houses("gone").far2 = 1
+    H.expect(Sp.fit(byId.far2, 20000, 20000) == nil, "nor one somebody has been through")
+    S.houses("gone").far2 = nil
+    local lodger = Sp.person(60200, 60000, 0, "start")
+    lodger.home = { b = "far5", x = 60160, y = 60000, z = 0, q = 30, at = 1 }
+    H.expect(Sp.fit(byId.far5, 20000, 20000) == nil, "nor one somebody lives in")
+    local sis = Sp.person(60200, 60000, 0, "start")
+    sis.last, lodger.last = "Aaa", "Bbb"
+    Sp.pair(lodger, sis, "sibling", HN.Places.now())
+    H.expect(sis.last == "Bbb" and Sp.kin(sis, lodger.id) == "sibling", "a brother and a sister have one surname")
+    S.remove(lodger.id)
+    S.remove(sis.id)
+    Sp.count.pairs, Sp.count.made = 0, 0
+    Sp.fitHook = function(h) return h.b ~= "far3" end
+    H.expect(Sp.fit(byId.far3, 20000, 20000) == nil and Sp.fit(byId.far4, 20000, 20000) ~= nil, "and another module can rule a house out")
+    Sp.fitHook = nil
+
+    -- not at once
+    Sp.startStep()
+    H.expect(S.count() == 0 and Sp.state().want == nil, "the moment the world starts: nobody yet")
+    nowMs = nowMs + Sp.WAIT_MS - 2000
+    Sp.startStep()
+    H.expect(S.count() == 0, "nor before your own spawn has had time to settle")
+    nowMs = nowMs + 3000
+    Sp.startStep()
+    H.expect(S.count() >= 1 and S.count() <= 2 and Sp.state().want == 12 and Sp.state().sx == 20000, "then one household in a pass, no more (" .. S.count() .. " people)")
+    local before = S.count()
+    Sp.startStep()
+    H.expect(S.count() - before <= 2, "and the next in the next")
+    H.clear()
+    local passes = runStart(HN)
+    local s = Sp.state()
+    H.expect(s.done and s.made == 12 and S.count() == 12, "until the number chosen is there: 12 (" .. S.count() .. " after " .. passes .. " more passes)")
+    H.expect(H.logged("the world has its people: 12 of 12 in %d+ households"), "and it is said, once, without saying where")
+    Sp.startStep()
+    Sp.startStep()
+    H.expect(S.count() == 12, "then the job does nothing more")
+
+    -- where they live
+    local list = people(HN)
+    local badHome, tooNear, byHouse, loadedSpot, nearYou, pairs2 = {}, 0, {}, 0, 0, 0
+    for _, r in ipairs(list) do
+        local b = r.home ~= nil and r.home.b or "none"
+        if r.home == nil or not (string.sub(b, 1, 4) == "near" or string.sub(b, 1, 3) == "far") then badHome[#badHome + 1] = b end
+        if HN.dist2(r.x, r.y, 20000, 20000) < Sp.KEEP * Sp.KEEP then tooNear = tooNear + 1 end
+        if not farLand(r.x, r.y) then loadedSpot = loadedSpot + 1 end
+        byHouse[b] = (byHouse[b] or 0) + 1
+        if HN.dist2(r.x, r.y, 20000, 20000) <= (Sp.NEAR * 1.5) ^ 2 then nearYou = nearYou + 1 end
+    end
+    H.expect(#badHome == 0, "everybody has a home, and it is a house with a bedroom: no shop, no huge building, none you have been in or built (" .. table.concat(badHome, ", ") .. ")")
+    H.expect(tooNear == 0 and loadedSpot == 0, "nobody within " .. Sp.KEEP .. " tiles of you, nobody on loaded ground")
+    local crowded = 0
+    for b, n in pairs(byHouse) do
+        if n > 2 then crowded = crowded + 1 end
+        if n == 2 then pairs2 = pairs2 + 1 end
+    end
+    H.expect(crowded == 0, "never more than two in a house")
+    H.expect(s.near >= 1 and s.near <= math.ceil(s.houses * Sp.NEAR_SHARE) and nearYou >= s.near, "about one household in four in your own part of the map (" .. s.near .. " of " .. s.houses .. ")")
+    H.expect(pairs2 >= 1 and pairs2 == Sp.count.pairs, "some are pairs (" .. pairs2 .. " of " .. s.houses .. " households)")
+
+    -- who they are
+    local noNature, noName = 0, 0
+    for _, r in ipairs(list) do
+        if r.sp ~= "start" or r.born == nil or r.nd == nil or r.female == nil then noNature = noNature + 1 end
+        if r.first == nil or r.last == nil or r.skin == nil then noName = noName + 1 end
+    end
+    H.expect(noNature == 0 and noName == 0, "each is somebody: a name, a look, needs of their own (their trade, traits and nature come from the game's lists, which the fake game has not)")
+    local a, b = nil, nil
+    for _, r in ipairs(list) do
+        for id, kind in pairs(r.kin or {}) do if a == nil then a, b = r, S.get(id) end end
+    end
+    H.expect(a ~= nil and b ~= nil and b.kin[a.id] == a.kin[b.id] and Sp.kin(a, b.id) ~= nil, "a pair know what they are to each other, both ways (" .. tostring(a and a.kin[b.id]) .. ")")
+    H.expect(a.hh ~= nil and a.hh == b.hh and a.home.b == b.home.b and a.x == b.x, "they live together, in one house")
+    local stranger = nil
+    for _, r in ipairs(list) do if r ~= a and r ~= b and stranger == nil then stranger = r end end
+    H.expect(B.trust(a, b.id) >= B.trust(a, stranger.id) + Sp.KIN.friend and B.trust(b, a.id) >= B.trust(b, stranger.id) + Sp.KIN.friend, "and trust each other far more than a stranger")
+    H.expect(HN.Meet.met(a, b.id) ~= nil and HN.Meet.met(a, b.id).n >= 30, "they have known each other for years")
+    local sib = 0
+    for _, r in ipairs(list) do
+        for id, kind in pairs(r.kin or {}) do if kind == "sibling" and S.get(id).last ~= r.last then sib = sib + 1 end end
+    end
+    H.expect(sib == 0, "a brother and a sister have one surname")
+    H.expect(HN.Past.town(a) ~= nil and a.from == nil, "people of the start are from Knox County")
+
+    -- supplies: their own house, gone through as any house is
+    local out = 0
+    for _, r in ipairs(list) do if r.pp ~= nil and r.pp.own and r.pp.b == r.home.b then out = out + 1 end end
+    H.expect(out == 12 and HN.Paper.workN == 12, "each goes through their own house first (" .. out .. ")")
+    local first, second = a, b
+    if tonumber(string.sub(a.id, 2)) > tonumber(string.sub(b.id, 2)) then first, second = b, a end
+    H.expect(HN.Paper.work[second.id].looted == true and HN.Paper.work[first.id].looted ~= true, "the second of a pair finds what the first left: the house is not emptied twice over")
+    settle(HN)
+    out = 0
+    for _, r in ipairs(list) do if r.pp ~= nil then out = out + 1 end end
+    H.expect(out == 0 and HN.Paper.workN == 0, "a few cupboards at a time, until all are done")
+    H.expect(HN.News.best(a, "food") == nil and HN.News.best(a, "bare") == nil and a.tvE == nil, "what their own house held is no news, and no reason to leave")
+    H.expect(S.houses("gone")[a.home.b] ~= nil, "a house lived in is a house gone through")
+    H.expect(H.count("failed, disabled") == 0, "nothing failed")
+
+    -- the save knows: loading the world again makes nobody twice
+    startSession()
+    HN = HumanNature
+    for _, m in ipairs({ "Roads", "News", "Trace", "Happen", "Travel", "World", "Spawn" }) do package.loaded["HumanNature/HN_" .. m] = nil require("HumanNature/HN_" .. m) end
+    Sp, S = HN.Spawn, HN.Store
+    nowMs = nowMs + 60000
+    for _ = 1, 30 do nowMs = nowMs + 1000 Sp.startStep() end
+    H.expect(S.count() == 12 and Sp.state().done, "the world loaded again: the same 12, nobody new")
+    ZombRand = realRand
+    SandboxVars.HumanNature.StartPeople, SandboxVars.HumanNature.Newcomers = nil, nil
+end
+
+---------------------------------------------------------------------------
+-- 2. The start, when things are not as hoped
+---------------------------------------------------------------------------
+do
+    worldHours, timeOfDay = 9, nil
+    placePlayer(20000.5, 20000.5)
+    LW.clear()
+    LW.world()
+    LW.street("far", 60000, 60000, 40)
+    local HN = LW.session()
+    local Sp, S = HN.Spawn, HN.Store
+    Sp.rollHook = LW.lcg(11)
+
+    -- saved part way: it goes on to the number, not past it
+    SandboxVars.HumanNature.StartPeople = 2
+    Sp.startStep()
+    nowMs = nowMs + Sp.WAIT_MS + 1000
+    for _ = 1, 4 do nowMs = nowMs + 1000 Sp.startStep() end
+    local part = S.count()
+    H.expect(part >= 3 and part < 12 and not Sp.state().done, "part way through (" .. part .. " of 12)")
+    startSession()
+    HN = HumanNature
+    for _, m in ipairs({ "Roads", "News", "Trace", "Happen", "Travel", "World", "Spawn" }) do package.loaded["HumanNature/HN_" .. m] = nil require("HumanNature/HN_" .. m) end
+    Sp, S = HN.Spawn, HN.Store
+    Sp.rollHook = LW.lcg(12)
+    nowMs = nowMs + 60000
+    runStart(HN)
+    H.expect(S.count() == 12 and Sp.state().done and Sp.state().made == 12, "saved and loaded in the middle: it goes on to 12, and stops there (" .. S.count() .. ")")
+    H.expect(Sp.state().near == 0, "you started where nobody lives: all of them are elsewhere, and it does not wait for ever")
+
+    -- the last place is one person's, not a pair's
+    HN = LW.session()
+    Sp, S = HN.Spawn, HN.Store
+    local realPair = Sp.PAIR
+    Sp.PAIR = 1
+    Sp.rollHook = LW.lcg(31)
+    SandboxVars.HumanNature.StartPeople = 2
+    Sp.startStep()
+    nowMs = nowMs + Sp.WAIT_MS + 1000
+    Sp.startStep()
+    Sp.state().want = 3
+    runStart(HN)
+    H.expect(S.count() == 3 and Sp.state().made == 3, "every household a pair, and three wanted: two and one, not four")
+    Sp.PAIR = realPair
+
+    -- none chosen
+    HN = LW.session()
+    Sp, S = HN.Spawn, HN.Store
+    SandboxVars.HumanNature.StartPeople = 1
+    nowMs = nowMs + Sp.WAIT_MS + 1000
+    runStart(HN)
+    H.expect(Sp.state().done and S.count() == 0, "none chosen: you are alone")
+
+    -- a map with no house to live in: it gives up, and says how far it got
+    LW.clear()
+    LW.world()
+    LW.street("shop", 60000, 60000, 20, { "grocery" })
+    HN = LW.session()
+    Sp, S = HN.Spawn, HN.Store
+    Sp.rollHook = LW.lcg(13)
+    SandboxVars.HumanNature.StartPeople = 3
+    nowMs = nowMs + Sp.WAIT_MS + 1000
+    H.clear()
+    local passes = runStart(HN, 500)
+    H.expect(Sp.state().done and S.count() == 0 and passes <= Sp.MISSES + Sp.WAIT_MS / 1000 + 3, "no house on the whole map that anybody could live in: it gives up after " .. Sp.MISSES .. " tries (" .. passes .. " passes)")
+    H.expect(H.logged("the world has its people: 0 of 25"), "and says how far it got")
+
+    -- a game without the call: said once, and the start is over
+    HN = LW.session()
+    Sp, S = HN.Spawn, HN.Store
+    local g = H.java("IsoMetaGrid", {})
+    getWorld = function() return H.java("IsoWorld", { getMetaGrid = function() return g end }) end
+    nowMs = nowMs + Sp.WAIT_MS + 1000
+    H.clear()
+    runStart(HN, 50)
+    H.expect(Sp.state().done and S.count() == 0 and H.count("spawn.household failed") == 1, "the game has no building list: said once, nobody made, and no trying every second")
+    HN.disabled["spawn.household"] = nil
+    LW.world()
+
+    -- switched off
+    HN = LW.session()
+    Sp, S = HN.Spawn, HN.Store
+    Sp.ON = false
+    nowMs = nowMs + Sp.WAIT_MS + 1000
+    for _ = 1, 5 do nowMs = nowMs + 1000 Sp.startStep() end
+    H.expect(S.count() == 0 and Sp.state().want == nil, "switched off: nothing")
+    Sp.ON = true
+
+    -- fewer where the dead are thick
+    LW.clear()
+    LW.world()
+    LW.street("calm", 60000, 60000, 100)
+    LW.street("thick", 70000, 70000, 100)
+    LW.thick(69900, 69900, 600, 600, 255)
+    local realZ = SandboxVars.Zombies
+    SandboxVars.Zombies = 4
+    HN = LW.session()
+    Sp, S = HN.Spawn, HN.Store
+    Sp.rollHook = LW.lcg(14)
+    SandboxVars.HumanNature.StartPeople = 5
+    nowMs = nowMs + Sp.WAIT_MS + 1000
+    runStart(HN, 500)
+    local inThick = 0
+    for _, r in pairs(S.records()) do if r.x >= 69900 then inThick = inThick + 1 end end
+    local perHouse, crowded = {}, 0
+    for _, r in pairs(S.records()) do perHouse[r.home.b] = (perHouse[r.home.b] or 0) + 1 end
+    for _, n in pairs(perHouse) do if n > 2 then crowded = crowded + 1 end end
+    H.expect(crowded == 0, "90 people on 200 houses: still never more than two in one")
+    H.expect(S.count() == 90 and inThick > 0 and inThick < 90 * 0.35, "half the houses stand where the dead are thick, but far fewer than half the people live there (" .. inThick .. " of 90)")
+    SandboxVars.Zombies = realZ
+    SandboxVars.HumanNature.StartPeople = nil
+    Sp.rollHook = nil
+end
+
+---------------------------------------------------------------------------
+-- 3. Newcomers: in at the map's edge, by a road, from outside Knox County
+---------------------------------------------------------------------------
+do
+    worldHours, timeOfDay = 5 * 24 + 9, nil
+    placePlayer(41000.5, 41000.5)
+    LW.clear()
+    LW.cells = { 150, 150, 169, 169 } -- the map: 38400 to 43519 each way
+    LW.world()
+    LW.rect("Nav", 38400, 40000, 3000, 8) -- a road in from the west edge
+    local HN = LW.session()
+    local Sp, S, T, C = HN.Spawn, HN.Store, HN.Travel, HN.Carry
+    local now = HN.Places.now()
+    local x0, y0, x1, y1 = Sp.bounds()
+    H.expect(x0 == 38400 and y0 == 38400 and x1 == 43519 and y1 == 43519, "the edges of the map, in tiles, from the game")
+
+    -- a way in
+    local westRoad = (40004 - 38400) / (43519 - 38400)
+    Sp.rollHook = LW.dice({ 0.1, westRoad, 0.2 }) -- (the west side, level with the road, a little way in)
+    local x, y, ox, oy, road = Sp.edge(41000, 41000)
+    H.expect(x ~= nil and road == true and y >= 40000 and y <= 40007 and x >= 38400 and x <= 38400 + Sp.EDGE_IN[2] + 48, "a way in: a spot on the road, just inside the edge (" .. tostring(x) .. "," .. tostring(y) .. ")")
+    H.expect(ox < 38400 and math.abs(oy - y) <= 48, "and where outside lies from there")
+    Sp.rollHook = LW.dice({ 0.6, 0.5, 0.5 }) -- (the north side, in the middle: no road there)
+    H.expect(Sp.edge(41000, 41000) == nil, "no road at the edge there: not this time")
+    Sp.rollHook = LW.dice({ 0.6, 0.5, 0.5 })
+    x, y, ox, oy, road = Sp.edge(41000, 41000, true)
+    H.expect(x ~= nil and road == false and y <= 38400 + Sp.EDGE_IN[2] + 1 and oy < 38400, "after enough of that, over open country")
+    Sp.rollHook = LW.dice({ 0.1, westRoad, 0.2 })
+    H.expect(Sp.edge(38500, 40004) == nil, "never within " .. Sp.EDGE_KEEP .. " tiles of you")
+    Sp.reset()
+
+    -- somebody arrives
+    Sp.rollHook = LW.dice({ 0.1, westRoad, 0.2, 0.4, 0.99 }) -- (... from the middle of the list, a full kit, and alone)
+    H.clear()
+    H.expect(Sp.arrive(now) == 1 and S.count() == 1, "somebody arrives, alone")
+    local a = people(HN)[1]
+    H.expect(a.sp == "came" and a.y >= 40000 and a.y <= 40007 and a.x < 38700 and farLand(a.x, a.y), "on the road at the map's edge, far from you")
+    local outside = false
+    for _, t in ipairs(Sp.OUTSIDE) do if a.from == t then outside = true end end
+    H.expect(outside and HN.Past.town(a) == a.from, "from outside Knox County, and they say so (" .. tostring(a.from) .. ")")
+    H.expect(a.tv ~= nil and a.tv.why == "roam" and a.tv.x > a.x + 300, "and on their way in, down the road (to " .. tostring(a.tv.x) .. ")")
+    H.expect(a.home == nil and a.first ~= nil and a.nd ~= nil and Sp.state().came == 1, "no home yet; somebody like anybody else")
+    H.expect(H.count("failed, disabled") == 0, "nothing failed")
+    -- a kit, when the dice give one
+    Sp.rollHook = function() return 0.3 end
+    local k = Sp.person(40000, 40000, 0, "came")
+    Sp.kit(k)
+    local food, weapon = 0, 0
+    C.best(k, function(e) if e.wd ~= nil then weapon = weapon + 1 else food = food + 1 end return nil end)
+    H.expect(food >= 1 and weapon == 1, "a traveller's kit: something to eat and drink, something to fight with (" .. food .. " things and " .. weapon .. " weapon)")
+    S.remove(k.id)
+
+    -- two together
+    Sp.reset()
+    local realEdge, realPair = Sp.edge, Sp.PAIR
+    Sp.edge = function() return 38500, 40004, 37800, 40004, true end
+    Sp.PAIR = 1
+    Sp.rollHook = LW.lcg(21)
+    local n = Sp.arrive(now)
+    Sp.edge, Sp.PAIR = realEdge, realPair
+    local l = people(HN)
+    local p1, p2 = l[#l - 1], l[#l]
+    H.expect(n == 2 and p2.party ~= nil and p2.party.w == p1.id and Sp.kin(p1, p2.id) ~= nil and p1.tv ~= nil and p2.tv == nil, "two together: one leads, the other goes along, and they are kin or friends")
+    H.expect(p2.x == p1.x and p2.sp == "came" and p2.from ~= nil, "both from outside")
+    Sp.rollHook = nil
+end
+
+---------------------------------------------------------------------------
+-- 4. Balance: the world leans toward a number, slowly
+---------------------------------------------------------------------------
+do
+    worldHours, timeOfDay = 5 * 24 + 1, nil
+    placePlayer(41000.5, 41000.5)
+    LW.clear()
+    LW.cells = { 150, 150, 169, 169 }
+    LW.world()
+    LW.rect("Nav", 38400, 40000, 3000, 8)
+    local HN = LW.session()
+    local Sp, S = HN.Spawn, HN.Store
+    local westRoad = (40004 - 38400) / (43519 - 38400)
+    SandboxVars.HumanNature.StartPeople, SandboxVars.HumanNature.Newcomers = 2, 3
+    local function fill(n) for _ = 1, n do Sp.person(60000, 60000, 0, "start") end end
+    local function day(d, hour) worldHours = d * 24 + hour end
+
+    Sp.rollHook = function() return 0 end
+    Sp.hour()
+    H.expect(Sp.state().due == nil and Sp.state().day == nil, "while the people of the start are still being made nobody comes")
+    local s = Sp.state()
+    s.done, s.day, s.want, s.made = true, 5, 12, 0
+
+    -- an empty world, "now and then": 0.6 of an arrival a day
+    day(6, 1)
+    Sp.rollHook = LW.dice({ 0.5, 0.5 })
+    Sp.hour()
+    H.expect(s.day == 6 and s.due ~= nil and #s.due == 1, "a new day, the world empty, the dice under 0.6: somebody is due today")
+    local at = s.due[1]
+    H.expect(at >= 6 * 1440 + 7 * 60 and at <= 6 * 1440 + 18 * 60, "by day, between 7 and 18")
+    Sp.rollHook = function() return 0 end
+    Sp.hour()
+    H.expect(#s.due == 1 and S.count() == 0, "not before their hour; and the day is weighed once")
+    worldHours = at / 60 + 0.5
+    Sp.rollHook = LW.dice({ 0.1, westRoad, 0.2, 0.4, 0.99 })
+    Sp.hour()
+    H.expect(s.due == nil and S.count() == 1, "at their hour they arrive")
+    -- dice over the chance: nobody
+    day(7, 1)
+    Sp.rollHook = function() return 0.7 end
+    Sp.hour()
+    H.expect(s.day == 7 and s.due == nil, "the dice over the chance: nobody that day")
+    -- half full: half the chance
+    fill(5)
+    day(8, 1)
+    Sp.rollHook = function() return 0.4 end
+    Sp.hour()
+    H.expect(S.count() == 6 and s.due == nil, "half full (6 of 12): the chance is 0.3, and 0.4 is over it")
+    day(9, 1)
+    Sp.rollHook = LW.dice({ 0.2, 0.5 })
+    Sp.hour()
+    H.expect(s.due ~= nil, "0.2 is under it")
+    s.due = nil
+    -- full: nobody, whatever the dice
+    fill(6)
+    day(10, 1)
+    Sp.rollHook = function() return 0 end
+    Sp.hour()
+    H.expect(S.count() == 12 and s.due == nil, "full: nobody comes, whatever the dice")
+    -- somebody dies: not made good at once
+    S.remove(people(HN)[1].id)
+    Sp.hour()
+    H.expect(s.due == nil, "one dies: nobody is sent for that same day")
+    day(11, 1)
+    Sp.rollHook = function() return 0.06 end
+    Sp.hour()
+    H.expect(s.due == nil, "next day the chance is small (1 short of 12: 0.05)")
+    Sp.rollHook = LW.dice({ 0.04, 0.5 })
+    day(12, 1)
+    Sp.hour()
+    H.expect(s.due ~= nil, "... but it is there")
+    s.due = nil
+    -- often, into an empty world: never more than two households a day
+    for _, r in ipairs(people(HN)) do S.remove(r.id) end
+    SandboxVars.HumanNature.Newcomers = 4
+    day(13, 1)
+    Sp.rollHook = function() return 0 end
+    local realRate = Sp.RATE[4]
+    Sp.RATE[4] = 5
+    Sp.hour()
+    Sp.RATE[4] = realRate
+    H.expect(s.due ~= nil and #s.due == Sp.DAY_MOST, "often, into an empty world: " .. Sp.DAY_MOST .. " households that day at most")
+    s.due = nil
+    -- off
+    SandboxVars.HumanNature.Newcomers = 1
+    day(14, 1)
+    Sp.hour()
+    H.expect(s.due == nil and s.day == 13, "newcomers off: never")
+    -- a start with nobody still fills to a few
+    SandboxVars.HumanNature.StartPeople, SandboxVars.HumanNature.Newcomers = 1, 3
+    day(15, 1)
+    Sp.rollHook = LW.dice({ 0.5, 0.5 })
+    Sp.hour()
+    H.expect(s.due ~= nil and Sp.TARGET[1] == 12, "started with nobody, newcomers on: the world fills toward a few")
+    -- no way in for a while: then over open country
+    LW.zones = {}
+    HN.Roads.reset()
+    Sp.reset()
+    worldHours = s.due[1] / 60 + 0.5
+    Sp.rollHook = function() return 0.6 end -- (the north side, no road)
+    for i = 1, Sp.EDGE_GIVE_UP do Sp.hour() worldHours = worldHours + 1 end
+    H.expect(S.count() == 0 and s.miss == Sp.EDGE_GIVE_UP and #s.due == 1, "no road found at the edge, hour after hour: they wait")
+    Sp.hour()
+    H.expect(S.count() >= 1 and s.due == nil and s.miss == nil, "then they come in over open country")
+    SandboxVars.HumanNature.StartPeople, SandboxVars.HumanNature.Newcomers = nil, nil
+    Sp.rollHook = nil
+end
+
+H.done()
