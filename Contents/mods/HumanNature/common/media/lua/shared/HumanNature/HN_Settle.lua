@@ -1,0 +1,480 @@
+-- HN_Settle.lua (v0.3.11, bases-plan.md B5): other people make their homes better too.
+--
+-- Whoever has lived somewhere for a day or so has a base there, by the same rules as you: a
+-- piece of land (HN_Base), plans (HN_Ghost), builders with real materials (HN_Work), a watch
+-- (HN_Watch). What is different is who decides: they do, by what they lack.
+--
+-- What they want next (Settle.wants) is weighed, never a fixed list: boards over the windows (more
+-- for the cautious; one window stays free, to get out by), a place to sleep for everybody, rain
+-- water, a store, a fire to cook on, somebody on the look-out. One wish at a time, one thing after
+-- the other, made of the ready pieces of the workshop (HN_Module) where it is more than one thing.
+--
+-- Near you they are seen at it, with what they have. Far from you nobody is anywhere: there an hour
+-- of a free, healthy, awake person by day counts as an hour's work on the place (base.h, one number).
+-- When you come near and the house is loaded, what is out of your sight and far enough off
+-- (Settle.hidden, thing by thing) is made up for: the hours are
+-- turned into what they would have done with them: what it takes to find the materials
+-- (Settle.HOURS) and to put a thing up, one thing after the other in the order they would have done
+-- it, until the hours are used up. So a house somebody has held for weeks looks it, one they
+-- moved into yesterday does not, and one they left stays as it was. What the hours do not cover any
+-- more is not there. If they have found what the next thing takes, it lies by the place for it.
+-- Their skill counts: what nobody of them can build they do not have. Building teaches them.
+--
+-- Never: a base from nothing, a base for one that moves about, anything you could see come to be
+-- without somebody building it, or on land of yours.
+--
+-- Saved, on their base (Store.houses("base")): h = hours to use, tl = { [tool] = true } what they
+-- have found to work with, did = { [wish] = how often }.
+--
+-- All numbers are Joe's to change.
+-- Call rate: "settle.hour" once a game hour per survivor (two table reads for one without a home).
+-- "settle.step" once a second: nothing for bases that are not loaded; for one that is, one thing put
+-- up, or forty spots looked at for the next (Settle.TURNS of those while you are on your way there),
+-- until there is no more to do; then once a game hour.
+
+local HN = require "HumanNature/HN_Core"
+local Store = require "HumanNature/HN_Store"
+local Places = require "HumanNature/HN_Places"
+local Traits = require "HumanNature/HN_Traits"
+local Skills = require "HumanNature/HN_Skills"
+local Health = require "HumanNature/HN_Health"
+local Base = require "HumanNature/HN_Base"
+local Build = require "HumanNature/HN_Build"
+local Ghost = require "HumanNature/HN_Ghost"
+local Module = require "HumanNature/HN_Module"
+local Work = require "HumanNature/HN_Work"
+
+local Settle = {}
+HN.Settle = Settle
+
+Settle.ON = true
+Settle.AFTER = 24 * 60       -- game minutes in a home before they begin on it
+Settle.DAY = { 7, 19 }
+Settle.HP = 70
+Settle.HOURS = { ["Base.Plank"] = 4, ["Base.Nails"] = 0.3, ["Base.Log"] = 3, ["Base.RippedSheets"] = 0.4, ["Base.Stone2"] = 0.4, ["Base.TreeBranch2"] = 0.4,
+    ["Base.LongStick"] = 0.4, ["Base.Garbagebag"] = 1.5, ["Base.StoneBlock"] = 1.5, ["Base.Hinge"] = 2, ["Base.Doorknob"] = 2 } -- a person's hours to come by one
+Settle.OTHER = 5             -- ... of anything else
+Settle.TOOL = 14             -- a tool they have not got
+Settle.PUT = 0.4             -- to put up what takes the game 200 units (a wall)
+Settle.MOST = 400            -- hours kept, at most
+Settle.FAR = 22              -- not nearer to you than this, and not where you see
+Settle.TURNS = 4
+Settle.NEAR = 110            -- further off than this nothing is loaded
+Settle.SPOTS = 40            -- looked at a second, for the next thing
+Settle.BOARDS = 2            -- windows at a time
+Settle.STRONG = 12 * 1440    -- so long there: the boards get doubled
+-- What a group has put by together (another module sets it; nil: they have only their hours).
+--   { count = fn(who, types) -> how many, use = fn(who, types, n), ask = fn(who, key, types, n, why) }
+-- who: the household, or the one who lives alone (base.who). What is in the stores costs no hours of
+-- looking and is taken out of them; what is short is asked for.
+Settle.store = nil
+local S = {}                 -- the session's: base id -> { list, i, wish, idle }
+
+local function owner(rec) return rec.hh or rec.id end
+local function you(rec)
+    local h = HN.House.of(rec)
+    if h ~= nil and h.you ~= nil then for _ in pairs(h.you) do return true end end
+    return false
+end
+-- Those who live there.
+function Settle.people(base)
+    local out = {}
+    for id, r in pairs(Store.records()) do
+        if r.home ~= nil and base.b[r.home.b] ~= nil and (r.hh == base.who or id == base.who) and not r.dead then out[#out + 1] = r end
+    end
+    table.sort(out, function(a, b) return a.id < b.id end)
+    return out
+end
+
+---------------------------------------------------------------------------
+-- An hour of one of them
+---------------------------------------------------------------------------
+
+-- Their place becomes a base.
+function Settle.found(rec)
+    local h = rec.home
+    local grid = getWorld():getMetaGrid()
+    local def = grid:getBuildingAt(h.x, h.y)
+    if def == nil or def:getIDString() ~= h.b then return nil end
+    local a = Base.round(def)
+    if Base.no(a, nil) ~= nil then return nil end
+    local id = Base.found(owner(rec), a, Store.fullName(rec), h.x, h.y, nil)
+    if id == nil then return nil end
+    local base = Base.get(id)
+    if base.b[h.b] == nil then Base.giveUp(id) return nil end
+    base.h, base.did = 0, {}
+    return id, base
+end
+
+function Settle.hour(rec)
+    if not Settle.ON or rec == nil or rec.home == nil or rec.party ~= nil or rec.dead or you(rec) then return end
+    local id, base = Base.house(rec.home.b, nil)
+    if id == nil then
+        if Places.now() - (rec.home.at or 0) < Settle.AFTER then return end
+        id, base = Settle.found(rec)
+        if id == nil then return end
+    end
+    if base.who ~= owner(rec) then
+        -- (somebody alone there took others in, or they came to be one household)
+        local w = Store.get(base.who)
+        if w ~= nil and rec.hh ~= nil and w.hh == rec.hh then
+            base.who = rec.hh
+            for _, p in pairs(Ghost.all()) do if p.who == w.id then p.who = rec.hh end end
+        else return end
+    end
+    if HN.RT.bodies[rec.id] ~= nil then return end
+    local hour = HN.hourOfDay()
+    if hour < Settle.DAY[1] or hour >= Settle.DAY[2] or rec.pp ~= nil or HN.Needs.asleep(rec) or Health.overall(rec) < Settle.HP then return end
+    base.h = math.min(Settle.MOST, (base.h or 0) + 1)
+end
+
+---------------------------------------------------------------------------
+-- What they lack
+---------------------------------------------------------------------------
+
+local function key(x, y) return x .. " " .. y end
+-- The house as it stands: its squares, windows, doors, beds. Once for a visit, and after each wish.
+function Settle.read(base, people)
+    local h = people[1].home
+    local cell = getCell()
+    local def = Places.buildingOf(cell:getGridSquare(h.x, h.y, h.z))
+    if def == nil then return nil end
+    local o = { cells = {}, inside = {}, windows = {}, keep = {}, beds = 0, water = 0 }
+    for _, room in ipairs(Places.roomList(def, 0)) do
+        for _, r in ipairs(room.rects) do
+            for x = r[1], r[1] + r[3] - 1 do for y = r[2], r[2] + r[4] - 1 do
+                if o.inside[key(x, y)] == nil then o.inside[key(x, y)] = room.id o.cells[#o.cells + 1] = { x, y } end
+            end end
+        end
+    end
+    if #o.cells == 0 then return nil end
+    local function edgeOf(x, y, f)
+        local sq = cell:getGridSquare(x, y, 0)
+        if sq == nil then return end
+        local e = Build.opening(sq, f)
+        if e == nil then return end
+        local ox, oy = x - (f == "w" and 1 or 0), y - (f == "n" and 1 or 0)
+        local a, b = o.inside[key(x, y)] ~= nil, o.inside[key(ox, oy)] ~= nil
+        if instanceof(e, "IsoWindow") then
+            if a ~= b then o.windows[#o.windows + 1] = { x = x, y = y, f = f, n = Build.boards(e), ix = a and x or ox, iy = a and y or oy } end
+        else -- (a door: nothing in the way of it, on either side)
+            o.keep[key(x, y)], o.keep[key(ox, oy)] = true, true
+            if a ~= b then o.door = o.door or { x, y } end
+        end
+    end
+    for i = 1, #o.cells do
+        local x, y = o.cells[i][1], o.cells[i][2]
+        edgeOf(x, y, "n") edgeOf(x, y, "w")
+        if o.inside[key(x, y + 1)] == nil then edgeOf(x, y + 1, "n") end
+        if o.inside[key(x + 1, y)] == nil then edgeOf(x + 1, y, "w") end
+        local sq = cell:getGridSquare(x, y, 0)
+        if sq == nil then return nil end
+        local l = sq:getObjects()
+        for k = 0, l:size() - 1 do if (Places.restRank(l:get(k)) or 0) >= 3 then o.beds = o.beds + 0.5 end end -- (a bed is two squares or more)
+        if sq:HasStairs() then for dx = -1, 1 do for dy = -1, 1 do o.keep[key(x + dx, y + dy)] = true end end end
+    end
+    -- the one to get out by: the furthest from the door
+    local best, far = nil, -1
+    for i = 1, #o.windows do
+        local w = o.windows[i]
+        local d = o.door ~= nil and HN.dist2(w.x, w.y, o.door[1], o.door[2]) or i
+        if w.n == 0 and d > far then best, far = w, d end
+    end
+    if best ~= nil then best.out = true end
+    o.exit = best
+    return o
+end
+
+local function count(t) local n = 0 for i = 1, #t do n = n + 1 end return n end
+-- Their wishes, the strongest first: { { k, v, ... } }.
+function Settle.wants(base, people, house)
+    local out, care, n = {}, 0, #people
+    for i = 1, n do care = care + Traits.personality(people[i], "caution") / n end
+    local did, open = base.did or {}, 0
+    local function add(k, v, e) if v > 0 and (did[k] or 0) < (e.most or 1) then e.k, e.v = k, v out[#out + 1] = e end end
+    for i = 1, count(house.windows) do local w = house.windows[i] if not w.out and w.n < 2 then open = open + 1 end end
+    if open > 0 then add("boards", 20 + care * 0.25, { most = 99, boards = 2 })
+    elseif Places.now() - base.at > Settle.STRONG then
+        for i = 1, #house.windows do local w = house.windows[i] if not w.out and w.n < 4 then open = open + 1 end end
+        if open > 0 then add("boards", 4 + care * 0.2, { most = 99, boards = 4 }) end
+    end
+    add("bed", (n - house.beds) * 34, { most = n, piece = "sleep_single", inside = true })
+    add("water", HN.Paper.mains() and 14 or 38, { piece = "rain_water" })
+    add("store", 10 + n * 4, { most = 1 + math.floor(n / 4), piece = n >= 4 and "storage_large" or "storage", inside = true })
+    add("cook", 16, { piece = "cook_yard" })
+    add("post", n >= 3 and (n - 2) * 8 + care * 0.1 or 0, { post = true })
+    table.sort(out, function(a, b) if a.v ~= b.v then return a.v > b.v end return a.k < b.k end)
+    return out
+end
+
+---------------------------------------------------------------------------
+-- Where it goes
+---------------------------------------------------------------------------
+
+function Settle.piece(k)
+    for _, m in ipairs(Module.all()) do if m.key == k then return m end end
+    return nil
+end
+-- Would a room still be all of one piece with these squares taken?
+local function oneRoom(house, room, taken)
+    local cell, free, first, n = getCell(), {}, nil, 0
+    for i = 1, #house.cells do
+        local x, y = house.cells[i][1], house.cells[i][2]
+        if house.inside[key(x, y)] == room and not taken[key(x, y)] then
+            local sq = cell:getGridSquare(x, y, 0)
+            if sq ~= nil and sq:isFree(false) then free[key(x, y)] = sq n = n + 1 first = first or { x, y } end
+        end
+    end
+    if first == nil then return false end
+    local todo, seen, got = { first }, { [key(first[1], first[2])] = true }, 0
+    while #todo > 0 do
+        local c = table.remove(todo)
+        got = got + 1
+        for i = 1, 4 do
+            local x, y = c[1] + (i == 1 and 1 or i == 2 and -1 or 0), c[2] + (i == 3 and 1 or i == 4 and -1 or 0)
+            local k = key(x, y)
+            if free[k] ~= nil and not seen[k] and not free[key(c[1], c[2])]:isBlockedTo(free[k]) then seen[k] = true todo[#todo + 1] = { x, y } end
+        end
+    end
+    return got == n
+end
+-- Does all of a piece fit with its corner here?
+function Settle.fits(id, piece, x, y, inside, house)
+    local taken, room, cell = {}, nil, getCell()
+    for i = 1, #piece.steps do
+        local s = piece.steps[i]
+        local t = s.thing.faces[s.f].tiles
+        for k = 1, #t do
+            if t[k].z + s.z == 0 then
+                local tx, ty = x + s.x + t[k].x, y + s.y + t[k].y
+                local q = key(tx, ty)
+                if (house.inside[q] ~= nil) ~= inside or house.keep[q] or Base.at(tx, ty) ~= id then return false end
+                if inside then room = room or house.inside[q] if house.inside[q] ~= room then return false end
+                elseif cell:getGridSquare(tx, ty, 0) == nil or cell:getGridSquare(tx, ty, 0):getRoom() ~= nil then return false end
+                taken[q] = true
+            end
+        end
+        local why = Ghost.no(s.thing, s.f, x + s.x, y + s.y, s.z)
+        if why ~= nil and why ~= "frame" and why ~= "doorway" then return false end
+    end
+    for i = 1, #piece.stand do
+        local tx, ty = x + piece.stand[i][1], y + piece.stand[i][2]
+        if not HN.Body.isStandable(cell:getGridSquare(tx, ty, 0)) then return false end
+    end
+    return not inside or oneRoom(house, room, taken)
+end
+
+-- One wish, made into plans. "made", "none" (no room for it), or nil: still looking.
+function Settle.plan(id, base, s, wish)
+    local house = s.house
+    if wish.boards ~= nil then
+        local n = 0
+        for i = 1, #house.windows do
+            local w = house.windows[i]
+            if not w.out and w.n < wish.boards and n < Settle.BOARDS and Ghost.plan(base.who, "HN_Boards" .. wish.boards, w.f, w.x, w.y, 0) ~= nil then n = n + 1 end
+        end
+        return n > 0 and "made" or "none"
+    end
+    if wish.post then
+        local e = house.exit
+        if e == nil then return "none" end
+        return Base.set(id, "post", e.ix, e.iy, 0) == true and "made" or "none"
+    end
+    local m = Settle.piece(wish.piece)
+    if m == nil then return "none" end
+    if s.list == nil then
+        s.list, s.i = {}, 0
+        if wish.inside then for i = 1, #house.cells do s.list[i] = house.cells[i] end
+        else
+            for _, a in ipairs(base.areas) do for x = a[1], a[3] do for y = a[2], a[4] do if house.inside[key(x, y)] == nil then s.list[#s.list + 1] = { x, y } end end end end
+        end
+        table.sort(s.list, function(p, q)
+            local dp, dq = HN.dist2(p[1], p[2], base.x, base.y), HN.dist2(q[1], q[2], base.x, base.y)
+            if dp ~= dq then return dp < dq end
+            if p[1] ~= q[1] then return p[1] < q[1] end
+            return p[2] < q[2]
+        end)
+    end
+    for _ = 1, Settle.SPOTS do
+        s.i = s.i + 1
+        local c = s.list[s.i]
+        if c == nil then s.list = nil return "none" end
+        for t = 1, #m.turns do
+            local piece = m.faces[m.turns[t]]
+            if Settle.fits(id, piece, c[1], c[2], wish.inside == true, house) then
+                s.list = nil
+                return Module.plan(base.who, piece, c[1], c[2], 0) > 0 and "made" or "none"
+            end
+        end
+    end
+    return nil
+end
+
+---------------------------------------------------------------------------
+-- The hours turned into things
+---------------------------------------------------------------------------
+
+function Settle.price(base, thing)
+    local h = Settle.PUT * math.max(40, thing.time) / 200
+    local tools, uses, short = nil, {}, {}
+    local store = Settle.store
+    for i = 1, #thing.needs do
+        local q = thing.needs[i]
+        if q.keep then
+            if base.tl == nil or base.tl[q.types[1]] == nil then h, tools = h + Settle.TOOL, tools or {} tools[#tools + 1] = q.types[1] end
+        else
+            local has = store ~= nil and math.min(q.n, HN.tryOnce("settle.store.count", store.count, base.who, q.types) or 0) or 0
+            if has > 0 then uses[#uses + 1] = { q.types, has } end
+            if has < q.n then short[#short + 1] = { q.types, q.n } end
+            h = h + (q.n - has) * (Settle.HOURS[q.types[1]] or Settle.OTHER)
+        end
+    end
+    return h, tools, uses, short
+end
+local function best(people, thing)
+    local who, lv = nil, -1
+    for i = 1, #people do
+        if Work.knows(people[i], thing) then
+            local l = 0
+            for k = 1, #thing.skills do l = math.max(l, Skills.level(people[i], thing.skills[k].id)) end
+            if l > lv then who, lv = people[i], l end
+        end
+    end
+    return who, lv
+end
+-- The next thing that can go up: id, plan, thing, who, level. Or nil and what holds the rest up.
+local function next1(id, base, people)
+    local l, why = Work.open(id, nil), #Work.open(id, nil) == 0 and "none" or "wait"
+    table.sort(l, function(a, b) if a.p.at ~= b.p.at then return a.p.at < b.p.at end if (a.p.o or 0) ~= (b.p.o or 0) then return (a.p.o or 0) < (b.p.o or 0) end return a.id < b.id end)
+    for i = 1, #l do
+        local q = l[i]
+        local who, lv = best(people, q.thing)
+        if who == nil or Ghost.bad(q.p, q.thing) ~= nil then Work.why[q.id] = who == nil and "skill" or "full"
+        elseif Ghost.ready(q.p) and Ghost.first(q.p) then return q, who, lv end
+    end
+    return nil, why
+end
+local function loaded(base)
+    -- (the house, not all of the land: only so much is loaded round you)
+    local x1, y1, x2, y2 = nil, nil, nil, nil
+    for _, r in pairs(base.b) do x1, y1, x2, y2 = r[1], r[2], r[3], r[4] break end
+    if x1 == nil then return false end
+    local cell = getCell()
+    return cell:getGridSquare(x1, y1, 0) ~= nil and cell:getGridSquare(x2, y2, 0) ~= nil and cell:getGridSquare(x1, y2, 0) ~= nil and cell:getGridSquare(x2, y1, 0) ~= nil
+end
+local function off(base, x, y)
+    local x1, y1, x2, y2 = Base.bounds(base)
+    return math.max(0, x1 - x, x - x2), math.max(0, y1 - y, y - y2)
+end
+
+-- Could you see it come to be?
+function Settle.hidden(p, player)
+    if HN.dist2(player:getX(), player:getY(), p.x, p.y) < Settle.FAR * Settle.FAR then return false end
+    local sq = getCell():getGridSquare(p.x, p.y, p.z)
+    return sq ~= nil and not sq:isCanSee(0)
+end
+
+-- What the next thing takes, laid beside where it goes: they have found it, and are about to build.
+local function lay(base, q, tools)
+    local wx, wy = Places.standBeside(q.p.x, q.p.y, q.p.z, base.x, base.y)
+    local sq = wx ~= nil and getCell():getGridSquare(wx, wy, q.p.z) or nil
+    if sq == nil then return false end
+    for i = 1, #q.thing.needs do
+        local e = q.thing.needs[i]
+        for _ = 1, e.keep and 1 or e.n do
+            if not e.keep or tools ~= nil then sq:AddWorldInventoryItem(instanceItem(e.types[1]), ZombRandFloat(0.2, 0.8), ZombRandFloat(0.2, 0.8), 0) end
+        end
+    end
+    return true
+end
+
+-- One base that is loaded, once a second. True: there is more to do at once.
+function Settle.look(id, base, player)
+    local s = S[id]
+    if s == nil then s = {} S[id] = s end
+    local now = Places.now()
+    if s.idle ~= nil and now < s.idle then return end
+    local people = Settle.people(base)
+    if #people == 0 then s.idle = now + 60 return end
+    local q, who, lv = next1(id, base, people)
+    if q ~= nil then
+        local cost, tools, uses, short = Settle.price(base, q.thing)
+        local store = Settle.store
+        if (base.h or 0) < cost then
+            for i = 1, store ~= nil and store.ask ~= nil and #short or 0 do HN.tryOnce("settle.store.ask", store.ask, base.who, "home:" .. short[i][1][1], short[i][1], short[i][2], "building") end
+            s.idle = now + 60
+            return
+        end
+        if Settle.hidden(q.p, player) then
+            local made = HN.tryOnce("settle.put", Build.put, q.p.e, q.p.f, q.p.x, q.p.y, q.p.z, lv, nil)
+            Ghost.drop(q.id)
+            if made == nil then return end
+            for i = 1, #q.thing.xp do Skills.gain(who, q.thing.xp[i].id, q.thing.xp[i].n, "building") end
+        else
+            -- (you are there: they do it by hand, and what it takes is at hand)
+            if s.laid == q.id or not lay(base, q, tools) then s.idle = now + 60 return end
+            s.laid = q.id
+            Work.supply[id] = nil
+            for i = 1, #people do if people[i].gNo ~= nil then people[i].gNo.build = nil end HN.Goals.news(people[i].id) end
+        end
+        base.h = base.h - cost
+        for i = 1, store ~= nil and #uses or 0 do HN.tryOnce("settle.store.use", store.use, base.who, uses[i][1], uses[i][2]) end
+        for i = 1, tools ~= nil and #tools or 0 do base.tl = base.tl or {} base.tl[tools[i]] = true end
+        s.house = nil
+        return true
+    end
+    if who == "wait" and s.stuck == nil then s.stuck = now end
+    if who == "wait" and now - s.stuck < 7 * 1440 then
+        -- (nobody of them can do what is left of it: they leave it, and think of something else)
+        for _, p in ipairs(Work.open(id, nil)) do if Work.why[p.id] == nil then s.idle = now + 60 return end end
+    end
+    s.stuck = nil
+    if #Work.open(id, nil) > 12 then s.idle = now + 60 return end
+    if s.house == nil then
+        s.house = Settle.read(base, people)
+        s.list = nil
+        if s.house == nil then s.idle = now + 60 return end
+        s.wants = Settle.wants(base, people, s.house)
+    end
+    local wish = s.wants[1]
+    if wish == nil then s.idle, s.house = now + 6 * 60, nil return end
+    local r = Settle.plan(id, base, s, wish)
+    if r == nil then return true end
+    base.did = base.did or {}
+    if r == "made" then
+        base.did[wish.k] = (base.did[wish.k] or 0) + 1
+        HN.log(base.n .. "'s place wants: " .. wish.k)
+        s.house = nil
+    else
+        base.did[wish.k] = 1000 -- (no room for it, here)
+        table.remove(s.wants, 1)
+    end
+    return true
+end
+
+function Settle.step(player)
+    if not Settle.ON or player == nil then return end
+    local x, y = player:getX(), player:getY()
+    for id, base in pairs(Base.all()) do
+        if base.h ~= nil then -- (one of theirs)
+            local dx, dy = off(base, x, y)
+            local d = math.max(dx, dy)
+            if d <= Settle.NEAR and loaded(base) then
+                for _ = 1, d > Settle.FAR * 0.5 and Settle.TURNS or 1 do if not Settle.look(id, base, player) then break end end
+            elseif S[id] ~= nil then S[id] = nil end
+        end
+    end
+end
+-- Nobody lives there any more: the land is free, what they built stays.
+function Settle.tidy()
+    local gone = {}
+    for id, base in pairs(Base.all()) do if base.h ~= nil and #Settle.people(base) == 0 then gone[#gone + 1] = id end end
+    for i = 1, #gone do
+        for _, q in ipairs(Work.open(gone[i], nil)) do Ghost.drop(q.id) end
+        Base.giveUp(gone[i])
+        S[gone[i]] = nil
+    end
+end
+function Settle.reset() S = {} end
+
+return Settle
