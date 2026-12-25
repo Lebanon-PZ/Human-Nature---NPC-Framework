@@ -8179,3 +8179,36 @@ if x > box.x1 then box.x1 = x end
 **The idea to keep.** When a number comes from the game, check once what it really is: print it in the game, or read how the game works it out (`javap -c`). The World self-test button now prints the map's size both ways, so the next surprise shows on one press.
 
 **Try it.** In the game, open the test window, page World, and press "World self-test". Read the line "the built map" in the console: our box, and the game's own bounds beside it.
+
+## 288. Everybody against everybody: fine for a street, not for a world
+
+**What we found.** With 1,500 people on the desk, an hour of far-away life took four times as long per person as with 100. Something was growing faster than the number of people. Timing each job showed where: far-away people looking for somebody to meet.
+
+**The old code** asked, for each person, about every other person:
+
+```lua
+for id, o in pairs(Store.records()) do
+    if id > rec.id and free(o) ... then
+        local d2 = HN.dist2(rec.x, rec.y, o.x, o.y)
+```
+
+For 20 people that is 400 looks an hour. For 1,500 it is 2,250,000. The work goes up with the square of the people.
+
+**The idea: sort first, then look near.** Once an hour everybody is put into a square of the map, 90 tiles wide (90 is how far apart two can be and still meet). Then each person looks only into their own square and the eight round it:
+
+```lua
+local k = math.floor(o.x / Far.R) * 65536 + math.floor(o.y / Far.R)
+local l = where[k]
+if l == nil then l = {} where[k] = l end
+l[#l + 1] = id
+```
+
+**Why it works.** Anybody within 90 tiles of you is in your square or one beside it. It cannot be otherwise: the squares are 90 wide. So nothing is missed, and nearly everything far away is never looked at. Sorting 1,500 people is 1,500 steps. The work now goes up with the people, not with their square: 1,071 ms an hour became 22.
+
+**Two more of the same kind.** Once a game minute the mod asked the game about every survivor's home. Asking is only useful for a home on loaded ground, so now it asks only about homes near a player. And choosing a house for a new person asked every person "is this yours?": now a list of taken houses is made once per slice.
+
+**What went wrong on the way.** The test's own dice broke. They multiplied by 1,103,515,245, and a Lua number keeps only about 16 digits: the low digits were lost and the dice fell into a short loop, picking the same house for ever. With 100 people nobody noticed; with 1,500 only 306 were made. A smaller multiplier (16,807) keeps every product exact. And the memory first read 700 MB: that was the pretend game keeping every pretend tin it ever handed out, not the mod. The mod itself holds about 14 MB for 1,500 people.
+
+**The idea to keep.** A loop inside a loop over the same list is fine while the list is short. Before a list is allowed to get long, time it at several sizes and see whether the time per item stays the same.
+
+**Try it.** Run `lua5.1 tests/test_scale.lua 100` and then `... 700`. Compare the line that starts with HOURS: the number of thousandths of a millisecond per person should be about the same.

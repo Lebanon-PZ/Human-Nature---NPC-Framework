@@ -10,34 +10,82 @@ Nothing put survivors in the world without the test menu, on `night/all` or on `
 
 | What | Where |
 | --- | --- |
-| People at the start: loners and pairs in real houses, a quarter within 900 tiles of you, nobody within 150 | `HN_Spawn.lua` |
+| People at the start: loners and pairs in real houses, a few households within 900 tiles of you, nobody within 150 | `HN_Spawn.lua` |
 | Newcomers from the edge of the built map, to the first road inward, from outside Knox County | `HN_Spawn.lua` |
-| Balance: the emptier the world, the likelier an arrival; none when full | `HN_Spawn.lua` |
-| Two sandbox options with explanations | `sandbox-options.txt`, `Sandbox.json` |
+| Balance: the emptier the world, the more arrive; none when full | `HN_Spawn.lua` |
+| Presets, a number of your own (up to 1,500), and how often newcomers come | `sandbox-options.txt`, `Sandbox.json` |
 | The real size of the map (the box round its buildings) | `HN_Roads.lua` |
-| Four test buttons on a new World page | `HN_SpawnTest.lua` |
-| Plan, two lessons (286, 287) | `spawning-plan.md`, `LESSONS.md` |
+| A big world costs the same per person as a small one | `HN_FarFolk.lua`, `HN_Needs.lua` |
+| Six test buttons on a new World page | `HN_SpawnTest.lua` |
+| Plan, three lessons (286 to 288) | `spawning-plan.md`, `LESSONS.md` |
+
+## The presets (Joe picks the numbers and the default)
+
+| Preset | People at the start | Households sure to be within 900 tiles of you | Newcomers a game month, once a tenth have died ("now and then") | Work, against "lived in" |
+| --- | --- | --- | --- | --- |
+| Nobody | 0 | 0 | the world fills toward 12 | none |
+| Desolate | 40 | 4 | 3 households | a fifth |
+| Sparse | 100 | 6 | 7 | half |
+| Lived in (default) | 200 | 7 | 15 | 1 |
+| Busy | 400 | 10 | 30 | 2 |
+| Crowded | 800 | 13 | 60 | 4 |
+| My own number | 0 to 1,500 | up to 14 | by the same rule | by the number |
+
+- "How far to the nearest one" depends on the real map and where you start. The desk has no real map. The Spawn test and the World of N buttons print it in the game.
+- Near you means 150 to 900 tiles from where you start: about 6 to 10 people in a lived-in world, before anybody else's house happens to be there too.
+- Newcomers: "rarely" is 0.4 of the column, "often" 2.4 times it.
+
+## What a big world costs (desk, plain Lua: only the columns against each other mean anything)
+
+`lua5.1 tests/test_scale.lua <people> 24`: every part of the mod switched on, a day of far-away life.
+
+| People | Filled in (game seconds: made, then through their houses) | Work a game hour | Per person | The mod's memory | Save |
+| --- | --- | --- | --- | --- | --- |
+| 100 | 1 + 4 | 33 ms | 0.33 ms | 0.9 MB | 0.2 MB |
+| 300 | 3 + 13 | 103 ms | 0.34 ms | 3 MB | 0.6 MB |
+| 700 | 8 + 32 | 290 ms | 0.41 ms | 7 MB | 1.3 MB |
+| 1,500 | 18 + 69 | 455 ms | 0.30 ms | 14 MB | 2.5 MB |
+
+Before the fixes 1,500 people cost 1,750 ms a game hour (1.17 ms a person, and rising with the number).
+
+- The fill times are the best case: on the desk a slice always makes its 6 households. In the game a slice stops after 2 ms, so expect a few times longer. Still no freeze.
+- Console lines: about 800 a game hour at 1,500 people.
+
+## What would give first, and at what number
+
+Nothing broke at 1,500 on the desk. In this order I would expect trouble in the game:
+
+1. **The groups' hourly pass** (`Group.hour`) is one piece of work that cannot be spread: 3 ms at 100 people, 21 ms at 1,500 on the desk. In the game that could be a short hitch once a game hour in a crowded world. It is the Groups chat's code; I left it alone.
+2. **The hour's work has to fit in the hour.** It is done 2 ms a frame. With one-hour days a game hour is 150 seconds, which leaves room for several thousand people. With very short days (15 minutes) a game hour is 37 seconds, and somewhere over a thousand people the hours could start to queue. Only the game can say where.
+3. **The weather's hourly job** stops at 1,000 people an hour (seen in the numbers: 1,001 calls with 1,500 people). The Weather chat's code; whether that is on purpose I do not know.
 
 ## Desk checks
 
-- `tests/test_spawn.lua`: 104 pass. Every deliberate break (37 of them) was caught, bar one that a second check covers anyway.
+- `tests/test_spawn.lua`: 129 pass. `tests/test_scale.lua`: passes at 100, 300, 700 and 1,500.
+- Deliberate breaks: 64 in all. Three slipped through, and each of those is covered by a second guard (a house is refused both as lived in and as gone through).
 - All other test files green. The one failure in the main file is the reload clips, which are git-ignored and not in a fresh worktree.
-- Two readers who had not written it found six real faults. All fixed, each with a check that fails without the fix. They are listed in `spawning-plan.md`.
+- Two readers who had not written it found six real faults. All fixed. They are listed in `spawning-plan.md`.
 
 ## Game tests
 
-See the dated note at the end of this file.
+Not run: the game was in use the whole time. The order, for whoever has the game free:
+
+`HN_SRC=/c/Users/josep/Zomboid/hn-night/spawning bash /c/Users/josep/Zomboid/hn-night/run-game.sh "do:removeAll wait:2 god:on invisible:on hour:10 wait:3 worldSelf spawnStart month do:removeAll wait:2 journey do:removeAll wait:2 world300 quit" 1500`
+
+- **World self-test** matters most: it asks the game for every call made on ground that is not loaded, and prints the real size of the map, how many buildings are homes, and whether a way in is found at the edge.
+- **World of 1500** is the way to the stress test's world: `do:removeAll wait:2 world1500`, then leave it running.
 
 ## For whoever joins this
 
-- **Self-runs:** the natural start does not run while a self-running test is in progress (`HN.Auto.run`), so other tests keep the world to themselves. Afterwards it does: a test save gets 25 people. `do:removeAll` takes them away.
+- **Self-runs:** the natural start does not run while a self-running test is in progress, so other tests keep the world to themselves. Afterwards it does: a test save gets 200 people. `do:removeAll` takes them away.
 - **The Month test** refuses to run unless the world has no survivors.
-- `tests/all_body.lua` got a building list and real dice for the start. In that tiny map (40 houses, hours three seconds long) the start ends at 18 of 25: the others loot every house first. That is the map, not a fault.
-- Not done: a pair on paper forget each other's faces after 210 days without a real meeting (their trust stays). Rare; left.
+- `tests/all_body.lua` now makes its houses in towns of 40 when asked for more (`ALL_HOUSES`), has a building list, and real dice for the start.
+- Changed outside my own files, each a small change with a desk check: `HN_FarFolk.lua` (who is looked at), `HN_Needs.lua` (the once-a-minute pass), `HN_World.lua` (two jobs).
+- Not done: a pair on paper forget each other's faces after 210 days without a real meeting (their trust stays).
 
 ## Joe's calls
 
-1. **How many is "some"?** 25 by default on a map with tens of thousands of houses. One household in four is put within 900 tiles of where you start, so about 6 people are in your town. Is that the right feel for day 1?
-2. **The near share** (a quarter near you) is a gameplay choice, not a real-world one.
-3. **Newcomers** at "now and then": about one arrival every two days into an empty world, fewer as it fills. With "none" at the start the world still fills to 12 unless newcomers are off.
+1. **The presets:** the six numbers, their names, and the default (lived in, 200).
+2. **How many near you** at the start (4 to 14 households by the size of the world).
+3. **Newcomers:** how fast "now and then" is.
 4. **Trips and far-away deaths** are untouched, as asked.
