@@ -264,6 +264,12 @@ Envoy.acts.trade = { arrive = function(t, who, hosts, now)
         return w <= free
     end
     local give, get, forced, why = Barter.offer(a, b, cargo, ka, kw, now, room)
+    if give ~= nil then -- (is there room in the hosts' stores for what they would get?)
+        local w = 0
+        for i = 1, #give do w = w + Carry.weight(give[i]) end
+        for i = 1, #get do w = w - Carry.weight(get[i]) end
+        if w > Commons.room(b) then give, get, why = nil, nil, "full" end
+    end
     local mk = Group.slot(a, b)
     mk.has = mk.has or {}
     if why == "none" then mk.has[kw], mk.hasAt = false, now elseif give ~= nil then mk.has[kw], mk.hasAt = true, now end -- (now they know)
@@ -277,7 +283,7 @@ Envoy.acts.trade = { arrive = function(t, who, hosts, now)
         for j = 1, #who do
             if Carry.drop(who[j], give[i]) then
                 give[i].cg = nil
-                Commons.put(b, give[i])
+                if not Commons.put(b, give[i]) then Commons.of(b)[#Commons.of(b) + 1] = give[i] end -- (agreed is agreed: it is theirs, room or no room)
                 break
             end
         end

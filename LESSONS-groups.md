@@ -160,3 +160,33 @@ In the checks, people with bare hands fought people with knives sixty times and 
 - Three people with axes lost to three people with knives. I thought that was a bug too. It was the rule "those who fight for their own house count for more" doing its job. Before you fix a surprising result, work it out by hand once.
 
 **Try it.** In `HN_War.lua`, set `War.HOME = 1` and run `lua5.1 tests/test_groups.lua`: the check "those who fight for their own house hold it" fails, because now nobody has a reason to stay behind their own door.
+
+## G7. Somebody else reads it (groups)
+
+**What we built.** A Groups self-test for the game, a made-up month of six households, and then two helpers who had not written any of it read the code and looked only for faults a player would meet. They found eighteen. Every one is fixed and has a check of its own now.
+
+**Why did 300 green checks miss eighteen faults?** Because I wrote the checks, and I only checked what I had thought of. Three of theirs show the kinds:
+
+- **"The part that keeps the house keeps the stores."** I wrote that in the plan and then wrote code that gave the group to whichever set of people came first in a sorted list. Two people moved out, had lower numbers than the two who stayed, and took the group and its whole larder with them. My check had three stay and one leave, so the bigger half won, and it looked right. The rule is now what the plan says: the house first.
+
+```lua
+for _, c in ipairs(order) do
+    for _, hid in ipairs(c.hh) do
+        local gid = byHouse[hid]
+        if gid ~= nil and not claimed[gid] and (c.gid == nil or older(gid, c.gid)) then c.gid = gid end
+    end
+end
+```
+
+- **A debt "paid" with empty hands, every day, for ever.** A group counted its food (pockets, cupboard, list), found it had enough, and sent somebody to pay. But only what is on the list can be carried far away, and the list was empty. So he walked over with nothing, the debt stayed, and the next day he went again. And because paying is the first thing a group thinks about, it never did anything else. One question asked in two places with two different answers: "do we have it?" and "can we carry it?".
+
+- **Things aimed at you happened only in their heads.** A group that meant to warn you counted you as warned at once, and what you did afterwards counted double, though nobody had said a word to you. Then it "demanded", then it was "refused", all by itself. Now nothing counts until one of them has said it to your face (`Envoy.told`), and a no is only a no when you gave it (`Envoy.refused`).
+
+**The made-up month.** Before the helpers, one long run showed something no single check could: hungry groups walking to equally hungry neighbours, being turned away, and resenting it, over and over. Each step was right. The whole was silly. Now a group that hears "we have none to spare" does not hold it against anybody, remembers it, and stays home that week.
+
+**What to take from it.**
+- A check proves the case you thought of. Somebody else thinks of other cases. Do both.
+- When a rule is in the plan in one sentence, write that sentence as a check, word for word, before the code.
+- Ask the reader for proof. Every one of the eighteen came with "this situation, this line, this is what the player ends up with". That is why none of them was an argument.
+
+**Try it.** In `HN_Group.lua`, in `Group.sync`, change `if n * 2 > (olds[gid] or 0)` to `if n > 0` and run `lua5.1 tests/test_groups.lua`: one of a pair moves in with you, and your group suddenly has the pair's things.

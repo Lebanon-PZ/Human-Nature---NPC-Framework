@@ -86,6 +86,8 @@ What is fought on screen is the Squads work. Here: who decides to do what, and h
 | G6 | **Warfare** | Warning, demand, raid; who goes; the outcome far away; what follows; backing off | The same |
 | G7 | **Self-test and notes** | A "Groups self-test" for the checks page; session notes; the morning list | On command |
 
+**Built, 2026-12-25, branch `night/groups`:** G1 to G7, on the desk only. What changed against the text above while building: a truce is broken by a blow or a theft, not by words, and only once the group knows; a side breaks at a third (one of three); people who flee move into a real house the map knows, and stay a household; what a group means to say to you counts only once one of them has said it (`Envoy.told`). The list of what Joe should look at is `MORNING-groups.md`; how it is put together, `session-notes/groups.md`.
+
 ## 8. Picks made that night (Joe's to change)
 
 Joe was asleep. Each is one number or one switch at the top of its file.

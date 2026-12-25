@@ -45,7 +45,7 @@
 --
 -- All numbers are Joe's to change. Hooks: Group.onHour(fn(nowMin)), Group.onThink(fn(gid, g,
 -- nowMin)): once a game day per group, at an hour of its own; Group.onChange(fn(what, gid, other,
--- ids)): "born", "gone", "merged", "split", "joined", "left"; Group.needHook(gid, side, now).
+-- ids)): "born", "gone", "merged", "split", "joined", "left", "moved"; Group.needHook(gid, side, now).
 --
 -- Call rate: Group.tick rides on the paper hour (once a game hour per survivor): one compare, and
 -- the first of the hour does the world: one pass over the survivors and the households, a few
@@ -78,6 +78,7 @@ Group.HEARD = 0.6             -- ... and this much of that in what each of the o
 Group.LEAST = 0.5             -- less than this left of a reason, a day on: forgotten
 Group.REASONS = 16            -- reasons kept about one side
 Group.MERGE_MIN = 1440        -- the same thing by the same one within a day is one reason
+Group.SAME_MIN = 2            -- a blow, and others of theirs seeing it, within this many game minutes: one thing that happened
 Group.FADE_MIN, Group.FADE_AT = 14 * 1440, 20 -- a reason this strong fades in two weeks (as a grudge)
 Group.DEEP, Group.KEEP = 40, 0.5              -- over this, a share never goes
 Group.FEAR_MIN = 4 * 1440     -- fear fades faster
@@ -220,6 +221,19 @@ end
 
 local function put(g, side, r, now)
     local m = memOf(g, side, true)
+    -- (the same blow, seen by several of them, is one thing that happened: the heaviest view of it counts)
+    if r.k == "saw" or r.k == "struck" then
+        for i = #m.l, 1, -1 do
+            local o = m.l[i]
+            if o.by == r.by and o.src ~= r.src and (o.k == "saw" or o.k == "struck") and (o.k == "saw" or r.k == "saw") and math.abs(now - o.at) < Group.SAME_MIN and (o.v or 0) < 0 and (r.v or 0) < 0 then
+                if r.k == "struck" and o.k == "saw" then -- (the one it happened to is who knows it first hand)
+                    o.k, o.src, o.told, o.what = "struck", r.src, r.told, r.what or o.what
+                    if r.v < o.v then o.v, o.top = r.v, math.abs(r.v) end
+                elseif o.k == "saw" and r.v < o.v then o.v, o.top, o.what = r.v, math.abs(r.v), r.what or o.what end
+                return o
+            end
+        end
+    end
     -- (a fright is part of what happened: it goes with the last thing that one did, if there is one)
     if r.k == "fear" and (r.v or 0) == 0 then
         for i = #m.l, 1, -1 do
@@ -272,6 +286,7 @@ function Group.note(gid, side, r, now)
 end
 Group.noteHook = nil -- fn(gid, side, reason, now): something was remembered
 Group.weighHook = nil -- fn(gid, side, r, now): before it is: r.v, r.f and r.what may be changed (a warning given, a truce)
+Group.toldHook = nil  -- fn(gid, side, r, now): the one who saw it has told the others: now the group knows
 
 -- A place for what else a group keeps about a side (HN_Envoy: when it last asked, warned, what
 -- that side wants). It is kept as long as the group is.
@@ -410,6 +425,7 @@ function Group.passOn(gid, now)
                         end
                     end
                     if not r.told and #l <= 1 then r.told, dirty = true, true end
+                    if r.told and Group.toldHook ~= nil then HN.tryOnce("group.toldHook", Group.toldHook, gid, side, r, now) end
                 end
             else
                 local v, f = Group.left(r, now)
@@ -466,7 +482,7 @@ local function resettle(gone, now)
                 local to = Group.side(side)
                 if to ~= side then
                     for i = 1, #m.l do moves[#moves + 1] = { r = m.l[i], to = to } end
-                    m.l = {}
+                    m.l, m.keep = {}, nil -- (and whatever else was kept about them alone: they are not alone any more)
                 end
             else
                 for i = #m.l, 1, -1 do
@@ -558,27 +574,43 @@ function Group.sync(now)
     local was, wasYou = {}, {}
     for id, r in pairs(recs) do if r.grp ~= nil and all[r.grp] ~= nil then was[id] = r.grp end end
     for gid, g in pairs(all) do if g.you ~= nil then for key in pairs(g.you) do wasYou[key] = gid end end end
-    -- each set of people is the group most of them were, and the one whose house it is before that
-    local claimed = {}
+    -- Which set of people is which group. The house keeps the group (and so its stores), whoever
+    -- and however many stay in it. A group whose house is no more, or that never had one, goes on
+    -- as whichever set holds most of those who were in it: more than half.
+    local claimed, olds = {}, {}
+    for _, gid in pairs(was) do olds[gid] = (olds[gid] or 0) + 1 end
+    for _, gid in pairs(wasYou) do olds[gid] = (olds[gid] or 0) + 1 end
+    local function older(x, y) return all[x].at < all[y].at or (all[x].at == all[y].at and x < y) end
+    local byHouse = {}
+    for gid, g in pairs(all) do
+        if g.hh ~= nil and (byHouse[g.hh] == nil or older(gid, byHouse[g.hh])) then byHouse[g.hh] = gid end
+    end
     for _, c in ipairs(order) do
-        local votes = {}
-        local function vote(gid, w)
-            if gid ~= nil and all[gid] ~= nil and not claimed[gid] then votes[gid] = (votes[gid] or 0) + w end
-        end
-        for _, id in ipairs(c.ids) do vote(was[id], 1) end
-        for _, key in ipairs(c.you) do vote(wasYou[key], 1) end
         for _, hid in ipairs(c.hh) do
-            for gid, g in pairs(all) do if g.hh == hid then vote(gid, 1000) end end
+            local gid = byHouse[hid]
+            if gid ~= nil and not claimed[gid] and (c.gid == nil or older(gid, c.gid)) then c.gid = gid end
         end
-        local best, bn = nil, 0
-        for gid, n in pairs(votes) do
-            if n > bn or (n == bn and (all[gid].at < all[best].at or (all[gid].at == all[best].at and gid < best))) then best, bn = gid, n end
+        if c.gid ~= nil then claimed[c.gid] = true end
+    end
+    local hhs = Store.houses("hh")
+    for _, c in ipairs(order) do
+        if c.gid == nil then
+            local votes = {}
+            local function vote(gid)
+                if gid ~= nil and all[gid] ~= nil and not claimed[gid] and (all[gid].hh == nil or hhs[all[gid].hh] == nil) then votes[gid] = (votes[gid] or 0) + 1 end
+            end
+            for _, id in ipairs(c.ids) do vote(was[id]) end
+            for _, key in ipairs(c.you) do vote(wasYou[key]) end
+            local best, bn = nil, 0
+            for gid, n in pairs(votes) do
+                if n * 2 > (olds[gid] or 0) and (n > bn or (n == bn and older(gid, best))) then best, bn = gid, n end
+            end
+            c.gid = best
+            if best ~= nil then claimed[best] = true end
         end
-        c.gid = best
-        if best ~= nil then claimed[best] = true end
     end
     local any = false
-    local born, gone = {}, {}
+    local born, gone, moved = {}, {}, {}
     for _, c in ipairs(order) do
         if c.gid == nil then
             c.gid = newId()
@@ -589,7 +621,13 @@ function Group.sync(now)
         local g = all[c.gid]
         local hh = c.hh[1]
         if g.hh ~= nil then for _, hid in ipairs(c.hh) do if hid == g.hh then hh = g.hh end end end
-        if g.hh ~= hh then g.hh, any = hh, true end
+        local nb = hh ~= nil and hhs[hh] ~= nil and hhs[hh].b or nil
+        if g.hh ~= hh or (nb ~= nil and g.b ~= nil and g.b ~= nb) then -- (another household, or another building)
+            local before = g.hh
+            g.hh, any = hh, true
+            if born[c.gid] == nil then moved[#moved + 1] = { c.gid, before } end
+        end
+        g.b = nb or (hh ~= nil and g.b or nil) -- (the building, kept: the household's own record may be gone when it is asked for)
         local you = nil
         for _, key in ipairs(c.you) do
             you = you or {}
@@ -637,7 +675,12 @@ function Group.sync(now)
         end
         for old, ids in pairs(from) do
             local o = all[old]
-            if gone[old] ~= nil then
+            local withHouse = o.hh == nil -- (did their house, and so their stores, come too? Or all of them together?)
+            for _, hid in ipairs(c.hh) do if hid == o.hh then withHouse = true end end
+            local n = 0
+            for _ in pairs(ids) do n = n + 1 end
+            if n >= (olds[old] or 0) then withHouse = true end
+            if gone[old] ~= nil and withHouse then
                 inherit(g, o, nil, now)
                 changed("merged", c.gid, old, gone[old])
             else
@@ -653,6 +696,7 @@ function Group.sync(now)
     for id, gid in pairs(was) do
         if recs[id] ~= nil and recs[id].grp ~= gid and gone[gid] == nil then changed("left", gid, recs[id].grp, { id }) end
     end
+    for i = 1, #moved do changed("moved", moved[i][1], moved[i][2], nil) end
     resettle(gone, now)
     for gid, ids in pairs(gone) do
         changed("gone", gid, nil, ids)
