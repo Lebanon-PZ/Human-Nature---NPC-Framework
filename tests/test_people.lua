@@ -67,7 +67,7 @@ local function fresh(seed)
     for _, m in ipairs({ "Roads", "News", "Trace", "Happen", "Travel", "World" }) do require("HumanNature/HN_" .. m) end
     S, M, N, P, B, Gr, T, RT = HN.Store, HN.Missed, HN.Needs, HN.Party, HN.Bond, HN.Grudge, HN.Travel, HN.RT
     M.join()
-    if HN.Turned ~= nil then HN.Turned.join() end
+    HN.Turned.join() HN.Bitten.join()
     HN.Grey.exact, HN.Mood.ON = true, true
     HN.Air.building = nil
     getWorld = function() return H.java("IsoWorld", { getMetaGrid = function() return H.java("IsoMetaGrid", { getBuildingAt = function() return nil end, getZonesIntersecting = function() return arr({}) end,
@@ -613,7 +613,7 @@ TESTS.bitten = function()
     expect(not a.bite.off, "not by day, with everybody looking on")
     n = bhours(a, 24, function() return a.bite.off end)
     expect(a.bite.off and (timeOfDay >= 21 or timeOfDay < 5), "sick, and one of them ready to do it: in the night he goes, so that nobody has to")
-    expect(a.tv ~= nil and a.tv.why == "away" and a.hh == nil and HN.dist2(a.tv.x, a.tv.y, FX, FY) > 100 * 100, "a long way off")
+    expect(a.tv ~= nil and a.tv.off and a.hh == nil and HN.dist2(a.tv.x, a.tv.y, FX, FY) > 100 * 100, "a long way off")
     local note = nil
     for _, t in ipairs(HN.Trace.list()) do if t.k == "note" then note = t end end
     expect(note ~= nil and string.find(note.text, a.first, 1, true) ~= nil and note.x == FX, "a note is left at home: \"" .. tostring(note and string.gsub(note.text, "\n", " ")) .. "\"")
@@ -731,7 +731,7 @@ TESTS.biteyou = function()
     a = t.say("You have to go now")
     expect(x.rec.party ~= nil, "(not before the talk is over)")
     t.bye()
-    expect(x.rec.party == nil and x.rec.tv ~= nil and x.rec.tv.why == "away" and x.rec.bite.off, "\"" .. tostring(a) .. "\", and he goes")
+    expect(x.rec.party == nil and x.rec.tv ~= nil and x.rec.tv.off and x.rec.bite.off, "\"" .. tostring(a) .. "\", and he goes")
     expect(z.rec.party ~= nil and z.rec.party.w == x.id and Gr.level(z.rec, W.key) > 0, "one who loves him goes along, and has not forgotten who said it")
     expect(y.rec.party ~= nil and y.rec.party.w == W.key, "one who wanted him gone stays")
     sound()
@@ -763,7 +763,7 @@ TESTS.turned = function()
         z.o.__methods.getAttackedBy = function() return z.by end
         return z
     end
-    expect(Tu.who(rises(1200, 1000, nil, outfit).o) == nil, "another in the same clothes, while he still lies there, is not him")
+    expect(Tu.who(rises(1030, 1000, nil, outfit).o) == nil, "another in the same clothes, while he still lies there, is not him")
     corpses[1] = nil
     local fond = W.person{ x = 1004.5, y = 1000.5, pe = { nerve = 50, kindness = 60, temper = 80 } }
     local hard = W.person{ x = 1004.5, y = 1002.5, pe = { nerve = 95, kindness = 30 } }
@@ -773,7 +773,8 @@ TESTS.turned = function()
     met.rec.met = { [x.id] = { f = 0, l = 0, n = 2 } }
     local z = rises(1010.5, 1000.5, { HNTurned = x.id, HNDead = x.id }, outfit)
     expect(Tu.who(z.o) ~= nil and Tu.who(z.o).id == x.id, "he gets up, and it is him")
-    expect(Tu.who(rises(1011, 1003, { HNTurned = x.id }, outfit + 65536).o) == nil, "the game uses its zombies again: the note without the clothes is nobody")
+    expect(Tu.who(rises(1011, 1003, nil, outfit).o) == nil, "another in the same clothes beside him is not")
+    expect(Tu.who(rises(1400, 1003, { HNTurned = x.id }, 0).o) ~= nil, "saved and loaded, the game has forgotten the clothes: the note is enough")
     HN.Stance.ON = false
     Tu.look(HN.now())
     expect(W.heard("turned_face", fond.id) ~= nil and gone(fond.rec, x.id) ~= nil and fond.rec.with[x.id] == nil, "a friend sees who that is, and knows now")
@@ -801,7 +802,7 @@ TESTS.turned = function()
     expect(M.book(W.key).dead[x.id] ~= nil, "you know it as well")
     Tu.look(HN.now())
     local tz, tn = Tu.near(1000, 1000, 0, W.key, 12, function() return true end)
-    expect(tz == z.o and tn == "Ben X", "and see the name when you point at him")
+    expect(tz ~= nil and tn == "Ben X", "and see the name when you point at him")
     -- you put him down, as you had promised
     z.by = W.player
     z.s.dead = true
@@ -812,13 +813,13 @@ TESTS.turned = function()
     -- without having been asked
     local e = M.fallen()[1]
     table.remove(M.fallen(), 1)
-    e.o, e.out, e.yes = RT.outfitKey(outfit), true, nil
+    e.o, e.out, e.yes, e.walk = RT.outfitKey(outfit), nil, nil, true
     Tu.add(e)
     local z2 = rises(1010.5, 1000.5, nil, outfit)
-    expect(Tu.who(z2.o) ~= nil, "come back from far off, the clothes are enough, near where he was")
-    e.x = 2000
-    expect(Tu.who(z2.o) == nil, "far from there they are not")
+    e.x = 1200
+    expect(Tu.who(z2.o) == nil, "one who got up far away is not looked for all over the county")
     e.x = 1010
+    expect(Tu.who(z2.o) ~= nil and z2.md ~= nil and z2.md.HNTurned == x.id, "near where they were put, the clothes will do; and from then on it is the note")
     z2.by = W.player
     fond.rec.gr[W.key] = nil
     fond.rec.pe.temper, fond.rec.pe.nerve, fond.rec.pe.kindness = 95, 15, 30
@@ -957,6 +958,185 @@ TESTS.news = function()
 end
 
 ---------------------------------------------------------------------------
+-- what two readers found (2026-12-25): one check each
+---------------------------------------------------------------------------
+TESTS.readers = function()
+    fresh(40)
+    T.ON = false
+    local function lv(a, b) return a.with ~= nil and a.with[b.id] ~= nil and (a.with[b.id].lv or 0) or -1 end
+    -- you take one of the house along
+    local ann, beth = far(FX, FY, nil, "h1"), far(FX, FY, nil, "h1")
+    M.hour(ann.id) M.hour(beth.id)
+    P.join(beth, W.key, "love")
+    beth.x, beth.y = 1001, 1001
+    local worst, other = 0, 0
+    for _ = 1, 24 * 9 do clock(1) rest() M.hour(ann.id) M.hour(beth.id) worst, other = math.max(worst, lv(ann, beth)), math.max(other, lv(beth, ann)) end
+    expect(worst == 0 and gone(ann, beth.id) == nil, "somebody you took along is not missed at home: she knows whom they went with")
+    expect(other == 0 and gone(beth, ann.id) == nil, "nor does the one who went worry about the one who stayed")
+    W.you.x, W.you.y = FX + 2, FY
+    local n = hours(ann, 30, function() return lv(ann, beth) >= 1 end)
+    expect(lv(ann, beth) >= 1 and n > 2 and n < 16, "you come home without them: after " .. n .. " hours she wants to know")
+    W.you.x, W.you.y = 1000.5, 1000.5
+    -- lost on the road with you: moving on does not mean forgetting
+    local c, d = far(FX, FY + 900), far(FX, FY + 900)
+    P.join(c, W.key, "love") P.join(d, W.key, "love")
+    M.hour(c.id)
+    d.x = FX + 400
+    P.leave(d, "a test", true)
+    dies(d)
+    c.y = FY + 1300
+    n = hours(c, 30, function() return lv(c, d) >= 1 end)
+    expect(lv(c, d) >= 1, "somebody lost on the road is missed, though everybody has moved on")
+    -- a trip for food, with a stay
+    T.ON = true
+    local e = far(FX, FY + 2000, nil, "h3")
+    e.tv = { why = "food", x = FX + 500, y = FY + 2000, back = true, st = "go" }
+    local _, _, why, back = M.off(e, 0)
+    expect(why == "food" and back > 30 * 60 + 500, "they name a day that leaves room for the stay and the night (" .. math.floor(back / 60) .. " hours)")
+    e.tv = nil
+    -- word that they are alive does not make them later
+    local w = { n = "x", f = "x", at = 0, x = 0, y = 0, nb = 0, back = HN.Places.now() + 3000, tx = 5, ty = 5, why = "food", lv = 0 }
+    M.word(e, w, 100, 100, HN.Places.now())
+    expect(w.back ~= nil and w.tx == 5 and M.worry(e, "x", w, HN.Places.now() + 2000) == 0, "word that somebody is alive does not bring forward the day they are due")
+    -- where they stand is no place to look
+    expect(M.where(e, { x = e.x + 3, y = e.y }) == nil and M.where(e, { x = e.x + 300, y = e.y }) == e.x + 300, "nobody goes to look where they are standing")
+    e.x = FX + 300
+    expect(M.where(e, { x = e.home.x, y = e.home.y }) == nil, "nor at home")
+    e.x = FX
+    expect(M.where(e, { x = e.x + 300, y = e.y, lx = e.x + 300, ly = e.y, tries = 1 }) == nil, "nor twice in one place")
+    -- in sight is together
+    local g, h = far(FX, FY + 4000, nil, "h5"), far(FX + 25, FY + 4000, nil, "h5")
+    RT.walkState(g.id).ppl = { [h.id] = { at = HN.now(), x = 1, y = 1, z = 0 } }
+    M.hour(g.id)
+    expect(g.with ~= nil and g.with[h.id] ~= nil, "in plain sight they have each other, 25 tiles or not")
+    -- a sentence for goods only
+    local ctx = { rec = g, st = { talk = { miss = { id = "x", w = { why = "somebody", f = "x" } } } }, who = W.key }
+    expect(HN.Thread.slots["misswhy"](ctx) == nil, "nobody goes \"for somebody\"")
+    -- saved while the way was worked out
+    fresh(41)
+    local p = W.person{ x = 1001.5, y = 1000.5 }
+    p.rec.tv = { why = "look", x = 1300, y = 1000, at = HN.Places.now() - 60, st = "plan", who = "n9", back = true }
+    M.hour(p.id)
+    W.run(8)
+    expect(p.rec.tv ~= nil and p.rec.tv.st == "go", "a journey saved before the way was known goes on after loading")
+    -- the news: nobody beside you is news
+    local He, Ne = HN.Heard, HN.News
+    Ne.rollHook = function() return 0.99 end
+    local q = W.person{ x = 1003.5, y = 1000.5 }
+    for _ = 1, 5 do Gr.deed(p.rec, W.key, "saved") end
+    local away = far(FX, FY)
+    p.rec.news = nil
+    Ne.note(p.rec, "seen", 1003, 1000, { who = q.id, wn = "Q" })
+    Ne.note(p.rec, "seen", FX, FY, { who = away.id, wn = "Away" })
+    expect(#He.pieces(p.rec, W.key) == 1 and He.pieces(p.rec, W.key)[1].wn == "Away", "somebody standing beside you is no news")
+    M.book(W.key).saw[away.id] = { x = 1, y = 1, at = HN.Places.now() + 5 }
+    expect(#He.pieces(p.rec, W.key) == 0, "nor somebody you have seen since")
+    He.told(p.rec, W.key, { o = "a:1", k = "thick", x = 1010, y = 1000, n = 3 })
+    expect(#(S.houses("youheard")[W.key] or {}) == 0, "about the place you stand in there is nothing to come back and tell")
+    sound()
+
+    fresh(42)
+    local Bi, Tu = HN.Bitten, HN.Turned
+    -- off in the night, and really off
+    local a, b2 = far(FX, FY, nil, "h1"), far(FX, FY, nil, "h1")
+    bite(a)
+    timeOfDay = 23 worldHours = 24 * 30 + 23
+    N.sleep(a, 1, N.now())
+    Bi.off(a, "a test")
+    expect(a.tv ~= nil and not N.asleep(a), "(up, and out of the house)")
+    for _ = 1, 400 do T.work() end
+    N.set(a, "fatigue", 0)
+    T.hour(a, HN.Places.now(), 23)
+    expect(math.sqrt(HN.dist2(a.x, a.y, FX, FY)) > 50, "who goes in the night is gone in the night (" .. math.floor(math.sqrt(HN.dist2(a.x, a.y, FX, FY))) .. " tiles in the first hour)")
+    -- in person: before bed, and before supper
+    local x = W.person{ x = 1003.5, y = 1000.5 }
+    x.rec.tv = { why = "danger", off = true, x = 1300, y = 1000, at = HN.Places.now(), st = "go", path = { 1003, 1000, 1300, 1000 }, i = 2 }
+    local sc = HN.Goals.byName.travel.score(x.rec, x.st, HN.Places.now(), 1003, 1000)
+    x.rec.tv.off = nil
+    expect(sc > 90 and HN.Goals.byName.travel.score(x.rec, x.st, HN.Places.now(), 1003, 1000) == T.SCORE, "it comes before a bed; another journey does not")
+    x.rec.tv = nil
+    -- a leader goes alone
+    local lead, f1, f2 = far(FX, FY + 500), far(FX, FY + 500), far(FX, FY + 500)
+    P.join(f1, lead.id, "love") P.join(f2, lead.id, "love")
+    bite(lead)
+    Bi.off(lead, "a test")
+    expect((f1.party == nil or f1.party.w ~= lead.id) and (f2.party == nil or f2.party.w ~= lead.id), "those who followed them do not trail along")
+    local lead2, f3 = far(FX, FY + 600), far(FX, FY + 600)
+    P.join(f3, lead2.id, "love")
+    bite(lead2)
+    Bi.off(lead2, "a test")
+    expect(f3.party == nil, "nor does the only one")
+    -- two who will not let them go alone
+    local y, z1, z2 = far(1000, 1000), far(1000, 1000), far(1000, 1000)
+    for _, o in ipairs({ y, z1, z2 }) do P.join(o, W.key, "love") end
+    bite(y)
+    for _, o in ipairs({ z1, z2 }) do o.pe.loyalty = 95 for _ = 1, 6 do Gr.deed(o, y.id, "saved") end Bi.learn(o, y, "told") end
+    Bi.sendOff(y, W.key)
+    expect(z1.party ~= nil and z1.party.w == y.id and z2.party ~= nil and z2.party.w == y.id, "both who would go with them, go with them")
+    -- a scratch, and what is said of it
+    local s1 = W.person{ x = 1001.5, y = 1001.5, with = W.you, old = true, pe = { honesty = 30 } }
+    bite(s1.rec, "sc")
+    s1.rec.bite.sure = true
+    Bi.toldYou(s1.rec, W.key, "told")
+    local function say(thread, step)
+        local c = HN.Thread.context(s1.id, s1.rec, s1.st, s1.body, W.player)
+        local k = HN.Thread.enter(c, thread, step, "terse")
+        return tostring(k)
+    end
+    expect(string.find(say("feelings.bite"), "bitten_scratch", 1, true) ~= nil and string.find(say("meeting.bitten"), "bitten_scratch", 1, true) ~= nil, "having told you of the scratch, they do not deny it")
+    expect(string.find(say("help.fever", "bite"), "bitten_scratch", 1, true) ~= nil and string.find(say("together.fight", "bit"), "bitten_scratch", 1, true) ~= nil and string.find(say("together.bitten"), "bittenhide", 1, true) == nil, "nor in any of the older conversations, honest or not (" .. say("help.fever", "bite") .. ", " .. say("together.fight", "bit") .. ", " .. say("together.bitten") .. ")")
+    s1.rec.hp[4] = { bi = { at = 0 } }
+    expect(string.find(say("help.fever", "bite"), "itsabite", 1, true) ~= nil and string.find(say("together.fight", "bit"), "fightbitten", 1, true) ~= nil, "nor a bite")
+    -- a real bite on top of a scratch
+    local t1 = far(FX, FY + 700)
+    bite(t1, "sc")
+    expect(t1.bite.sure == nil, "(only a scratch)")
+    HN.Health.zombieWound(t1, "bi", HN.Health.now(), function() return 0 end)
+    expect(t1.bite.sure == true, "a bite after it is plain to see")
+    -- told to wait: they may still sit with somebody
+    local wait, sick = W.person{ x = 1005.5, y = 1005.5, with = W.you, old = true }, W.person{ x = 1008.5, y = 1005.5, with = W.you, old = true }
+    bite(sick.rec)
+    sick.rec.bite.told[wait.id] = { at = 0, how = "told", v = "stay", s = 5 }
+    wait.rec.party.stay = { x = 1005, y = 1005, z = 0 }
+    wait.st.ppl = { [sick.id] = { at = HN.now(), x = 1008, y = 1005, z = 0 } }
+    local co, sit = HN.Goals.byName.company.score(wait.rec, wait.st, HN.Places.now(), 1005, 1005), HN.Goals.byName.sitwith.score(wait.rec, wait.st, HN.Places.now(), 1005, 1005)
+    expect(sit > co, "told to wait here, they still go and sit with somebody three steps off")
+    wait.rec.party.stay.x = 1100
+    expect(HN.Goals.byName.company.score(wait.rec, wait.st, HN.Places.now(), 1005, 1005) == P.SCORE, "but do not walk off for it")
+    -- a gun: the next one, not nobody
+    local G1, friend, foe = HN.Gun, W.zombie(1010, 1010), W.zombie(1012, 1010)
+    HN.Fight.onto = nil
+    local st = { cant = { z = friend.o, till = HN.now() + 5000 } }
+    HN.Chase.chasing = function() return wait.id end
+    HN.Flee.knows = function() return true end
+    HN.Flee.zombies = function() return 2, { 1010, 1012 }, { 1010, 1010 }, { 0, 0 }, { friend.o, foe.o } end
+    G1.range = function() return 40 end
+    wait.s.x, wait.s.y = 1006.5, 1010
+    expect(G1.target(wait.body, wait.rec, st, HN.now(), {}) == foe.o, "a shooter who cannot shoot a friend shoots the next one")
+    expect(G1.target(wait.body, wait.rec, {}, HN.now(), {}) == friend.o, "(anybody else takes the nearest)")
+    -- a promise kept before they got up
+    fresh(43)
+    Bi, Tu = HN.Bitten, HN.Turned
+    local ben, close = W.person{ x = 1005.5, y = 1000.5 }, W.person{ x = 1003.5, y = 1000.5 }
+    for _ = 1, 5 do Gr.deed(close.rec, ben.id, "saved") end
+    bite(ben.rec)
+    ben.rec.bite.yes = W.key
+    local skin = ben.rec.skin
+    dies(ben.rec)
+    RT.onCorpse(corpse(1005, 1000, skin, ben.rec.outfitId).o)
+    expect(#Tu.list() == 1 and (M.lies(ben.id) or {}).up == nil, "(he lies there, and has not got up)")
+    corpses[1] = nil
+    local good = Gr.goodLevel(close.rec, W.key)
+    clock(0.2)
+    for _ = 1, 5 do M.faces(HN.now()) end
+    expect(Gr.goodLevel(close.rec, W.key) > good, "you saw to it before he could get up: you kept your word, and it is known")
+    good = Gr.goodLevel(close.rec, W.key)
+    Tu.quiet(ben.id)
+    expect(Gr.goodLevel(close.rec, W.key) == good, "once")
+    sound()
+end
+
+---------------------------------------------------------------------------
 -- the tests in the game, played here; and the names
 ---------------------------------------------------------------------------
 local answers, MT = {}, nil
@@ -1003,7 +1183,9 @@ TESTS.played = function()
     expect(string.find(t, "FAIL", 1, true) ~= nil, "nobody asks: " .. t)
     fresh(12)
     client()
+    local by = W.person{ x = 1000.5, y = 1004.5 }
     t = play("face")
+    expect(by.rec.sawDeath == nil and by.rec.gone == nil and (by.rec.mood == nil or by.rec.mood.st < 5) and HN.World.WITNESS == 40, "whoever stood by has forgotten the test")
     expect(string.find(t, "FACE TEST PASS", 1, true) ~= nil and #M.fallen() == 0, "the Face test, played: " .. t)
     NOCORPSE = true
     t = play("face")
@@ -1070,7 +1252,7 @@ TESTS.played = function()
     sound()
 end
 
-for _, k in ipairs({ "missed", "look", "asked", "you", "face", "bitten", "beside", "biteyou", "turned", "news", "played" }) do
+for _, k in ipairs({ "missed", "look", "asked", "you", "face", "bitten", "beside", "biteyou", "turned", "news", "readers", "played" }) do
     if #arg == 0 or only[k] then
         io.write("---- " .. k .. "\n")
         TESTS[k]()

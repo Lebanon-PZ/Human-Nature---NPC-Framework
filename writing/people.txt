@@ -13,6 +13,7 @@ thread ask
   press 20 if misses.badly
   again 1 days
   step start
+    they askfriend if miss.friend
     they askwhere if miss.way
     they ask
     pick saw if you.saw.missing do missed saw : I saw {missing}, over to the {yousawway}. On their feet.
@@ -50,6 +51,15 @@ words ask
   plain  I'm worried about {missing}. They should be home by now.
   sweet  You haven't seen {missing}, have you? They're so late.
   sweet  {missing} never stays out this long. Did you see them anywhere?
+
+# (a friend who lives elsewhere)
+words askfriend
+  rough  Haven't heard from {missing} in days. You run into them?
+  rough  You get around. Seen {missing} anywhere?
+  plain  I haven't heard from {missing} in a while. Have you?
+  plain  If you come across {missing}, tell them I asked.
+  sweet  I keep thinking about {missing}. Have you met them on the road?
+  sweet  It's been days since I heard from {missing}. I hope they're well.
 
 words askwhere
   rough  {missing} went for {misswhy}, to {missplace}. Not back.
@@ -146,7 +156,7 @@ words alive
   rough  I said goodbye to you. I said the damn words and everything.
   plain  {missing}? I thought you were dead. I really thought so.
   plain  Say something. Say anything, so I know it's you.
-  sweet  {missing}? Oh my God. They told me you were gone.
+  sweet  {missing}? Oh my God. I thought you were gone.
   sweet  You're warm. You're really here. I cried for you, you know.
 
 # At the body of somebody close.
@@ -228,6 +238,7 @@ thread tell
   again 3 hours
   step start
     do   bitten told
+    they tellscratch if bitten.scratch
     they tell
     pick stay do kind : I'm not going anywhere.
     pick long : How long ago?
@@ -288,7 +299,7 @@ thread other
 thread asks
   raise bitten.asks
   press 56
-  again once
+  again 8 hours
   step start
     they asks
     pick yes do bitten yes : You won't get up. I promise you.
@@ -319,6 +330,30 @@ thread go
     quiet
   step back
     they goback
+
+words tellscratch
+  rough  Remember that scratch? It's gone bad. The bad kind of bad.
+  rough  I'm burning up. It's that scratch. One of them had its nails in me.
+  plain  It was only a scratch, but I've got the fever. You know what it is.
+  plain  I have to tell you something. That scratch got into me.
+  sweet  It was such a little scratch. And now I'm so hot. I'm so sorry.
+  sweet  I thought it was nothing. It was only its nails. I'm sick with it.
+
+words scratch
+  rough  No teeth. A scratch. Turns out that's enough.
+  rough  Just a scratch. And it's killing me anyway.
+  plain  It was a scratch, not a bite. It got into me all the same.
+  plain  Not a bite. But it's the same fever. I told you.
+  sweet  It's only a scratch, and that was all it took.
+  sweet  No, just a scratch. I wish that made a difference.
+
+words chatscratch
+  rough  That scratch I had? It got me. I've got the fever.
+  rough  Don't touch me. It's in me. That damn scratch.
+  plain  I've got the fever. It was only a scratch, and I've got it.
+  plain  It isn't a cold. One of them scratched me.
+  sweet  I'm sick with it. From one little scratch. Can you believe it?
+  sweet  Feel my forehead. No, don't. It was that scratch.
 
 words tell
   rough  One of them got me. There. Now you know.

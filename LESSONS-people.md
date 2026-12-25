@@ -36,9 +36,10 @@ stay = 6 + love * 0.9 + (pe(o, "kindness") - 50) * 0.35 + (pe(o, "loyalty") - 50
 
 Nobody wrote "Ann is the kind one". Give somebody the same past and the same nature, and they will think the same. We also keep how far ahead the winner was. A person who only just wants somebody gone grumbles. One who is sure of it packs a bag.
 
-**Is that really him?** The game makes a new zombie out of the corpse. We looked into the game's own code and found that it copies a corpse's notes onto the zombie. So we pin a note to the body: `corpse:getModData().HNTurned = id`. But the game also uses old zombies again without taking the notes off. A stranger could walk about with Ben's note on. So the clothes have to match, too. One clue can be wrong. Two rarely are.
+**Is that really him?** The game makes a new zombie out of the corpse. We looked into the game's own code and found that it copies a corpse's notes onto the zombie, and saves them with it. So we pin a note to the body: `corpse:getModData().HNTurned = id`. Whoever carries the note is Ben.
 
 **What went wrong.**
+- We did not trust the note at first. The game uses old zombies again, and it looked as if it left the notes on, so the clothes had to match as well. That was wrong twice. We had read only the first half of a long list: further down, the game does wipe the note. And the number of the clothes is not saved at all. After a save and a load every turned friend would have been a stranger. A second pair of eyes found it. Read to the end before you say "never".
 - We first made a friend who could not strike "not know" that the zombie was after them. Two old checks failed at once, and they were right: the same answer also tells people when to run. She would have stood still and been eaten. Now she knows, she backs off, she can push him away. She just cannot swing.
 - One check failed because she had moved out before he could leave in the night. Nothing was broken. The people had done something sensible that we had not thought of, and the check was wrong.
 
@@ -63,3 +64,21 @@ Now `p` is a paper copy, and we can scribble on it.
 **What went wrong.** "I saw it myself. yesterday." A word that comes out of a list has a small first letter, so it can't start a sentence. We moved it: "I saw it myself, yesterday."
 
 **Try it.** In `HN_Heard.lua` make `Heard.PRIVATE = {}`. Now strangers tell you where everybody lives.
+
+## People 4. Two readers, twenty-four faults
+
+**What we did.** Every check was green. Then two helpers who had not written a line of it read the code and looked only for what a player would trip over. They found twenty-four things. All of them were real.
+
+**The worst was the most ordinary.** Take Beth along for a week, and Ann at home mourns her. Beth, walking next to you, frets about Ann. Our checks had a man who went for food and did not come back. None had somebody who simply went with you.
+
+**Which of the two went away?** To the sums, being apart looks the same from both ends. The cure is one more thing to remember: where *I* was when we last had each other.
+
+```lua
+if HN.dist2(rec.x, rec.y, w.hx, w.hy) > Missed.NEAR * Missed.NEAR then w.mine, w.v = true, 0 return end
+```
+
+If I am somewhere else, I am the one who left, and I have no right to be worried yet.
+
+**What we take from it.** Check the plain days first: a trip together, a night's sleep, a save and a load. The dramatic things we remember by ourselves.
+
+**Try it.** Think of one ordinary thing you do in every game, and ask what each part of the mod makes of it.

@@ -712,8 +712,9 @@ thread bite
   lead  light.stars if bitten.open : You can see every star now.
   lead  light.song if bitten.open : Is there a song in your head?
   step start
+    they bitten.scratch if bitten.open and bitten.scratch
     they bitehide if they.bitten and not bitten.open
-    they bite if they.bitten
+    they bite if they.bitten or bitten.open
     they bitenot
     pick stay if bitten.open do kind : I'm not going anywhere.
     pick what if bitten.open : What do you need?
@@ -751,7 +752,7 @@ thread bite
 
 # Ill, not bitten, and afraid it is the other thing.
 thread fever
-  raise they.ill and not they.bitten and they.trust
+  raise they.ill and not they.bitten and not bitten.told and they.trust
   press 46
   again 3 days
   lead  help.fever : You're burning up. Lie down.

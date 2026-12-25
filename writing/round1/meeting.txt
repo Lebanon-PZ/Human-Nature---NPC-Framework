@@ -260,6 +260,7 @@ thread bitten
   lead now.dead : Have you seen any of them close by?
   turn meeting.wherefrom
   step start
+    they bitten.scratch if bitten.open and bitten.scratch
     they bityes if bitten.open
     they bitdodge if they.bitten
     they bitno if they.hurt

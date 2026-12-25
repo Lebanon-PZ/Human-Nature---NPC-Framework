@@ -39,7 +39,20 @@ local function steady(r, pe)
     HN.House.touch()
 end
 MT.steady = steady
+-- (whoever else is about sees somebody die in a test: that is taken out of their heads again)
+local KEEP = { "sawDeath", "sawTurn", "mood", "grief", "gone", "news", "newsN", "with", "gr" }
+local function copy(v)
+    if type(v) ~= "table" then return v end
+    local t = {}
+    for k, x in pairs(v) do t[k] = copy(x) end
+    return t
+end
 local function done(c, text)
+    if c.world ~= nil and HN.World ~= nil then HN.World.WITNESS = c.world end
+    for id, was in pairs(c.heads or {}) do
+        local r = Store.get(id)
+        if r ~= nil then for i = 1, #KEEP do r[KEEP[i]] = was[KEEP[i]] end end
+    end
     shot(c.kind0 .. "_end")
     HN.Stock.ON, HN.Home.ON, HN.Chat.ON, HN.WalkUp.testing, HN.Stance.testYou = c.stock, c.home, c.chat, false, nil
     local l = Missed.fallen()
@@ -53,6 +66,12 @@ local function begin(player, kind, name, offs)
     player = player or getSpecificPlayer(0)
     if player == nil or not RT.active then return nil end
     if RT.testBusy() or RT.talkTesting ~= nil then RT.say(player, name .. ": a test is already running") return nil end
+    local heads = {}
+    for id, r in pairs(Store.records()) do
+        local was = {}
+        for i = 1, #KEEP do was[KEEP[i]] = copy(r[KEEP[i]]) end
+        heads[id] = was
+    end
     local made = {}
     for i = 1, #offs do
         local r = RT.spawnInSight(player, offs[i]) or RT.spawnInSight(player, offs[i] - 1)
@@ -67,7 +86,7 @@ local function begin(player, kind, name, offs)
     end
     local ids = {}
     for i = 1, #made do ids[i] = made[i].id end
-    local c = { kind0 = kind, player = player, made = ids, l = made, n = 0, at = HN.now(), stock = HN.Stock.ON, home = HN.Home.ON, chat = HN.Chat.ON }
+    local c = { kind0 = kind, player = player, made = ids, l = made, n = 0, at = HN.now(), stock = HN.Stock.ON, home = HN.Home.ON, chat = HN.Chat.ON, heads = heads }
     HN.Stock.ON, HN.Home.ON, HN.Chat.ON, HN.Stance.testYou, HN.Defend.testHostile = false, false, false, {}, false
     RT.talkTesting = c
     return c
@@ -110,6 +129,14 @@ function MT.self(player)
             end
         end
         return c > 100, c
+    end)
+    step("somebody who got up again is known by the note alone, as after a save", function()
+        local T = HN.Turned
+        T.add({ id = "matterProbe", n = "Probe", f = "Probe", x = 0, y = 0, z = 0, o = 1, seen = {} })
+        local z = { hasModData = function() return true end, getModData = function() return { HNTurned = "matterProbe" } end, getPersistentOutfitID = function() return 0 end, getX = function() return 9 end, getY = function() return 9 end }
+        local e = T.who(z)
+        for _, l in ipairs(T.list()) do if l.id == "matterProbe" then T.drop(l) break end end
+        return e ~= nil and e.id == "matterProbe"
     end)
     for i = 1, #MT.more do step(MT.more[i][1], MT.more[i][2]) end
     step("nothing of it is switched off", function()
@@ -180,12 +207,10 @@ local function faceStep()
     if body == nil then return done(c, "FACE TEST NOT RUN: they went away") end
     if c.n == 0 then
         if since < 2 then return RT.after(0.25, faceStep) end
-        local witness = HN.World ~= nil and HN.World.WITNESS or nil
-        if witness ~= nil then HN.World.WITNESS = 0 end
         c.name, c.dead = Store.fullName(b), b.id
+        if HN.World ~= nil then c.world = HN.World.WITNESS HN.World.WITNESS = 0 end -- (nobody hears of it by itself)
         Store.setPos(b, RT.bodies[b.id]:getX(), RT.bodies[b.id]:getY(), RT.bodies[b.id]:getZ())
         RT.die(b, "of a test")
-        if witness ~= nil then HN.World.WITNESS = witness end
         -- (they were looking the other way: they do not know yet)
         a.gone, a.news, a.grief = nil, nil, nil
         a.with = { [b.id] = { n = c.name, f = tostring(b.first), at = HN.Places.now(), x = a.x, y = a.y, nb = 0, away = true } }
@@ -267,6 +292,7 @@ function MT.bitten(player)
     c.after = function() Store.houses("hh").matterTest = nil HN.House.touch() HN.Flow.glad[x.id] = nil HN.WalkUp.mayHook = may end
     HN.Health.wound(x, 3, "bi", HN.Health.now(), nil, "a zombie")
     HN.Health.zombieWound(x, "bi", HN.Health.now(), function() return 0 end)
+    if x.hp ~= nil and x.hp[3] ~= nil then x.hp[3].bl = nil end -- (it does not bleed: no time lost on a bandage)
     if x.bite == nil then return done(c, "BITTEN TEST FAIL: a zombie's bite, and nobody thinks anything of it") end
     x.bite.told[o.id] = nil
     HN.Bitten.learn(o, x, "told")
@@ -290,6 +316,7 @@ local function turnedStep()
     if c.n == 0 then
         if since < 2 then return RT.after(0.25, turnedStep) end
         c.name, c.dead = Store.fullName(b), b.id
+        if HN.World ~= nil then c.world = HN.World.WITNESS HN.World.WITNESS = 0 end -- (nobody hears of it by itself)
         RT.riseNow = b.id
         if b.inf ~= nil then b.inf.at = HN.Health.now() - (b.inf.d + 1) * 60 end
         if not b.dead then HN.Health.checkDeath(b) end

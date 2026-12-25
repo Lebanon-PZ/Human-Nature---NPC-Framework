@@ -1,6 +1,6 @@
 # People who matter to each other
 
-2026-12-25, branch `night/people`, cut from `night/hub` (v0.3.40). Joe said "All eight" to the list of what to bring from his older mod; three of them are here. His aim: The Walking Dead. **Nothing below is built yet.**
+2026-12-25, branch `night/people`, cut from `night/hub` (v0.3.40). Joe said "All eight" to the list of what to bring from his older mod; three of them are here. His aim: The Walking Dead. **All three are built (2026-12-25), desk-checked, and still to be tried in the game: MORNING-people.md says what and how.**
 
 | | Piece | What you notice |
 |---|---|---|

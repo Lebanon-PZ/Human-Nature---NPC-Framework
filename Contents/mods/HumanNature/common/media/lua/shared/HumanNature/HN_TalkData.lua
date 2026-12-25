@@ -398,6 +398,7 @@ return {
     ["bitten.away"] = { plain = 2, rough = 2, sweet = 2 },
     ["bitten.between"] = { plain = 2, rough = 2, sweet = 2 },
     ["bitten.chat"] = { plain = 2, rough = 2, sweet = 2 },
+    ["bitten.chatscratch"] = { plain = 2, rough = 2, sweet = 2 },
     ["bitten.goback"] = { plain = 2, rough = 2, sweet = 2 },
     ["bitten.gobeg"] = { plain = 2, rough = 2, sweet = 2 },
     ["bitten.gofine"] = { plain = 2, rough = 2, sweet = 2 },
@@ -425,6 +426,7 @@ return {
     ["bitten.rego"] = { plain = 2, rough = 2, sweet = 2 },
     ["bitten.reover"] = { plain = 2, rough = 2, sweet = 2 },
     ["bitten.restay"] = { plain = 2, rough = 2, sweet = 2 },
+    ["bitten.scratch"] = { plain = 2, rough = 2, sweet = 2 },
     ["bitten.sit"] = { plain = 2, rough = 2, sweet = 2 },
     ["bitten.somebody"] = { plain = 2, rough = 2, sweet = 2 },
     ["bitten.stay"] = { plain = 2, rough = 2, sweet = 2 },
@@ -434,6 +436,7 @@ return {
     ["bitten.taleover"] = { plain = 2, rough = 2, sweet = 2 },
     ["bitten.talestay"] = { plain = 2, rough = 2, sweet = 2 },
     ["bitten.tell"] = { plain = 2, rough = 2, sweet = 2 },
+    ["bitten.tellscratch"] = { plain = 2, rough = 2, sweet = 2 },
     ["bitten.thinkapart"] = { plain = 2, rough = 2, sweet = 2 },
     ["bitten.thinkgone"] = { plain = 2, rough = 2, sweet = 2 },
     ["bitten.thinkover"] = { plain = 2, rough = 2, sweet = 2 },
@@ -1851,6 +1854,7 @@ return {
     meetwait = { plain = 1, rough = 1, sweet = 1 },
     ["missed.alive"] = { plain = 2, rough = 2, sweet = 2 },
     ["missed.ask"] = { plain = 2, rough = 2, sweet = 2 },
+    ["missed.askfriend"] = { plain = 2, rough = 2, sweet = 2 },
     ["missed.askwhere"] = { plain = 2, rough = 2, sweet = 2 },
     ["missed.back"] = { plain = 2, rough = 2, sweet = 2 },
     ["missed.body"] = { plain = 2, rough = 2, sweet = 2 },
@@ -4589,6 +4593,12 @@ return {
     IGUI_HNT_missed_ask_rough_2 = { "missing" },
     IGUI_HNT_missed_ask_sweet_1 = { "missing" },
     IGUI_HNT_missed_ask_sweet_2 = { "missing" },
+    IGUI_HNT_missed_askfriend_plain_1 = { "missing" },
+    IGUI_HNT_missed_askfriend_plain_2 = { "missing" },
+    IGUI_HNT_missed_askfriend_rough_1 = { "missing" },
+    IGUI_HNT_missed_askfriend_rough_2 = { "missing" },
+    IGUI_HNT_missed_askfriend_sweet_1 = { "missing" },
+    IGUI_HNT_missed_askfriend_sweet_2 = { "missing" },
     IGUI_HNT_missed_askwhere_plain_1 = { "missing", "missplace", "misswhy" },
     IGUI_HNT_missed_askwhere_plain_2 = { "missing", "missplace" },
     IGUI_HNT_missed_askwhere_rough_1 = { "missing", "misswhy", "missplace" },
@@ -7458,7 +7468,7 @@ return {
       }
     },
     ["bitten.asks"] = {
-      again = -1,
+      again = 480,
       id = "bitten.asks",
       press = { { v = 56 } },
       raise = { { "bitten.asks" } },
@@ -7574,7 +7584,10 @@ return {
             { key = "IGUI_HNT_you_bitten_tell_start_3", to = "others" },
             { does = { { "slight" } }, key = "IGUI_HNT_you_bitten_tell_start_4", to = "away" }
           },
-          they = { { t = "bitten.tell" } }
+          they = {
+            { cond = { { "bitten.scratch" } }, t = "bitten.tellscratch" },
+            { t = "bitten.tell" }
+          }
         },
         stay = {
           picks = { { key = "IGUI_HNT_you_bitten_tell_stay_1", to = "others" }, { key = "IGUI_HNT_you_bitten_tell_stay_2", to = "need" } },
@@ -9424,8 +9437,9 @@ return {
             { cond = { { "-bitten.open" } }, key = "IGUI_HNT_you_feelings_bite_start_4", to = "tell" }
           },
           they = {
+            { cond = { { "bitten.open", "bitten.scratch" } }, t = "bitten.scratch" },
             { cond = { { "they.bitten", "-bitten.open" } }, t = "feelings.bitehide" },
-            { cond = { { "they.bitten" } }, t = "feelings.bite" },
+            { cond = { { "they.bitten" }, { "bitten.open" } }, t = "feelings.bite" },
             { t = "feelings.bitenot" }
           }
         },
@@ -9683,7 +9697,7 @@ return {
         { key = "IGUI_HNT_you_feelings_fever_lead_4", to = "light.dream" }
       },
       press = { { v = 46 } },
-      raise = { { "they.ill", "-they.bitten", "they.trust" } },
+      raise = { { "they.ill", "-they.bitten", "-bitten.told", "they.trust" } },
       start = "start",
       steps = {
         began = {
@@ -13261,11 +13275,17 @@ return {
       steps = {
         bite = {
           picks = {
-            { cond = { { "they.bitten", "they.honest" } }, key = "IGUI_HNT_you_help_fever_bite_1", to = "when" },
-            { cond = { { "they.bitten", "they.honest" } }, does = { { "kind" } }, key = "IGUI_HNT_you_help_fever_bite_2", to = "want" }
+            { cond = { { "they.bitten", "they.honest" }, { "bitten.told" } }, key = "IGUI_HNT_you_help_fever_bite_1", to = "when" },
+            {
+              cond = { { "they.bitten", "they.honest" }, { "bitten.told" } },
+              does = { { "kind" } },
+              key = "IGUI_HNT_you_help_fever_bite_2",
+              to = "want"
+            }
           },
           they = {
-            { cond = { { "they.bitten", "they.honest" } }, t = "help.itsabite" },
+            { cond = { { "bitten.told", "bitten.scratch" } }, t = "bitten.scratch" },
+            { cond = { { "they.bitten", "they.honest" }, { "bitten.told" } }, t = "help.itsabite" },
             { t = "help.notabite" }
           }
         },
@@ -16675,6 +16695,7 @@ return {
             { key = "IGUI_HNT_you_meeting_bitten_start_2", to = "ask" }
           },
           they = {
+            { cond = { { "bitten.open", "bitten.scratch" } }, t = "bitten.scratch" },
             { cond = { { "bitten.open" } }, t = "meeting.bityes" },
             { cond = { { "they.bitten" } }, t = "meeting.bitdodge" },
             { cond = { { "they.hurt" } }, t = "meeting.bitno" },
@@ -17205,7 +17226,7 @@ return {
             { cond = { { "together" } }, does = { { "missed", "mark" } }, key = "IGUI_HNT_you_missed_ask_start_6", to = "mark" },
             { cond = { { "-you.saw.missing", "-you.know.missing" } }, key = "IGUI_HNT_you_missed_ask_start_7", to = "no" }
           },
-          they = { { cond = { { "miss.way" } }, t = "missed.askwhere" }, { t = "missed.ask" } }
+          they = { { cond = { { "miss.friend" } }, t = "missed.askfriend" }, { cond = { { "miss.way" } }, t = "missed.askwhere" }, { t = "missed.ask" } }
         }
       },
       when = { { "misses.one" } }
@@ -21396,7 +21417,10 @@ return {
             { key = "IGUI_HNT_you_together_bitten_start_2", to = "me" },
             { does = { { "kind" } }, key = "IGUI_HNT_you_together_bitten_start_3", to = "forget" }
           },
-          they = { { cond = { { "they.bitten" } }, t = "together.bittenhide" }, { t = "together.bitten" } }
+          they = {
+            { cond = { { "they.bitten", "-bitten.told" } }, t = "together.bittenhide" },
+            { t = "together.bitten" }
+          }
         },
         stay = { they = { { t = "together.bittenstay" } } },
         tell = {
@@ -21611,13 +21635,27 @@ return {
       steps = {
         bit = {
           picks = {
-            { cond = { { "they.bitten", "they.honest" } }, key = "IGUI_HNT_you_together_fight_bit_1", to = "see" },
-            { cond = { { "-they.bitten" }, { "-they.honest" } }, key = "IGUI_HNT_you_together_fight_bit_2", to = "me" },
-            { cond = { { "they.bitten", "they.honest" } }, does = { { "kind" } }, key = "IGUI_HNT_you_together_fight_bit_3", to = "stay" },
-            { cond = { { "-they.bitten" }, { "-they.honest" } }, key = "IGUI_HNT_you_together_fight_bit_4", to = "on" }
+            { cond = { { "they.bitten", "they.honest" }, { "bitten.told" } }, key = "IGUI_HNT_you_together_fight_bit_1", to = "see" },
+            {
+              cond = { { "-they.bitten", "-bitten.told" }, { "-they.honest", "-bitten.told" } },
+              key = "IGUI_HNT_you_together_fight_bit_2",
+              to = "me"
+            },
+            {
+              cond = { { "they.bitten", "they.honest" }, { "bitten.told" } },
+              does = { { "kind" } },
+              key = "IGUI_HNT_you_together_fight_bit_3",
+              to = "stay"
+            },
+            {
+              cond = { { "-they.bitten", "-bitten.told" }, { "-they.honest", "-bitten.told" } },
+              key = "IGUI_HNT_you_together_fight_bit_4",
+              to = "on"
+            }
           },
           they = {
-            { cond = { { "they.bitten", "they.honest" } }, t = "together.fightbitten" },
+            { cond = { { "bitten.told", "bitten.scratch" } }, t = "bitten.scratch" },
+            { cond = { { "they.bitten", "they.honest" }, { "bitten.told" } }, t = "together.fightbitten" },
             { t = "together.fightclean" }
           }
         },

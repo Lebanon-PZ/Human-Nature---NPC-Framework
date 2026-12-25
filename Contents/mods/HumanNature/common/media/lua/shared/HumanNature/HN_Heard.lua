@@ -63,8 +63,16 @@ function Heard.pieces(rec, who)
     if Bond.trust(rec, who) < 0 and not Party.kin(rec, who) then return {} end
     local open = Party.kin(rec, who) or Bond.trust(rec, who) >= Chat.TRUTH
     local told = rec.airTold or {}
+    local you = Missed.book(who)
+    -- (of whom you know as much yourself: somebody of yours, or here before you, or seen by you since)
+    local function stale(p)
+        if p.k == "dead" then return you.dead[p.who] ~= nil end
+        if p.who == nil or p.k ~= "seen" and p.k ~= "lives" and p.k ~= "hurt" then return false end
+        local o = Store.get(p.who)
+        return HN.RT.bodies[p.who] ~= nil or o ~= nil and Party.kin(o, who) or you.saw[p.who] ~= nil and you.saw[p.who].at >= (p.at or 0)
+    end
     local top = News.top(rec, Heard.TELL, nil, function(p)
-        return Air.NEWS[p.k] == nil or p.who == who or p.who == rec.id or p.by == who or told[key(who, p.o)] ~= nil or Heard.PRIVATE[p.k] and not open
+        return Air.NEWS[p.k] == nil or p.who == who or p.who == rec.id or p.by == who or told[key(who, p.o)] ~= nil or Heard.PRIVATE[p.k] and not open or stale(p)
             or p.wn == nil and (p.k == "dead" or p.k == "seen" or p.k == "lives" or p.k == "left" or p.k == "hurt" or p.k == "fight")
     end)
     local out = {}
@@ -130,7 +138,8 @@ function Heard.told(rec, who, p)
     if n > 60 then rec.airTold = {} end
     rec.airTold[key(who, p.o)] = Places.now()
     if Heard.MARK[p.k] ~= nil then Air.mark(Heard.MARK[p.k], p.x, p.y) end
-    if Heard.CHECK[p.k] then
+    local pl = getSpecificPlayer(0)
+    if Heard.CHECK[p.k] and pl ~= nil and HN.dist2(pl:getX(), pl:getY(), p.x, p.y) > (Heard.BEEN * 1.5) ^ 2 then -- (not of where you stand)
         local b = Store.houses("youheard")
         b[who] = b[who] or {}
         local l = b[who]

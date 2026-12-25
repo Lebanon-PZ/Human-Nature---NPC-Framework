@@ -5,10 +5,11 @@
 -- you had promised them that they would not get up, and faces = { [survivor] = true: has seen them }.
 -- Written when the game sets their corpse to rise (RT.onCorpse) and when HN_Trace makes somebody who
 -- died bitten far away: they are on their feet already.
--- WHICH ZOMBIE. The corpse is given a note (ModData HNTurned = id); the game hands it on to the zombie that
--- gets up. The note alone is not enough: the game uses its zombies again and never wipes them, so the
--- clothes have to be theirs as well. Once such a zombie has been out of the loaded world the note is gone
--- and only the clothes are left: then it has to be near where it was last (Turned.R).
+-- WHICH ZOMBIE. The corpse is given a note (ModData HNTurned = id). The game hands it on to the zombie that
+-- gets up, saves it with that zombie, and wipes it when it uses the zombie again: the note is the proof.
+-- (The number of the clothes is not: it is not saved, and 500 others may wear the same.) Only somebody
+-- HN_Trace has put on their feet (walk = true) has no note at first: they are known by their clothes, near
+-- where they were put (Turned.R), and get the note then.
 -- SEEN by somebody who knew them: a shock, a word, the name; they know now, and wait no longer. The close
 -- ones cannot bring themselves to strike for a moment (Turned.hold: what they felt, against their nerve).
 -- The hard ones can. Whoever is bitten or hurt defends themselves as ever.
@@ -17,7 +18,7 @@
 --
 -- Hooks: none. All numbers are Joe's to change.
 -- Call rate: "turned.look" every 2 game seconds, once for all: one compare while nobody of ours has
--- turned. Else one read (the number of their clothes) for each zombie within Turned.NEAR tiles of you, and
+-- turned. Else one read (has it a note?) for each zombie within Turned.NEAR tiles of you, and
 -- for the one that is theirs a distance and a sight check for each survivor near it.
 --
 -- Game calls (javap, 42.23): IsoZombie.getPersistentOutfitID, getModData, hasModData, isDead,
@@ -46,7 +47,8 @@ HN.Turned = Turned
 Turned.ON = true
 Turned.MOST, Turned.LONG = 40, 40 -- kept, and for how many days
 Turned.NEAR = 45              -- tiles from you: zombies are looked at
-Turned.R = 300                -- tiles: known by the clothes alone, this near to where it was
+Turned.R = 60                 -- tiles: known by the clothes alone, this near to where HN_Trace put it
+Turned.KEPT = 15              -- tiles: their body is gone before it got up, with you this near: you saw to it
 Turned.SEE_R = 14             -- tiles: a face is known
 Turned.SHOCK, Turned.PITY = 55, 20 -- strain: somebody close; somebody they knew
 Turned.HOLD = { 1500, 12000 } -- ms they cannot strike, from and to
@@ -88,18 +90,49 @@ end
 function Turned.who(z)
     local l = Turned.list()
     if #l == 0 or z == nil then return nil end
-    local k = HN.RT.outfitKey(z:getPersistentOutfitID())
-    if k == nil then return nil end
-    local by = nil
+    local note = z:hasModData() and z:getModData().HNTurned or nil
+    if note ~= nil then
+        for i = 1, #l do if l[i].id == note then l[i].out = true return l[i] end end
+        return nil
+    end
+    local k = nil
     for i = 1, #l do
         local e = l[i]
-        if e.o == k then
-            local note = z:hasModData() and z:getModData().HNTurned or nil
-            if note == e.id then e.out = true return e end -- (it has got up, and this is it)
-            if note == nil and e.out and HN.dist2(z:getX(), z:getY(), e.x, e.y) <= Turned.R * Turned.R then by = by or e end
+        if e.walk and not e.out and HN.dist2(z:getX(), z:getY(), e.x, e.y) <= Turned.R * Turned.R then
+            k = k or HN.RT.outfitKey(z:getPersistentOutfitID())
+            if k == nil then return nil end
+            if e.o == k then
+                z:getModData().HNTurned = e.id
+                e.out = true
+                return e
+            end
         end
     end
-    return by
+    return nil
+end
+-- Their body is gone, and nobody got up: buried, burned, or carried off in time. Whoever promised it and
+-- was there has kept their word.
+function Turned.quiet(id)
+    local l = Turned.list()
+    for i = 1, #l do
+        local e = l[i]
+        if e.id == id and not e.out and not e.rest then
+            e.rest = true -- (kept on the list: should they get up after all, they are known)
+            local p = getSpecificPlayer(0)
+            if e.yes == nil or p == nil or Grudge.key(p) ~= e.yes or HN.dist2(p:getX(), p:getY(), e.x, e.y) > Turned.KEPT * Turned.KEPT then return false end
+            local n = 0
+            for rid, body in pairs(HN.RT.bodies) do
+                local rec = Store.get(rid)
+                if rec ~= nil and Missed.close(rec, id, e.hh) and HN.dist2(body:getX(), body:getY(), e.x, e.y) <= Turned.NEAR * Turned.NEAR then
+                    Grudge.deed(rec, e.yes, "promise", nil, { words = "kept the promise to " .. e.n })
+                    did(rec, "kept", id, "knows that you kept your word to " .. e.n)
+                    n = n + 1
+                end
+            end
+            return n > 0
+        end
+    end
+    return false
 end
 
 -- They see who that is.
@@ -181,10 +214,18 @@ Fight.finishOff = function(body, rec, st, z, d2, now)
     if Turned.cant(st, z) then return false end
     return finish(body, rec, st, z, d2, now)
 end
+-- (a gun: the next one that is after them, not this one. Only while HN_Gun picks its target)
+local skip = nil
+local after = Fight.after
+Fight.after = function(z, body, id) return z ~= skip and after(z, body, id) end
+Flee.afterHook = Fight.after
 HN.Gun.target = function(body, rec, st, now, h)
-    local z, d2 = target(body, rec, st, now, h)
-    if z ~= nil and Turned.cant(st, z) then return nil end
-    return z, d2
+    if st == nil or st.cant == nil or not Turned.cant(st, st.cant.z) then return target(body, rec, st, now, h) end
+    skip = st.cant.z
+    local ok, z, d2 = pcall(target, body, rec, st, now, h)
+    skip = nil
+    if ok then return z, d2 end
+    return nil
 end
 
 ---------------------------------------------------------------------------
@@ -273,7 +314,7 @@ function Turned.join()
             local ok = make(e)
             if ok and Turned.ON and e.rec ~= nil then
                 local f = Missed.entry(e.rec, e.x, e.y, e.z)
-                f.out = true
+                f.walk = true
                 HN.tryOnce("turned.walker", Turned.add, f)
             end
             return ok

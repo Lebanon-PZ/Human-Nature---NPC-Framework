@@ -78,7 +78,8 @@ Bitten.GIFTS = 3              -- things of a kind they give away
 Bitten.OFF_AT = 0.45          -- of the way: from here they may go off by themselves
 Bitten.OFF = 30               -- how much has to speak for it
 Bitten.FAR = 220              -- tiles: how far off
-Bitten.SCORE = { sit = 23, clear = 19 } -- (under every need)
+Bitten.SCORE = { sit = 23, clear = 19, off = 93 } -- (under every need; going off for good over nearly all)
+Bitten.WAIT_R = 8             -- tiles: told to wait, they still go this far to sit with them
 Bitten.SIT_MS, Bitten.SIT_AGAIN = 45000, 200 -- how long they sit there; game minutes till the next time
 Bitten.CLEAR, Bitten.CLEAR_TO = 2.8, 5.5 -- tiles: too near; that will do
 Bitten.viewHook = nil
@@ -109,8 +110,9 @@ function Bitten.knows(o, rec) return rec.bite ~= nil and rec.bite.told[type(o) =
 
 function Bitten.start(rec, kind)
     Bitten.count.bites = Bitten.count.bites + 1
-    rec.bite = { at = Places.now(), sure = kind == "bi" or nil, told = {}, hid = {}, want = {} }
-    if kind ~= "bi" then return end
+    if rec.bite == nil then rec.bite = { at = Places.now(), told = {}, hid = {}, want = {} } end
+    if kind ~= "bi" or rec.bite.sure then return end
+    rec.bite.sure = true
     did(rec, "bitten", nil, "knows what a bite means")
     local body = HN.RT.bodies[rec.id]
     for id, b in pairs(HN.RT.bodies) do
@@ -122,7 +124,8 @@ end
 local wound = Health.zombieWound
 Health.zombieWound = function(rec, kind, now, r)
     local got = wound(rec, kind, now, r)
-    if got and Bitten.ON and rec.inf ~= nil and Store.get(rec.id) ~= nil then HN.tryOnce("bitten.start", Bitten.start, rec, kind) end
+    -- (a real bite after a scratch that had them already: now it is plain to see)
+    if (got or kind == "bi" and rec.bite ~= nil and not rec.bite.sure) and Bitten.ON and rec.inf ~= nil and Store.get(rec.id) ~= nil then HN.tryOnce("bitten.start", Bitten.start, rec, kind) end
     return got
 end
 
@@ -245,7 +248,7 @@ function Bitten.hour(id)
         local t = b.told[o.id]
         if t ~= nil and HN.tryOnce("bitten.act", Bitten.act, o, rec, b, t, sick, now) == "left" then return end
     end
-    if sick >= Bitten.BYE and b.bye == nil and #l > 0 and b.told[l[1].o.id] ~= nil and not asleep then Bitten.goodbye(rec, l[1].o) end
+    if sick >= Bitten.BYE and b.bye == nil and #l > 0 and b.told[l[1].o.id] ~= nil and not asleep and (not shown(rec, l[1].o) or near(rec, l[1].o, 5)) then Bitten.goodbye(rec, l[1].o) end
     if sick >= Bitten.OFF_AT then HN.tryOnce("bitten.offs", Bitten.offs, rec, b, l, sick, now) end
 end
 
@@ -316,6 +319,7 @@ function Bitten.offs(rec, b, l, sick, now)
         end
     end
     if #l == 0 and rec.party == nil and rec.hh == nil then return false end -- (alone already)
+    if Needs.asleep(rec) and HN.RT.bodies[rec.id] ~= nil then return false end -- (not in their sleep; far away they wake for it)
     v = v + 10 - held
     if not Grey.over(rec, HN.RT.walkState(rec.id), "bitten.off", v - Bitten.OFF, 6, HN.now()) then return false end
     return Bitten.off(rec, "in the night")
@@ -344,7 +348,13 @@ function Bitten.off(rec, why, by)
             if w ~= nil then w.left = true end
         end
     end
+    if Needs.asleep(rec) and HN.RT.bodies[rec.id] == nil then Needs.wake(rec, Needs.now()) end
     if rec.party ~= nil then Party.leave(rec, "goes off by themselves", true) end
+    -- (whoever followed them is not to come: somebody else goes ahead now, or each goes their own way)
+    HN.tryOnce("bitten.takeOver", HN.Role.takeOver, rec.id)
+    local after = {}
+    for _, id in ipairs(Party.of(rec.id) or {}) do after[#after + 1] = id end
+    for i = 1, #after do local o = Store.get(after[i]) if o ~= nil and o.party ~= nil and o.party.w == rec.id then Party.leave(o, "is left behind", true) end end
     if rec.hh ~= nil then House.leave(rec, "goes off by themselves", true) end
     rec.home = nil
     if by == nil and HN.Trace ~= nil then
@@ -352,7 +362,8 @@ function Bitten.off(rec, why, by)
         local text = "Day " .. day .. ". " .. Bitten.NOTES[1 + floor(Dice.next01(rec, "bitten.note") * #Bitten.NOTES)] .. "\n\n" .. name(rec)
         HN.tryOnce("bitten.note", HN.Trace.add, { k = "note", x = hx, y = hy, z = hz or 0, at = now, wn = name(rec), title = "Note left by " .. name(rec), text = text })
     end
-    Travel.start(rec, "away", x, y, {}, now)
+    Travel.start(rec, "danger", x, y, {}, now).off = true -- (as one who gets away from danger: through the night, too)
+    Goals.news(rec.id)
     did(rec, "off", by, "goes off by themselves, " .. why)
     return true
 end
@@ -366,6 +377,9 @@ local T = Chat.topics
 T[#T + 1] = { name = "bitten", key = "bitten.chat", find = function(p)
     local b = Bitten.of(p.ra)
     if b == nil or b.say ~= p.b or b.told[p.b] ~= nil then return nil end
+    local teeth = false
+    for _, w in pairs(p.ra.hp or {}) do if type(w) == "table" and w.bi ~= nil then teeth = true end end
+    for i = 1, #T do if T[i].name == "bitten" then T[i].key = teeth and "bitten.chat" or "bitten.chatscratch" end end
     return 90, { rec = p.ra }
 end, slots = function(p) return { bitten = tostring(p.ra.first) } end,
     news = function(p, it) it.v = Bitten.learn(p.rb, p.ra, "told") return true end,
@@ -503,7 +517,8 @@ end
 local function mine(c) return Bitten.of(c.rec) end
 local function yourOwn(c) return Thread.fact(c, "together") or Thread.fact(c, "housemate") end
 Thread.facts["bitten.told"] = function(c) local b = mine(c) return b ~= nil and b.told[c.who] ~= nil end
-Thread.facts["bitten.open"] = function(c) return Thread.fact(c, "they.bitten") and (Thread.fact(c, "bitten.told") or Thread.fact(c, "they.trust")) end
+Thread.facts["bitten.open"] = function(c) return Thread.fact(c, "bitten.told") or Thread.fact(c, "they.bitten") and Thread.fact(c, "they.trust") end
+Thread.facts["bitten.scratch"] = function(c) return mine(c) ~= nil and not Thread.fact(c, "they.bitten") end -- (it was only a scratch)
 -- (asked of themselves once in three hours, not at every look)
 Thread.facts["bitten.tells"] = function(c)
     local b = mine(c)
@@ -571,6 +586,7 @@ end
 Bitten.sent = {}
 -- You have sent them away: they go, and whoever loves them has not forgotten it.
 function Bitten.sendOff(rec, who)
+    local along = {}
     for id in pairs(Missed.kin(rec)) do
         local o = Store.get(id)
         local t = o ~= nil and rec.bite ~= nil and rec.bite.told[id] or nil
@@ -583,14 +599,13 @@ function Bitten.sendOff(rec, who)
                     Party.leave(o, "goes with " .. name(rec), true)
                     Missed.say(o, "bitten.igotoo", { bitten = tostring(rec.first) })
                     did(o, "goestoo", rec.id, "goes with " .. name(rec))
-                    rec.bite.with = id
+                    along[#along + 1] = id
                 end
             elseif t ~= nil and t.v == "gone" then Bond.deed(o, who, "word", "you") end
         end
     end
-    local along = rec.bite ~= nil and rec.bite.with or nil
     if not Bitten.off(rec, "sent by you", who) then return false end
-    if along ~= nil and Store.get(along) ~= nil then Party.join(Store.get(along), rec.id, "love") end
+    for i = 1, #along do if Store.get(along[i]) ~= nil then Party.join(Store.get(along[i]), rec.id, "love") end end
     return true
 end
 
@@ -607,6 +622,30 @@ end
 ---------------------------------------------------------------------------
 
 function Bitten.join()
+    -- Going off to be away from the others comes before bed, food and everything (HN_Travel's goal).
+    local g = Goals.byName.travel
+    if g ~= nil and not g.__bitten then
+        g.__bitten = true
+        local score = g.score
+        g.score = function(rec, st, nowMin, x, y)
+            local v = score(rec, st, nowMin, x, y)
+            return v > 0 and rec.tv ~= nil and rec.tv.off and Bitten.SCORE.off or v
+        end
+    end
+    -- Told to wait here: a few steps to sit with somebody, or away from them, is still waiting here.
+    g = Goals.byName.company
+    if g ~= nil and not g.__bitten then
+        g.__bitten = true
+        local score = g.score
+        g.score = function(rec, st, nowMin, x, y)
+            local v = score(rec, st, nowMin, x, y)
+            local s = v > 0 and rec.party ~= nil and rec.party.stay or nil
+            if s == nil then return v end
+            local b = Bitten.beside(rec, st)
+            if b == nil or HN.dist2(b:getX(), b:getY(), s.x, s.y) > Bitten.WAIT_R * Bitten.WAIT_R then return v end
+            return min(v, Bitten.SCORE.clear - 4)
+        end
+    end
     if Talk.__bitten then return end
     Talk.__bitten = true
     local finish = Talk.finish
