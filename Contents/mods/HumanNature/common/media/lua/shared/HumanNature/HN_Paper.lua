@@ -687,7 +687,7 @@ end
 function Paper.onHour(id)
     local rec = Store.get(id)
     if rec ~= nil and HN.Word ~= nil then HN.tryOnce("word.look", HN.Word.look, rec) end -- (v0.2.118: promises, wherever they are)
-    if rec == nil or Paper.bodies[id] ~= nil then return end
+    if rec == nil or Paper.bodies[id] ~= nil or rec.ride ~= nil then return end -- (v0.3.42: in a car they do nothing on paper)
     local line = Paper.hour(rec, Needs.now(), HN.hourOfDay())
     if line ~= nil then HN.log(line) end
     if HN.Party ~= nil then HN.tryOnce("party.paper", HN.Party.onPaper, rec) end -- (v0.2.113)

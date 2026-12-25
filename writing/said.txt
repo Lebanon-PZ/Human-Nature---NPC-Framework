@@ -516,6 +516,14 @@ words cantfollow
   sweet  Wait! I can't get through!
   sweet  I'm stuck on this side. Come back!
 
+words noroom
+  rough  No room for me. Great.
+  rough  Full up. I'll walk, then.
+  plain  There's no seat left for me.
+  plain  No room in there. I'll stay here.
+  sweet  Oh. There's no room for me.
+  sweet  It's full. I'll wait here, all right?
+
 words comealong
   rough  Come on, then. Keep up.
   rough  Two's better than one. Move.

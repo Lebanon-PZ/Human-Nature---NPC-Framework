@@ -1791,6 +1791,7 @@ return {
     moveout = { plain = 2, rough = 2, sweet = 2 },
     nochance = { plain = 2, rough = 2, sweet = 2 },
     nohouse = { plain = 1, rough = 1, sweet = 1 },
+    noroom = { plain = 2, rough = 2, sweet = 2 },
     notell = { blunt = 2, careful = 2, cold = 2, dry = 2, nervous = 2, talkative = 2, terse = 3, warm = 2 },
     notnow = { blunt = 2, careful = 2, cold = 2, dry = 2, nervous = 2, talkative = 2, terse = 3, warm = 2 },
     nouse = { plain = 2, rough = 2, sweet = 2 },

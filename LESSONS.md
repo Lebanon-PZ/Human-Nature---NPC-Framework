@@ -8236,3 +8236,55 @@ It went red on eight of nine places before the fix. It runs over every tab now, 
 **Also in this build.** Everything says what it is: point at a tab, a kind, a picture, a warning. A bar at the top says what to do with what is in your hand. And a check reads every word the screen asks for and looks whether somebody has written it.
 
 **Try it.** In `HN_BaseMode.lua`, put `BM.tabCard = nil` at the end of `BM.fill` and run the checks.
+
+## 290. A seat is a number we keep (v0.3.42)
+
+**What we built.** People who are with you get into your car, ride, and get out. Driving themselves comes next (`driving-plan.md`).
+
+**The idea: read what the game does before you use it.** The game has a call that puts anybody in a car seat. It works for one of our bodies, and both studies said so. But reading on in the game's own code showed what happens next: on a hard crash the game hands out wounds to everybody in its seat list, and reads each one's wound sheet. Our bodies are zombie bodies, and a zombie has no wound sheet. The game would break in the middle of its own car update. So we do not use the game's seat list at all. A seat is a number in our own save:
+
+```lua
+rec.ride = { seat = seat, car = v:getSqlId() }   -- saved: which seat, which car
+Ride.on[id], Ride.cars[id] = true, v             -- this session: the car itself
+```
+
+and the body stays in the car with two plain switches the game already has:
+
+```lua
+body:setDoRender(false)   -- not drawn (the game draws nobody in a car, you neither)
+body:setVehicle(v)        -- the car's: a car does not run over its own people
+```
+
+**Why it works.** Nothing in the game knows they are passengers, so nothing in the game can trip over them. What a passenger needs we do ourselves: a crash that hurts you fires an event, and we give them the same sum (`Ride.crash`).
+
+**Nothing every frame.** A body nobody can see does not have to be in the right place sixty times a second. It is moved four times a second, and only when the car has moved:
+
+```lua
+if HN.dist2(x, y, body:getX(), body:getY()) > Ride.MOVED * Ride.MOVED then put(body, x, y, v:getZ()) end
+```
+
+**What went wrong, and how we found it.** "Sitting in a car, their thinking on foot rests" was red on the desk. The switch for that is a hook, and `HN_Ride` set it. But a file loaded later set the same hook again and threw ours away: the last one to write wins. Now the later one asks the earlier one first:
+
+```lua
+local heldBefore = Chase.holdHook
+Chase.holdHook = function(body) return (heldBefore ~= nil and heldBefore(body) == true) or ... end
+```
+
+Rule for every hook: keep what was there, and call it.
+
+**What the desk could not find.** A second reader, who had not written it, found the worst fault in a minute: the code asked `next(Ride.on)` whether anybody rides. Real Lua has `next`. The game's Lua (Kahlua) does not, and our desk runs real Lua. In the game, nobody was carried along and nobody ever got out; the first run in the game showed exactly that. Now it is one step into `pairs`:
+
+```lua
+local function anyone()
+    for _ in pairs(Ride.on) do return true end
+    return false
+end
+```
+
+There is a desk check that reads the mod's files for `next(`. It had a list of files, and the new file was not on it. A check with a list only guards what is on the list: put a new file on it the day it is made.
+
+The same reader found that somebody 1.4 tiles from a door stood there for nine seconds: too far to get in (1.3), too near for a walk to begin (1.6). Two numbers from two files that had never met.
+
+**Breaking it on purpose.** 47 small breaks were made in the new code, one at a time (a seat at the wheel allowed, getting out of a rolling car, a body never moved along, in through a wall, and so on). The checks caught all but four the first time, and each of the four got a check of its own.
+
+**Try it.** In `HN_Ride.lua`, set `Ride.SLOW` to 30 and see them jump out of a car that still rolls.

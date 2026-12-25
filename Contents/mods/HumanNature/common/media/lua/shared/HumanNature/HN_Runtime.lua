@@ -144,6 +144,7 @@ require "HumanNature/HN_Work" -- (v0.3.10: ghosts of things to build, and buildi
 require "HumanNature/HN_Zone" -- (v0.3.32: stores by kind, rooms, the dump, the woodlot, the alarm)
 require "HumanNature/HN_Settle" -- (v0.3.11: other people make their homes better)
 require "HumanNature/HN_Scout" -- (v0.3.8: scouting: out, a look round, back, a report)
+require "HumanNature/HN_Ride" -- (v0.3.42: riding along in a car)
 require "HumanNature/HN_Stand" -- (v0.3.7: standing together against the dead)
 require "HumanNature/HN_Back" -- (T6: backing off from them in turns)
 require "HumanNature/HN_Rally" -- (T6: a place to meet)
@@ -435,6 +436,7 @@ function RT.buildBodyTimed(rec, isNew)
     Sound.reset(st) -- and has made no noise
     HN.tryOnce("bag.sync", HN.Bag.sync, body, rec, st) -- (v0.2.98)
     HN.tryOnce("paper.arrive", Paper.arrive, rec) -- (v0.1.107) awake, and back from a search on paper
+    HN.tryOnce("ride.resume", HN.Ride.resume, rec, body) -- (v0.3.42: they ride in a car: into it at once, never drawn)
     if rec.goalX ~= nil then Walk.resume(body, rec, st) end
     return body
 end
@@ -456,6 +458,7 @@ local function parkBody(id, rec)
     RT.bodies[id] = nil
     RT.builtAt[id] = nil
 end
+RT.parkBody = parkBody -- (v0.3.42: HN_Ride, for riding with no body)
 
 -- Outfit ids may differ by the "no hat" bit (32768). Lua 5.1 has no bit ops: work on
 -- the unsigned value and take the bit out by arithmetic. Exact in doubles.
@@ -1166,7 +1169,7 @@ end
 -- same turn.
 function RT.jobHear(id, now)
     local body, rec, st = npc(id)
-    if body == nil then return end
+    if body == nil or rec.ride ~= nil then return end -- (v0.3.42: in a car nobody goes to look, or creeps off)
     Sound.hear(body, rec, st, now)
 end
 
@@ -1242,7 +1245,9 @@ end
 -- compares for anyone unhurt or with nothing to bandage with (see HN_Treat.lua).
 function RT.jobTreat(id, now)
     local body, rec, st = npc(id)
-    if body == nil or Chase.holds(body) then return end
+    if body == nil then return end
+    if rec.ride ~= nil then return Treat.step(body, rec, st, now) end -- (v0.3.42: in a car seat a wound can be bandaged; nothing that takes walking)
+    if Chase.holds(body) then return end
     Treat.step(body, rec, st, now)
     HN.tryOnce("tend.step", HN.Tend.step, body, rec, st, now) -- (v0.2.112: somebody else's)
     if st.toYou ~= nil then HN.tryOnce("walkup.step", HN.WalkUp.step, body, rec, st, now) end -- (v0.2.119)
@@ -1253,6 +1258,10 @@ end
 local function jobGoals(id, now)
     local body, rec, st = npc(id)
     if body == nil then return end
+    if rec.ride ~= nil then -- (v0.3.42: in a car: only who they are with; HN_Ride looks to the rest)
+        HN.tryOnce("party.step", HN.Party.step, body, rec, st, now)
+        return
+    end
     HN.tryOnce("party.step", HN.Party.step, body, rec, st, now) -- (v0.2.113: who they are with)
     HN.tryOnce("house.step", HN.House.step, body, rec, st, now) -- (v0.2.115: who they live with)
     if st.seesPlayer and rec.word ~= nil then HN.tryOnce("word.watch", HN.Word.watch, body, rec, st, now, getSpecificPlayer(0)) end -- (v0.2.118: a lie found out)
@@ -1266,7 +1275,7 @@ end
 local function jobSpawn(now)
     if pCount == 0 or RT.settling() then return end
     for id, rec in pairs(Store.records()) do
-        if RT.bodies[id] == nil and (RT.retryAt[id] == nil or now >= RT.retryAt[id]) then
+        if RT.bodies[id] == nil and (RT.retryAt[id] == nil or now >= RT.retryAt[id]) and not HN.Ride.noBody(rec) then
             local d2 = nearestPlayerD2(rec.x + 0.5, rec.y + 0.5)
             if d2 ~= nil and d2 <= SPAWN2 and RT.edgeDist(rec.x, rec.y) >= RT.EDGE_BUILD
                     and getCell():getGridSquare(rec.x, rec.y, rec.z) ~= nil then
@@ -1370,7 +1379,8 @@ function RT.ghosts(now) -- (v0.3.10)
     HN.tryOnce("ghost.look", HN.Ghost.look, p:getX(), p:getY(), math.floor(p:getZ()), now)
     HN.tryOnce("work.step", HN.Work.step, now)
 end
-job("talk.step", RT.STEP_MS, "game", false, function(now) HN.Talk.step(now) HN.Signs.step(now) HN.tryOnce("party.trail", HN.Party.trail, now) HN.tryOnce("form.step", HN.Form.step, now) HN.tryOnce("form.drive", HN.Form.drive, now) HN.tryOnce("way.step", HN.Way.step, now) HN.tryOnce("order.step", HN.Order.step, now) HN.tryOnce("stand.step", HN.Stand.step, now) HN.tryOnce("rally.step", HN.Rally.step, now) HN.tryOnce("read.step", HN.Read.step, now) if HN.Store.houseCount("plan") > 0 or #(HN.Ghost.near or {}) > 0 then RT.ghosts(now) end HN.tryOnce("chat.step", HN.Chat.step, now) if HN.YouKnow ~= nil then HN.YouKnow.step(now) end end, "someone being talked to: do they stay?") -- (v0.2.105)
+job("talk.step", RT.STEP_MS, "game", false, function(now) HN.Talk.step(now) HN.Signs.step(now) HN.tryOnce("party.trail", HN.Party.trail, now) HN.tryOnce("form.step", HN.Form.step, now) HN.tryOnce("form.drive", HN.Form.drive, now) HN.tryOnce("way.step", HN.Way.step, now) HN.tryOnce("ride.carry", HN.Ride.carry) HN.tryOnce("order.step", HN.Order.step, now) HN.tryOnce("stand.step", HN.Stand.step, now) HN.tryOnce("rally.step", HN.Rally.step, now) HN.tryOnce("read.step", HN.Read.step, now) if HN.Store.houseCount("plan") > 0 or #(HN.Ghost.near or {}) > 0 then RT.ghosts(now) end HN.tryOnce("chat.step", HN.Chat.step, now) if HN.YouKnow ~= nil then HN.YouKnow.step(now) end end, "someone being talked to: do they stay?") -- (v0.2.105)
+job("ride.watch", 1000, "game", false, function(now) HN.tryOnce("ride.watch", HN.Ride.watch, now) end, "people riding in a car: is it time to get out") -- (v0.3.42: one empty table with nobody riding)
 job("zone.step", 1000, "game", false, function(now) HN.Zone.step(now) end, "the people of a base: the alarm, their beds, what is to be done") -- (v0.3.32)
 job("deal.step", 1000, "game", false, function(now) if HN.Deal ~= nil then HN.Deal.step(now) end end, "your people who set out for another group, and what they bring back") -- (v0.3.40)
 job("zone.pull", RT.STEP_MS, "game", false, function(now) HN.Zone.pull(now) end, "a body that is being dragged comes along") -- (v0.3.32: no work while nobody drags one)
@@ -4479,8 +4489,10 @@ function RT.shoveTest(player)
     RT.after(RT.HIT_POLL_S, shoveStep)
 end
 -- the survivor of a running Hit test stands still, and no zombie is sent after them
+local heldBefore = Chase.holdHook -- (v0.3.42: somebody sitting in a car, HN_Ride)
 Chase.holdHook = function(body)
-    return (more.hit ~= nil and RT.bodies[more.hit.id] == body) or (more.bite ~= nil and RT.bodies[more.bite.id] == body)
+    return (heldBefore ~= nil and heldBefore(body) == true)
+        or (more.hit ~= nil and RT.bodies[more.hit.id] == body) or (more.bite ~= nil and RT.bodies[more.bite.id] == body)
         or (more.shot ~= nil and RT.bodies[more.shot.id] == body) -- (v0.2.70: the Shot test)
         or (more.weapon ~= nil and more.weapon.held == true and RT.bodies[more.weapon.id] == body)
 end

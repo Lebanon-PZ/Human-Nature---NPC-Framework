@@ -1,4 +1,4 @@
-# Human Nature (v0.3.41)
+# Human Nature (v0.3.42)
 
 Stage 1 (Walkers), first two pieces. Bootstrap 1: spawn, look, walk, doors, save and reload. Bootstrap 2: windows, low fences, stairs, keeping away from zombies. Single player only. Fresh saves only. Built and checked against game 42.23.0.
 
@@ -303,7 +303,9 @@ At a glance (v0.3.32; `HN_BaseHome.lua`): the base mode opens on an overview: pe
 
 Dealing with other groups (v0.3.40; `HN_Deal.lua`, `HN_BaseTrade.lua`): the base mode has a tab for it. Swap with whoever stands near you, call people on the radio, or send your own people to a group you know: to trade, with a gift, to ask for help, to make peace, to warn them, to demand or to raid. What you would swap lies in a cupboard you marked as the trade stall. They take it out themselves, walk off, and come home with what they got, which goes into your stores. Nobody can be sent where none of you knows the way, and nobody goes who does not want to. Also new here: a garden you mark, and the work of a farmer. Cost: a compare a second for each survivor near you; the tab while it is open. Test: "Trade test" on the Routes page.
 
-Loaded line: `[HumanNature] loaded v0.3.41`.
+Riding along (v0.3.42; `HN_Ride.lua`, the plan is `driving-plan.md`): whoever is with you gets into the car you sit in. They walk to a door, it opens, they are in; they get out by it again when you are out and the car stands. Nobody boards a rolling car, nobody takes the wheel, and with more friends than seats somebody says there is no room. In the car they are not drawn, as you are not. A crash that hurts you hurts them by the same rule. One-press test: Ride test (K, Routes page). Survivors who drive themselves are the next stage.
+
+Loaded line: `[HumanNature] loaded v0.3.42`.
 
 Everything below this line was written for the 0.1 builds (walking, doors, sight, sound) and is kept as it was.
 
