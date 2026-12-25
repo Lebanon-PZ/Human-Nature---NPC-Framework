@@ -21,9 +21,11 @@ return { H = H, fire = fire, squares = squares, doors = doors, zombieList = zomb
 -- (what the shapes ask of a square, and the fake of test_bootstrap1.lua has not)
 trees = {}
 local n
-text, n = string.gsub(text, "canStand = function%(%) return true end,", "canStand = function() return true end, HasTree = function() return trees[k] == true end, getSpriteName = function() return nil end,", 1)
-text = string.gsub(text, "\n    zb = H.java%(\"IsoZombie\", {\n", "\n    zb = H.java(\"IsoZombie\", { addLineChatElement = function() end, spotted = function(_, t) s.target = t end,\n", 1)
+text, n = string.gsub(text, "canStand = function%(%) return true end,", "canStand = function() return true end, HasTree = function() return trees[k] == true end, isVehicleIntersecting = function() return cars ~= nil and cars[k] == true end, getSpriteName = function() return nil end,", 1)
+text = string.gsub(text, "\n    zb = H.java%(\"IsoZombie\", {\n", "\n    zb = H.java(\"IsoZombie\", { addLineChatElement = function() end, setHitFromBehind = function() end, getPerkLevel = function() return 5 end, spotted = function(_, t) s.target = t end,\n", 1)
 assert(n == 1, "the fake square")
+text, n = string.gsub(text, "CanSee = function%(%) bump%(\"CanSee\"%); return not sightBlocked end,", "CanSee = function(_, o) if o ~= nil and losRule ~= nil and losRule(s.x, s.y, o:getX(), o:getY()) then return false end return not sightBlocked end,", 1)
+assert(n == 1, "the fake eyes")
 local cut = assert(string.find(text, "\n%-%-+\n%-%- 1%. Load and spawn"), "the first check of test_bootstrap1.lua")
 local G = assert(loadstring(string.sub(text, 1, cut) .. back, "=prelude"))()
 local W = { G = G, H = G.H, folk = {}, dead = {}, said = {}, time = 0 }
@@ -38,6 +40,30 @@ local function stateOf(b) return G.st(b) end
 
 getText = function(k) return k end
 getZomboidRadio = function() return H.java("ZomboidRadio", { getDevices = function() return H.java("ArrayList", { size = function() return 0 end }) end }) end -- (no sets about: HN_Air asks)
+-- A wall in the way? (as the game's own line test: square by square)
+function W.blocked(x0, y0, x1, y1)
+    local n = math.max(1, math.ceil(math.max(math.abs(x1 - x0), math.abs(y1 - y0)) * 3))
+    local a = nil
+    for i = 0, n do
+        local x, y = math.floor(x0 + (x1 - x0) * i / n), math.floor(y0 + (y1 - y0) * i / n)
+        local b = G.square(x, y, 0)
+        if a ~= nil and a ~= b then
+            if a:getX() ~= x and a:getY() ~= y then -- (from corner to corner: shut when both ways round it are)
+                local p, q = G.square(x, a:getY(), 0), G.square(a:getX(), y, 0)
+                if (a:isBlockedTo(p) or p:isBlockedTo(b)) and (a:isBlockedTo(q) or q:isBlockedTo(b)) then return true end
+            elseif a:isBlockedTo(b) then return true end
+        end
+        a = b
+    end
+    return false
+end
+-- LosUtil is asked with squares, eyes with places
+losRule = function(x0, y0, x1, y1)
+    if x0 == math.floor(x0) and y0 == math.floor(y0) then x0, y0 = x0 + 0.5, y0 + 0.5 end
+    if x1 == math.floor(x1) and y1 == math.floor(y1) then x1, y1 = x1 + 0.5, y1 + 0.5 end
+    return W.blocked(x0, y0, x1, y1)
+end
+cars = {}
 W.you = { you = true, x = 1000.5, y = 1000.5 }
 local function player()
     local y = W.you
@@ -49,7 +75,7 @@ local function player()
         getDotWithForwardDirection = function(_, tx, ty) local dx, dy = tx - y.x, ty - y.y local l = math.sqrt(dx * dx + dy * dy) return l < 0.01 and 1 or (dx * (y.fx or 1) + dy * (y.fy or 0)) / l end,
         getCurrentSquare = function() return G.square(math.floor(y.x), math.floor(y.y), 0) end, isOnFloor = function() return y.down == true end, isKnockedDown = function() return y.down == true end,
         getUsername = function() return "" end, isAsleep = function() return false end, getVehicle = function() return nil end, addLineChatElement = function() end, teleportTo = function(_, a, b) y.x, y.y = a, b end,
-        isDead = function() return y.dead == true end, setGodMod = function(_, v) playerGod = v end }
+        isDead = function() return y.dead == true end, setGodMod = function(_, v) playerGod = v end, faceLocationF = function() end }
     getSpecificPlayer = function()
         return W.player
     end
@@ -68,7 +94,7 @@ end
 
 function W.fresh(seed)
     dice = 1234 + (seed or 1) * 7919
-    for _, t in ipairs({ G.squares, G.doors, G.rooms, G.walls, G.solids, G.buildings, trees }) do for k in pairs(t) do t[k] = nil end end
+    for _, t in ipairs({ G.squares, G.doors, G.rooms, G.walls, G.solids, G.buildings, trees, cars or {} }) do for k in pairs(t) do t[k] = nil end end
     for i = #G.zombieList, 1, -1 do G.zombieList[i] = nil end
     G.clearSave()
     playerInvisible, playerGod, playerDown, worldHours, timeOfDay, sightBlocked = false, false, false, 12, 12, false
@@ -79,7 +105,8 @@ function W.fresh(seed)
     player()
     HN = G.startSession()
     W.HN = HN
-    HN.debug = true
+    HN.debug, hitEvents = true, true
+    HN.Feud.testing = {}
     -- (the older sections switch these off for themselves)
     HN.Fight.judge = H.judge
     HN.Form.ON, HN.Chat.ON, HN.Stance.ON = true, false, false
@@ -112,6 +139,13 @@ function W.person(o)
     for _, k in ipairs({ "hunger", "thirst", "fatigue" }) do HN.Needs.set(rec, k, 0) end
     local p = { id = rec.id, rec = rec, body = body, st = HN.RT.walkState(rec.id), s = s }
     W.folk[#W.folk + 1] = p
+    if o.gun then -- (loaded, and two magazines in the pocket)
+        local g = instanceItem(o.gun)
+        g:setCurrentAmmoCount(o.rounds or 15) g:setContainsClip(true) g:setRoundChambered((o.rounds or 15) > 0)
+        HN.Carry.put(rec, HN.Carry.read(g))
+        for _ = 1, o.mags or 2 do local m = instanceItem("Base.9mmClip") m:setCurrentAmmoCount(15) HN.Carry.put(rec, HN.Carry.read(m)) end
+    end
+    for _, k in ipairs(o.more or {}) do HN.Carry.put(rec, HN.Carry.read(instanceItem(k))) end
     if o.with ~= nil then
         local w = o.with.you and W.key or o.with.id
         HN.Party.join(rec, w, "love")

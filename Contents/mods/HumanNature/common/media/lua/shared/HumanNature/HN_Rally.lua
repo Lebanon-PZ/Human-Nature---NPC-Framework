@@ -77,7 +77,7 @@ function Rally.agree(w, by, x, y, z, now)
     local p, n = { x = math.floor(x), y = math.floor(y), z = z }, 0
     local bx, by2, bz = body:getX(), body:getY(), math.floor(body:getZ())
     local lead = Store.get(w)
-    if lead ~= nil then lead.meet = copy(p) end
+    if lead ~= nil then local no = lead.meet ~= nil and lead.meet.no or nil lead.meet = copy(p) lead.meet.no = no end
     local l = Party.of(w) or {}
     for i = 1, #l do
         local o, b = Store.get(l[i]), HN.RT.bodies[l[i]]
@@ -98,13 +98,14 @@ function Rally.agree(w, by, x, y, z, now)
     return n
 end
 
+local wanted
 local due = 0
 function Rally.step(now)
     if not Rally.ON or now < due and due - now <= Rally.LOOK_MS then return end
     due = now + Rally.LOOK_MS
     for w, g in pairs(Form.groups) do
         local t, front = Party.trails[w], (Party.front(w))
-        if t ~= nil and front ~= nil and g.halt and not g.alert and #g.ids >= 1 and now - t.movedAt >= Rally.HALT_MS and (said[w] == nil or now - said[w] >= Rally.SAY_MS) and g.kind ~= "door" then
+        if t ~= nil and front ~= nil and g.halt and not g.alert and #g.ids >= 1 and now - t.movedAt >= Rally.HALT_MS and (said[w] == nil or now - said[w] >= Rally.SAY_MS) and g.kind ~= "door" and (Store.get(w) == nil or wanted(Store.get(w)) == nil) then
             local x, y, z = front:getX(), front:getY(), math.floor(front:getZ())
             local p = Rally.place(w)
             if p == nil or HN.dist2(x, y, p.x, p.y) > Rally.FAR * Rally.FAR then
@@ -131,7 +132,7 @@ local function missing(rec, st)
     return best, bestV
 end
 
-local function wanted(rec, st)
+wanted = function(rec, st)
     local p = Rally.of(rec)
     if not Rally.ON or p == nil or p.z == nil then return nil end
     local nowMin = Places.now()

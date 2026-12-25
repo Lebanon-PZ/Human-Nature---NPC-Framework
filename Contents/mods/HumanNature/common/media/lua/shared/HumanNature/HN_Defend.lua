@@ -680,6 +680,9 @@ local function breakOff(body, rec, st, who, g, px, py, now, why)
     HN.log(Store.fullName(rec) .. " breaks off and gets away from you: " .. why)
 end
 
+Defend.breakOff = breakOff -- (T7, HN_Skirmish)
+Defend.tactic = nil
+
 -- (v0.2.60, stage H5) One look of the fight with you. px, py = where they know you to be.
 -- Call rate: Defend.fightStep's, only for someone who has turned on you.
 function Defend.fight(body, rec, st, player, who, g, px, py, now)
@@ -709,6 +712,7 @@ function Defend.fight(body, rec, st, player, who, g, px, py, now)
     -- their sight, for longer, ends it.
     local far, long = Defend.testBackedOff == true or d2 == nil or not st.seesPlayer or d2 > Defend.BACK_R * Defend.BACK_R, Defend.BACK_MS
     if f.hostile then far, long = Defend.testBackedOff == true or not st.seesPlayer, Defend.LOST_MS end
+    if far and Defend.testBackedOff ~= true and HN.Skirmish ~= nil and HN.Skirmish.stillOn(st, f, now) then far = false end -- (T7: they are behind something, or you are still shooting)
     if far then
         if f.farAt == nil then f.farAt = now end
         if now - f.farAt >= long then
@@ -748,6 +752,9 @@ function Defend.fight(body, rec, st, player, who, g, px, py, now)
         end
     end
     if d2 == nil or math.floor(player:getZ()) ~= math.floor(body:getZ()) then return end
+    -- (T7) cover, distance, not all at once (HN_Skirmish)
+    if Defend.tactic ~= nil and HN.tryOnce("skirmish.look", Defend.tactic, body, rec, st, player, f, who, math.sqrt(d2), st.seesPlayer == true, now) == true then return end
+    if st.foe ~= f then return end
     -- (v0.2.72, piece 15, stage U5) with a gun and rounds for it they shoot from where
     -- they stand: this look is the gun's when it says so (HN_Gun.atPerson)
     if Defend.gunHook ~= nil then
@@ -951,6 +958,6 @@ function Defend.describeNature(rec, st)
     return t
 end
 
-function Defend.reset(st) st.away, st.foe, st.warn, st.hos, st.threat, st.threatEnd = nil, nil, nil, nil, nil, nil end
+function Defend.reset(st) if HN.Skirmish ~= nil then HN.Skirmish.clear(st) end st.away, st.foe, st.warn, st.hos, st.threat, st.threatEnd = nil, nil, nil, nil, nil, nil end
 
 return Defend

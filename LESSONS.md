@@ -7756,3 +7756,46 @@ Ask of everything you keep: is the world still the same when this is forgotten?
 
 **Try it.** In `HN_Dress.lua` set `Dress.COOL_MIN = 0` and let somebody run about in a coat.
 
+
+## Squads 2. A function in front of a function (tactics stage T7)
+
+**What we built.** People in a gunfight get behind a wall, step out, shoot, and step back. With bats, two go in and the others stand round.
+
+**How does new behaviour get into an old fight without rewriting it?** In Lua a function is a value like a number. So a file that comes later can keep the old one and put its own in front:
+
+```lua
+local finish = Feud.finish
+Feud.finish = function(body, rec, st, why)
+    local f = st.feud
+    loose(st)
+    finish(body, rec, st, why)
+    if Skirmish.ON and f ~= nil and f.mode == "fight" ... then Skirmish.next(...) end
+end
+```
+
+`finish` still holds the old function. Everybody who calls `Feud.finish` gets the new one, which does its bit, calls the old one, and then asks "is there another of them?". Two things to watch. It only works for calls that go through the table (`Feud.finish(...)`), not for a `local function` inside the old file. And read what you need before you call the old one: after `finish`, `st.feud` is gone, so I keep it in `f` first.
+
+**Cover is a question, not a list.** Nothing in the game says "this is cover". For each square near by with something solid on the enemy's side we ask the game's own line test: could you see me from there? No? Then: is there a square next to it from where I could shoot? That is the whole of it.
+
+**What went wrong.**
+- I called something `st.round`. The walking code had been using `st.round` for "going round a building" for months. The first try had three people "going round the enemy" who had never been told to. Lesson 278 says: search before you add a name. I had read it an hour before.
+- Behind a wall you can't see the other one. The old rule said "they have not seen you for three seconds, so you backed off, so the fight is over". Two right rules, and together they made cover end every fight. When you add something that hides people, look for every rule that asks "can they see?".
+- Friends of a man in a gunfight walked away, because "gunfire brings zombies". A sensible rule, for somebody whose friend is not in it.
+
+**Try it.** In `HN_Skirmish.lua`, set `Skirmish.PER = 9` and press "Gang-up test" on the Routes page: all four pile in at once.
+
+## Squads 3. A guess that grows (tactics stage T8)
+
+**What we built.** People notice what the other side is doing, shout it, and their friends do something about it.
+
+**How does somebody "realise" something?** Each sign has a number from 0 to 1. Every second they see it, it grows; when they don't, it shrinks. At 1 they are sure:
+
+```lua
+if seen[kind] > 0 then v = v + s * seen[kind] * Read.quick(rec, kind) * dt else v = math.max(0, v - Read.FADE * dt) end
+```
+
+One odd step to the side means nothing. Three seconds of it do. A careful person has a bigger `quick`, so they are sure sooner. No timers, no "if seen for 3 seconds".
+
+**What went wrong.** "Pinned down" never came. They only counted it while they sat behind the wall, and each time they leaned out to shoot, the number shrank again, with bullets still flying. I first thought the test was wrong and changed the test. Printing the number every second showed the truth in one look. When a check fails twice, print what it is made of.
+
+**Try it.** In `HN_Read.lua`, set `Read.SIGNS.round = 5`: they shout at the first step anybody takes to the side.

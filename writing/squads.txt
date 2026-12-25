@@ -78,3 +78,50 @@ words overhere
   plain  Over here! Come and get me!
   sweet  Here! Look at me! Over here!
   sweet  Hey! Hey, follow me!
+
+words enough
+  rough  Forget this! I'm gone!
+  rough  You're crazy! I'm out!
+  plain  I can't do this! I'm out of here!
+  plain  That's it for me! I'm leaving!
+  sweet  No more! Please, I'm going!
+  sweet  Stop! I'm leaving, I'm leaving!
+
+words goround
+  rough  Keep them busy. I'm going round.
+  plain  I'll go round the side. Keep shooting.
+  sweet  I'm going round. Be careful, all of you.
+
+words readround
+  rough  They're coming round the side! Turn!
+  rough  One of them's going round! Watch it!
+  plain  They're going round us! On the side!
+  plain  Somebody's coming round! Turn on that one!
+  sweet  Look out, the side! They're coming round!
+
+words readring
+  rough  They're all round us! Break out, now!
+  plain  They're closing in! This way, all of us!
+  sweet  They're on every side! Stay with me, this way!
+
+words readrush
+  rough  Here they come! Hit them!
+  plain  They're rushing us! Take the nearest!
+  sweet  They're coming! Stay together!
+
+words readpinned
+  rough  They've got us pinned! Somebody go round!
+  plain  We're pinned down here! We have to do something!
+  sweet  I can't move! Can anybody get round them?
+
+words readshots
+  rough  Somebody's shooting at us! Get down!
+  rough  Where's that coming from? Get behind something!
+  plain  Shots! Get to cover!
+  plain  Someone's shooting! Get behind something!
+  sweet  They're shooting at us! Hide, quick!
+
+words readambush
+  rough  It's a trap! Out, out, out!
+  plain  Ambush! Get out of here, this way!
+  sweet  It's a trap! Run, this way!
