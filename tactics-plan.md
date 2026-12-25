@@ -288,7 +288,7 @@ Each stage ends with a test button, and with the Stress test in a form that suit
 | T5 | **Against zombies, standing** | **Built** (v0.3.7). Sharing them out; holding a doorway; swapping out; covering the busy one; quiet first | T4 |
 | T6 | **Against zombies, moving** | **Built on the desk** (2026-12-25), not yet run in the game. Backing off in turns; pulling them away; getting someone up; shutting it behind; a meeting place and regrouping | T5 |
 | T7 | **Against people** | **Built in part, on the desk** (2026-12-25), not yet run in the game. Cover; keep their heads down and go round; ambush; surround; break away | Survivor against survivor |
-| T8 | **Reading and answering** | The table in section 9, one row at a time, each with a test where one side does it and the other must notice | T7 |
+| T8 | **Reading and answering** | **Six rows built, on the desk** (2026-12-25), not yet run in the game. The table in section 9, one row at a time, each with a test where one side does it and the other must notice | T7 |
 | T9 | **Several squads** | Aims handed down; squads with jobs; messages late and lost; splitting, joining, taking over | T4, and groups big enough |
 | T10 | **Far away, more players, and a review** | Squads on paper as one roll each; squads with players in them; a two-sided Stress test at size | Paper life, multiplayer |
 
@@ -427,6 +427,9 @@ Every number is at the top of its file, Joe's to change. Test: "Walk-together te
 - Ten fights of three against three, with and without: 34 percent of the time in some gun's sight where it was 80; 40 hits where it was 74.
 - **Not built:** ambush, surround, bringing zombies down on them (Joe's call 4), talking first and giving up beyond what the signs do already, picking whom to drop first, a leader calling everybody off at once.
 - Tests: "Firefight test", "Gang-up test", Routes page.
+
+**T8 as built (night of 2026-12-25; `HN_Read.lua`).** Six rows of section 9's table, on the desk, not yet run in the game. Each reads for themselves from what they have seen; a sign adds up over seconds, faster for the lookout, the careful and whoever has lived through it before (saved). Then it is shouted, and those who hear it act. Going round (one or two turn on that one), closing in on three sides (out through the thinnest), a rush with hand weapons (each takes the nearest), pinned down (somebody goes round, or they weigh leaving), shots from nobody knows where (behind something, by a guess that is off), an ambush (out of it, one way; the shaky stand rooted a moment).
+**Not built:** being drawn on (nobody chases so far), zombies brought down on them, a leader who is only knocked down, a night raid; no one-press test in the game yet. **T9 (several squads) is not begun.**
 
 **Asked for by Joe on 2026-12-24, next after T5, each its own version:**
 

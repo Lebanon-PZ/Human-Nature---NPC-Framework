@@ -7524,3 +7524,19 @@ end
 - Friends of a man in a gunfight walked away, because "gunfire brings zombies". A sensible rule, for somebody whose friend is not in it.
 
 **Try it.** In `HN_Skirmish.lua`, set `Skirmish.PER = 9` and press "Gang-up test" on the Routes page: all four pile in at once.
+
+## Squads 3. A guess that grows (tactics stage T8)
+
+**What we built.** People notice what the other side is doing, shout it, and their friends do something about it.
+
+**How does somebody "realise" something?** Each sign has a number from 0 to 1. Every second they see it, it grows; when they don't, it shrinks. At 1 they are sure:
+
+```lua
+if seen[kind] > 0 then v = v + s * seen[kind] * Read.quick(rec, kind) * dt else v = math.max(0, v - Read.FADE * dt) end
+```
+
+One odd step to the side means nothing. Three seconds of it do. A careful person has a bigger `quick`, so they are sure sooner. No timers, no "if seen for 3 seconds".
+
+**What went wrong.** "Pinned down" never came. They only counted it while they sat behind the wall, and each time they leaned out to shoot, the number shrank again, with bullets still flying. I first thought the test was wrong and changed the test. Printing the number every second showed the truth in one look. When a check fails twice, print what it is made of.
+
+**Try it.** In `HN_Read.lua`, set `Read.SIGNS.round = 5`: they shout at the first step anybody takes to the side.

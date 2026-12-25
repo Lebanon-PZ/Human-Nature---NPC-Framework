@@ -592,6 +592,12 @@ function Skirmish.look(body, rec, st, target, f, key, d, sees, now)
     i.at, i.gun = now, gun
     if sees then S.spot = { x = ex, y = ey } end
     think(S, key, target, now)
+    -- (T8, HN_Read: what are they up to? And what was shouted a moment ago)
+    if HN.Read ~= nil then
+        HN.tryOnce("read.look", HN.Read.look, body, rec, st, key, r, ex, ey, S, now)
+        if HN.tryOnce("read.act", HN.Read.act, body, rec, st, target, f, key, now) == true then return true end
+        if st.feud ~= f and st.foe ~= f then return true end
+    end
     if st.goRound ~= nil and round(body, rec, st, f, d, now) then return true end
     local theirs = shows(key, target)
     if gun then return shooter(body, rec, st, f, target, key, d, sees, now, ex, ey, theirs, r) end
@@ -663,7 +669,7 @@ function Skirmish.stillOn(st, f, now)
     return c ~= nil and c.f == f and now - c.at < 40000 and (c.phase ~= "out" or c.outAt == nil)
 end
 
-function Skirmish.clear(st) st.cov, st.kite, st.ring, st.goRound, st.sk, st.skAt, st.under, st.skRead, st.covBad, st.covAt, st.covWant, st.skLoud, st.skSaid, st.brokeAt = nil end
+function Skirmish.clear(st) if HN.Read ~= nil then HN.Read.clear(st) end st.cov, st.kite, st.ring, st.goRound, st.sk, st.skAt, st.under, st.skRead, st.covBad, st.covAt, st.covWant, st.skLoud, st.skSaid, st.brokeAt = nil end
 
 function Skirmish.reset()
     for k in pairs(Skirmish.side) do Skirmish.side[k] = nil end

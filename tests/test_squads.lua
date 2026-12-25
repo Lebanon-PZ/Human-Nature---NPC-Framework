@@ -632,6 +632,131 @@ T.yours = function()
 end
 
 ---------------------------------------------------------------------------
+-- reading them, and answering
+---------------------------------------------------------------------------
+-- three with pistols in a yard with walls against somebody ahead of them; o.more(i) = more of theirs
+local function stand(seed, o)
+    local HN = W.fresh(seed)
+    W.you.x, W.you.y = 1010, 1045
+    stumps(o.walls or { { 1001, 1002 }, { 1001, 997 }, { 1013, 1001 } })
+    local gun = o.bats ~= true and "Base.Pistol" or nil
+    local A = band({ { x = 1000.5, y = 1000.5, gun = gun, pe = o.pe or BRAVE }, { x = 999.5, y = 1003.5, gun = gun, pe = o.pe or BRAVE }, { x = 999.5, y = 997.5, gun = gun, pe = o.pe or BRAVE } })
+    local l = {}
+    for i, q in ipairs(o.foes) do l[i] = { x = q[1], y = q[2], gun = q.gun ~= false and "Base.Pistol" or nil, item = q.item, pe = BRAVE } end
+    local B = band(l)
+    look(A, 1)
+    for _, p in ipairs(B) do local dx, dy = 1000 - p.s.x, 1000 - p.s.y local d = math.sqrt(dx * dx + dy * dy) p.s.fwd = { dx / d, dy / d } end
+    HN.Gun.chance = function() return -1 end -- (nobody hits: it is about what they do)
+    W.run(2)
+    if o.fight ~= false then
+        for i, p in ipairs(A) do at(p, B[1], i == 1) end
+        for _, p in ipairs(B) do at(p, A[1]) end
+    end
+    return HN, A, B
+end
+T.read = function()
+    -- one of them comes round the side
+    local HN, A, B = stand(1, { foes = { { 1013.5, 1000.5 }, { 1004.5, 1012.5 } } })
+    B[2].st.feudHold = true
+    W.run(12, function() return HN.Read.count.round > 0 end)
+    expect(HN.Read.count.round == 1 and W.heard("readround") ~= nil, "one of them comes round the side: somebody sees it and says so")
+    local heard = HN.Read.last ~= nil and HN.Read.last.heard or 0
+    W.run(3)
+    local turned = count(A, function(p) return p.st.feud ~= nil and p.st.feud.w == B[2].id end)
+    expect(turned >= 1 and turned < 3, "one or two turn on that one, not all (" .. turned .. ")")
+    expect(heard >= 1, "the others heard it")
+    local who = HN.Store.get(HN.Read.last.id)
+    expect(who.lived ~= nil and who.lived.round == 1, "it will be sooner next time")
+    sound(HN)
+    -- nobody can see it: nobody knows
+    HN, A, B = stand(1, { foes = { { 1013.5, 1000.5 }, { 1004.5, 1012.5 } } })
+    local real = HN.Meet.sees
+    for _, p in ipairs(A) do p.body.CanSee = nil end
+    G.wall(0, 0, 1, 0)
+    for x = 990, 1012 do G.wall(x, 1007, x, 1008) end
+    W.run(1)
+    for _, p in ipairs(A) do if p.st.ppl ~= nil then p.st.ppl[B[2].id] = nil end end
+    W.run(6)
+    expect(HN.Read.count.round == 0, "a wall between: nobody saw it, nobody says a thing")
+    HN.Meet.sees = real
+    -- how fast
+    local slow, quick = { pe = { caution = 20 } }, { pe = { caution = 90 }, lived = { round = 3 } }
+    expect(HN.Read.quick(quick, "round") > HN.Read.quick(slow, "round") * 1.8, "the careful, and those who have lived through it, catch on sooner")
+
+    -- on three sides
+    HN, A, B = stand(2, { foes = { { 1010.5, 1000.5 }, { 1001.5, 1011.5 }, { 1001.5, 989.5 } } })
+    W.run(12, function() return HN.Read.count.ring > 0 end)
+    expect(HN.Read.count.ring == 1, "on three sides of them: they are closing in")
+    local x0 = {}
+    for i, p in ipairs(A) do x0[i] = p.s.x end
+    W.run(6)
+    local out = 0
+    for i, p in ipairs(A) do if p.s.x < x0[i] - 3 then out = out + 1 end end
+    expect(out >= 2, "out by the side where there is nobody, together (" .. out .. " of 3)")
+    sound(HN)
+
+    -- a rush
+    HN, A, B = stand(3, { bats = true, foes = { { 1011.5, 1000.5, gun = false }, { 1011.5, 1003.5, gun = false }, { 1011.5, 997.5, gun = false } } })
+    for _, p in ipairs(B) do p.st.feud.rush = true end
+    W.run(6, function() return HN.Read.count.rush > 0 end)
+    W.run(1.5)
+    local at9 = {}
+    for _, p in ipairs(A) do if p.st.feud ~= nil then at9[p.st.feud.w] = true end end
+    local n = 0
+    for _ in pairs(at9) do n = n + 1 end
+    expect(HN.Read.count.rush >= 1 and n >= 2, "three come running at them: each takes the nearest, not all the same one (" .. HN.Read.count.rush .. " calls, " .. n .. " of them taken on)")
+    sound(HN)
+
+    -- pinned down
+    HN, A, B = stand(4, { foes = { { 1013.5, 1000.5 } } })
+    for _ = 1, 25 do for _, p in ipairs(A) do while HN.Skirmish.shaken(p.st, HN.now()) < 22 do HN.Skirmish.shock(p.rec, p.st, "near", HN.now()) end end W.run(1) if HN.Read.count.pinned > 0 then break end end
+    expect(HN.Read.count.pinned == 1, "bullets, and nothing gained: somebody says they are pinned down")
+    W.run(5)
+    expect(HN.Skirmish.count.rounds >= 1 or count(A, function(p) return p.st.feud == nil or p.st.feud.mode == "away" end) > 0, "so somebody goes round, or they leave it")
+    sound(HN)
+
+    -- shots, and nobody to be seen
+    HN, A, B = stand(5, { fight = false, foes = { { 1016.5, 1000.5 } } })
+    for _, p in ipairs(A) do p.st.ppl = {} p.s.fwd = { -1, 0 } end
+    HN.Meet.ON = false
+    HN.Gun.draw(B[1].body, B[1].rec, B[1].st)
+    HN.Gun.firedHook(B[1].body, B[1].rec, A[1].body, false)
+    expect(HN.Read.count.shots == 1 and W.heard("readshots") ~= nil, "a bullet goes by, and they do not know whose: out loud")
+    W.run(5)
+    local hid = count(A, function(p) return p.st.part ~= nil and p.st.part.k == "hide" end)
+    expect(hid >= 2, "they get behind something (" .. hid .. " of 3)")
+    local clear = count(A, function(p) return p.st.part ~= nil and W.blocked(1016.5, 1000.5, p.s.x, p.s.y) end)
+    expect(clear >= 1, "(and most of the time it is the right side of the wall: " .. clear .. ")")
+    W.run(16)
+    expect(count(A, function(p) return p.st.part ~= nil end) == 0, "nothing more comes: they go on")
+    sound(HN)
+
+    -- an ambush
+    HN, A, B = stand(6, { fight = false, foes = { { 1010.5, 1003.5 }, { 1010.5, 997.5 } } })
+    for _, p in ipairs(A) do p.st.ppl = {} end
+    HN.Meet.ON = false
+    HN.Gun.firedHook(B[1].body, B[1].rec, A[1].body, false)
+    HN.Gun.firedHook(B[2].body, B[2].rec, A[1].body, false)
+    expect(HN.Read.count.ambush == 1, "from two places, out of nothing: a trap")
+    for i, p in ipairs(A) do x0[i] = p.s.x end
+    W.run(6)
+    out = 0
+    for i, p in ipairs(A) do if p.s.x < x0[i] - 4 then out = out + 1 end end
+    expect(out >= 2, "out of it, all one way (" .. out .. " of 3)")
+    sound(HN)
+    -- both sides can do it: the one who goes round is met by somebody
+    HN, A, B = stand(7, { foes = { { 1013.5, 1000.5 }, { 1013.5, 1003.5 }, { 1013.5, 997.5 } } })
+    W.run(40)
+    expect(HN.Skirmish.count.rounds >= 1, "three against three: somebody goes round (" .. HN.Skirmish.count.rounds .. "), and it is seen " .. HN.Read.count.round .. " times")
+    sound(HN)
+    -- off
+    HN, A, B = stand(1, { foes = { { 1013.5, 1000.5 }, { 1004.5, 1012.5 } } })
+    HN.Read.ON = false
+    W.run(8)
+    expect(HN.Read.count.round == 0, "(switched off it is off)")
+end
+
+---------------------------------------------------------------------------
 -- the one-press tests themselves (HN_SquadTest.lua), run here as in the game
 ---------------------------------------------------------------------------
 local function press(what, n, seconds)
@@ -697,7 +822,7 @@ T.buttons = function()
 end
 
 ---------------------------------------------------------------------------
-for _, k in ipairs({ "back", "down", "rally", "lure", "guns", "bats", "breaking", "yours", "buttons" }) do
+for _, k in ipairs({ "back", "down", "rally", "lure", "guns", "bats", "breaking", "yours", "read", "buttons" }) do
     if next(only) == nil or only[k] then
         local ok, err = pcall(T[k])
         expect(ok, "section " .. k .. " ran to the end (" .. tostring(err) .. ")")
