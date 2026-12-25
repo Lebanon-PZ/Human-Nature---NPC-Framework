@@ -707,6 +707,21 @@ T.read = function()
     expect(HN.Read.count.rush >= 1 and n >= 2, "three come running at them: each takes the nearest, not all the same one (" .. HN.Read.count.rush .. " calls, " .. n .. " of them taken on)")
     sound(HN)
 
+    -- (and each for themselves: told of the three, whom does each go for?)
+    HN, A, B = stand(3, { bats = true, foes = { { 1008.5, 1000.5, gun = false }, { 1008.5, 1003.5, gun = false }, { 1008.5, 997.5, gun = false } } })
+    local right = 0
+    for i, p in ipairs(A) do
+        p.s.x, p.s.y = 1003.5, ({ 1000.5, 1003.5, 997.5 })[i]
+        B[i].s.x, B[i].s.y = 1006.5, p.s.y
+        at(p, B[1])
+        p.st.readDo = { k = "rush", at = HN.now(), d = { ids = { B[1].id, B[2].id, B[3].id } } }
+    end
+    for i, p in ipairs(A) do
+        HN.Read.act(p.body, p.rec, p.st, B[1].body, p.st.feud, B[1].id, HN.now())
+        if p.st.feud ~= nil and p.st.feud.w == B[i].id then right = right + 1 end
+    end
+    expect(right == 3, "each goes for the one nearest to them (" .. right .. " of 3)")
+
     -- pinned down
     HN, A, B = stand(4, { foes = { { 1013.5, 1000.5 } } })
     for _ = 1, 25 do for _, p in ipairs(A) do while HN.Skirmish.shaken(p.st, HN.now()) < 22 do HN.Skirmish.shock(p.rec, p.st, "near", HN.now()) end end W.run(1) if HN.Read.count.pinned > 0 then break end end
@@ -812,7 +827,7 @@ local function press(what, n, seconds)
     return answer, HN
 end
 T.buttons = function()
-    for _, b in ipairs({ { "back", 4, 90 }, { "up", 3, 60 }, { "meet", 3, 150 }, { "lure", 4, 110 }, { "fire", "fight", 70 }, { "gang", "fight", 60 } }) do
+    for _, b in ipairs({ { "back", 4, 90 }, { "up", 3, 60 }, { "meet", 3, 150 }, { "lure", 4, 110 }, { "fire", "fight", 70 }, { "gang", "fight", 60 }, { "eyes", "fight", 70 } }) do
         local a, HN = press(b[1], b[2], b[3])
         if os.getenv("SHOW") == b[1] then for _, x in ipairs(H.log) do io.stderr:write(string.sub(x, 1, 200), "\n") end end
         expect(a ~= nil and string.find(a, "PASS") ~= nil, "the button \"" .. b[1] .. "\": " .. tostring(a))

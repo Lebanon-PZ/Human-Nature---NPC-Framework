@@ -16,6 +16,8 @@
 --   twelve tiles apart where there are walls near by. They have it out for 40 seconds. They take cover at
 --   least twice, step out to shoot, and nobody shoots from behind the wall itself. Stand back and watch.
 -- Gang-up test (T7). Four with bats against one: about two are at that one, the others stand round.
+-- Going-round test (T8). Three with pistols against two ahead of them, and a third who stands out to the
+--   side. Within 25 seconds somebody notices that one, says so, and one or two turn on them, not all.
 -- Your place and god mode are as before at the end.
 --
 -- Call rate: on command only; a look every quarter second for at most three minutes.
@@ -32,7 +34,7 @@ local PT = HN.PeopleTest
 local ST = {}
 HN.SquadTest = ST
 ST.MOST_S = 180
-ST.NAMES = { fire = "FIREFIGHT TEST", gang = "GANG-UP TEST", back = "BACK-OFF TEST", up = "GET-UP TEST", meet = "MEETING-PLACE TEST", lure = "DRAW-OFF TEST" }
+ST.NAMES = { eyes = "GOING-ROUND TEST", fire = "FIREFIGHT TEST", gang = "GANG-UP TEST", back = "BACK-OFF TEST", up = "GET-UP TEST", meet = "MEETING-PLACE TEST", lure = "DRAW-OFF TEST" }
 ST.steps = {}
 
 local function shot(name) if HN.Auto ~= nil and HN.Auto.run ~= nil then getCore():TakeFullScreenshot("HN_" .. name .. ".png") end end
@@ -344,6 +346,36 @@ ST.steps.fire = function(c, now, p)
     end
 end
 
+ST.steps.eyes = function(c, now, p)
+    local R = HN.Read.count
+    if c.n == 0 then
+        if now - c.start < 4000 then return end
+        for i = 1, 3 do at(c.a[i], c.b[1], i == 1) end
+        for i = 1, #c.b do at(c.b[i], c.a[1]) end
+        c.n, c.at, c.round = 1, now, R.round
+    elseif c.n == 1 then
+        if R.round > c.round then
+            c.did[#c.did + 1] = "noticed after " .. HN.round((now - c.at) / 1000) .. " s, " .. (HN.Read.last ~= nil and HN.Read.last.heard or 0) .. " others heard it"
+            c.n, c.at, c.most = 2, now, 0
+            return
+        end
+        local seen, side = false, RT.bodies[c.b[3]]
+        for i = 1, 3 do local st = RT.walkState(c.a[i]) if HN.Meet.sees(st, c.b[3], now) then seen = true end end
+        c.seen = c.seen or seen
+        if side == nil then return "NOT RUN: the one to the side is gone" end
+        if now - c.at > 25000 then return c.seen and "FAIL: somebody stood out to the side in plain sight for 25 s, and nobody said a thing" or "NOT RUN: nobody ever had the one to the side in sight" end
+    elseif c.n == 2 then
+        local n = 0
+        for i = 1, 3 do local st = RT.walkState(c.a[i]) if st.feud ~= nil and st.feud.w == c.b[3] then n = n + 1 end end
+        c.most = math.max(c.most, n)
+        if now - c.at < 5000 then return end
+        c.did[#c.did + 1] = c.most .. " of 3 turned on that one"
+        if c.most < 1 then return "FAIL: nobody did anything about it" end
+        if c.most > 2 then return "FAIL: all of them turned round" end
+        return "PASS"
+    end
+end
+
 ST.steps.gang = function(c, now, p)
     if c.n == 0 then
         if now - c.start < 4000 then return end
@@ -393,7 +425,7 @@ function ST.fight(player, what)
             for _, w in ipairs({ { 1, 0 }, { 0, 1 }, { -1, 0 }, { 0, -1 } }) do
                 if best == nil and Form.room(sx, sy, z, w[1], w[2], 12) >= 12 then
                     local ex, ey = sx + w[1] * 12, sy + w[2] * 12
-                    local ok = what ~= "fire"
+                    local ok = what == "gang"
                     if not ok then
                         local function near(ax, ay, bx, by)
                             local fake = { getX = function() return ax end, getY = function() return ay end, getZ = function() return z end }
@@ -416,8 +448,24 @@ function ST.fight(player, what)
     local sq = Body.findFreeSquare(math.floor((best.sx + best.ex) / 2 - best.dy * 11), math.floor((best.sy + best.ey) / 2 + best.dx * 11), z, 0, 4)
     if sq ~= nil then player:teleportTo(sq:getX() + 0.5, sq:getY() + 0.5, z) end
     if what == "gang" then best.ex, best.ey = best.sx + best.dx * 5, best.sy + best.dy * 5 end
-    c.a = band(c, best.sx, best.sy, what == "gang" and 4 or 3, what == "gang" and 0 or 2, best.ex, best.ey)
-    c.b = c.a ~= nil and band(c, best.ex, best.ey, what == "gang" and 1 or 3, what == "gang" and 0 or 2, best.sx, best.sy, 95) or nil
+    c.a = band(c, best.sx, best.sy, what == "gang" and 4 or 3, what == "gang" and 0 or what == "eyes" and 3 or 2, best.ex, best.ey)
+    c.b = c.a ~= nil and band(c, best.ex, best.ey, what == "gang" and 1 or what == "eyes" and 2 or 3, what == "gang" and 0 or 2, best.sx, best.sy, 95) or nil
+    if what == "eyes" and c.b ~= nil then -- (one more of them, out to one side of the first three)
+        local ox, oy = best.sx + best.dx * 3, best.sy + best.dy * 3
+        for s = -1, 1, 2 do
+            local sx2, sy2 = ox - best.dy * s * 10, oy + best.dx * s * 10
+            if #c.b < 3 and Form.room(ox, oy, z, -best.dy * s, best.dx * s, 10) >= 9 then
+                local l = band(c, sx2, sy2, 1, 1, best.sx, best.sy, 95)
+                if l ~= nil then
+                    c.b[3] = l[1]
+                    local rec = Store.get(l[1])
+                    for _ = 1, 4 do HN.Grudge.deed(rec, c.b[1], "saved") end
+                    Party.join(rec, c.b[1], "love")
+                end
+            end
+        end
+        if #c.b < 3 then c.b = nil end
+    end
     if c.b == nil then
         RT.dropPeople(c.made)
         Party.testing, HN.WalkUp.ON, HN.Chat.ON, HN.Stance.ON = false, c.walkUp, c.chatOn, c.stanceOn
