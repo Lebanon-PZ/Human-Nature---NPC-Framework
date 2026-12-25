@@ -1,0 +1,38 @@
+family land
+
+# Clearing the dead from round the house (HN_Cull), and burying somebody (HN_Bury).
+
+words cullgo
+  rough  Some of them are hanging around outside. I'll deal with it.
+  plain  There are a few of the dead out there. I'll go clear them.
+  sweet  I'm going out to clear the yard. I'll be careful.
+
+words cullus
+  rough  Too many outside for one. Grab something heavy and come on.
+  plain  There's a bunch of them outside. Come with me, let's clear them out.
+  sweet  Could you help me? There are too many out there for me alone.
+
+words cullmany
+  rough  No way. There's too many out there. Keep the doors shut.
+  plain  That's too many for us. We stay in and stay quiet.
+  sweet  There are so many of them outside. Please, nobody go out.
+
+words culldone
+  rough  Yard's clear. For now.
+  plain  That's the last of them. It's clear out here.
+  sweet  All clear. We can breathe again.
+
+words burycarry
+  rough  Come on, then. I'm not leaving you out here.
+  plain  I've got you. Let's get you out of here.
+  sweet  It's all right. I'm taking you home.
+
+words burywords
+  rough  You were all right. You really were.
+  plain  Rest easy. We won't forget you.
+  sweet  Sleep well. I'll miss you every day.
+
+words burymourn
+  rough  Hell of a way to go. You deserved better.
+  plain  Goodbye. Thanks for everything.
+  sweet  I wish we'd had more time.

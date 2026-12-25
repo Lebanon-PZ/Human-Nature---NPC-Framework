@@ -8121,3 +8121,35 @@ end                            -- ordinary Lua gives the 6 back here. The game, 
 **The bigger lesson.** The desk is a drawing of the game. Four things the fighters did perfectly on the desk failed in the game: people who fall there fall on the spot, in the game they stumble back a step or two, so nobody could reach them to help. Each time we made the drawing a bit more like the game first, saw the same mistake there, and only then mended it.
 
 **Try it.** Run `bash tools/locals.sh . 150` in the mod's folder. It shows every function that is getting big. `HN_Runtime.lua` is at the top.
+
+## The land and graves 1. Use the fight you already have
+
+**What we built.** People who live somewhere go out by day and kill the zombies they have seen round their home. One goes if one is enough, more if it takes more, nobody if there are too many.
+
+**The idea: hand it over.** Fighting is the hardest thing in this mod: reach, breath, fear, backing off, the way out. We did not write any of it again. A friend who comes to help you is given a zombie in one line, and now so is somebody on a round:
+
+```lua
+st.part = { k = "mates", z = z, seen = now, at = now, cull = true }
+```
+
+From there the old code takes over. All that is new is who goes, for which one, and when they stop.
+
+**What to look out for.** While they fight, their goal is paused, so nothing in the goal runs. Whoever counts the kills has to stand outside it: `Cull.step`, once a second.
+
+**Try it.** In `HN_Cull.lua` set `Cull.SPARE = 3`: they go out for far too many.
+
+## The land and graves 2. A job somebody else can finish
+
+**What we built.** Those who were close to somebody bury them: dig a real grave, drag the body there, lay the things beside it, fill it in, and say a few words.
+
+**The idea: write on the job, not on the worker.** Digging, carrying and filling take a while, and something always comes between: a zombie, the night, hunger. So how far it has got is not kept with the person but with the dead:
+
+```lua
+e.g      -- the grave dug for them
+e.inn    -- they lie in it
+e.full   -- it is filled in
+```
+
+Each second the same questions are asked from the top: is there a grave? Is the body in it? Is it full? Whoever comes next, tomorrow or after a save, goes on at the right place without knowing who began.
+
+**Try it.** In `HN_Bury.lua` set `Bury.FAR = 7`: the graves come very close to the house.
