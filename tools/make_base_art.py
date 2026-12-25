@@ -284,7 +284,90 @@ def shade(name, a0, a1, h=64, curve=1.0):
     im.save(os.path.join(OUT, name + ".png"))
 
 
-NEW = (arms, ammo, meds, tools, mats, clothes, drop, beds, sick, mineonly, dump, wood, patrol, bell, yard, size, job)
+def home(d):  # numbers going up
+    d.line((8, 8), (8, 56), (57, 56))
+    d.shape((17, 38), (25, 38), (25, 50), (17, 50), w=3.5)
+    d.shape((31, 26), (39, 26), (39, 50), (31, 50), w=3.5)
+    d.shape((45, 13), (53, 13), (53, 50), (45, 50), w=3.5)
+
+
+def hours(d):  # a clock
+    d.ring(32, 32, 24)
+    d.line((32, 17), (32, 33), (43, 39))
+
+
+def trade(d):  # there and back
+    d.line((8, 22), (52, 22), (42, 12))
+    d.line((52, 22), (42, 32))
+    d.line((56, 44), (12, 44), (22, 34))
+    d.line((12, 44), (22, 54))
+
+
+def folk(d):  # two houses
+    d.shape((5, 34), (16, 24), (27, 34))
+    d.shape((8, 34), (8, 52), (24, 52), (24, 34))
+    d.shape((33, 26), (46, 14), (59, 26))
+    d.shape((36, 26), (36, 46), (56, 46), (56, 26))
+
+
+def talk(d):  # words
+    d.shape((7, 10), (57, 10), (57, 42), (30, 42), (18, 55), (18, 42), (7, 42))
+    d.line((18, 21), (46, 21), w=4)
+    d.line((18, 31), (38, 31), w=4)
+
+
+def gift(d):
+    d.shape((8, 22), (56, 22), (56, 33), (8, 33))
+    d.shape((12, 33), (52, 33), (52, 56), (12, 56))
+    d.line((32, 22), (32, 56))
+    d.line((32, 21), (20, 8), (14, 15), (32, 21), w=4)
+    d.line((32, 21), (44, 8), (50, 15), (32, 21), w=4)
+
+
+def peace(d):  # a flag
+    d.line((14, 8), (14, 58))
+    d.shape((14, 10), (54, 14), (46, 24), (54, 34), (14, 36))
+
+
+def demand(d):  # give
+    d.ring(32, 18, 10)
+    d.line((8, 40), (24, 50), (42, 50), (56, 38))
+    d.line((32, 32), (32, 42))
+
+
+def raid(d):  # two blades
+    d.line((10, 10), (50, 50))
+    d.line((54, 10), (14, 50))
+    d.line((40, 54), (54, 40))
+    d.line((24, 54), (10, 40))
+
+
+def radio(d):  # a walkie-talkie
+    d.shape((18, 22), (46, 22), (46, 58), (18, 58))
+    d.line((40, 22), (40, 6))
+    d.line((25, 32), (39, 32), w=4)
+    d.line((25, 40), (39, 40), w=4)
+    d.dot(32, 50, 3.5)
+
+
+def pot(d):  # a pot over the fire
+    d.shape((12, 24), (52, 24), (48, 46), (16, 46))
+    d.line((6, 24), (58, 24))
+    d.line((22, 57), (26, 51), w=4)
+    d.line((32, 58), (32, 52), w=4)
+    d.line((42, 57), (38, 51), w=4)
+    d.line((24, 8), (24, 15), w=4)
+    d.line((38, 8), (38, 15), w=4)
+
+
+def garden(d):  # something growing
+    d.line((6, 54), (58, 54))
+    d.line((32, 54), (32, 26))
+    d.shape((32, 32), (16, 28), (12, 14), (28, 18), w=4)
+    d.shape((32, 26), (46, 24), (52, 9), (36, 13), w=4)
+
+
+NEW = (home, hours, trade, folk, talk, gift, peace, demand, raid, radio, pot, garden, arms, ammo, meds, tools, mats, clothes, drop, beds, sick, mineonly, dump, wood, patrol, bell, yard, size, job)
 shade("shade_down", 255, 0, curve=0.7)
 shade("shade_up", 0, 255, curve=1.6)
 

@@ -12,7 +12,10 @@
 --     areas = { { x1, y1, x2, y2, k = "yard" or nil }, ... }, -- corners, both inside. No k: the main area,
 --                                                       -- where you live; the yard is what lies round it.
 --                                                       -- Where both are, it is main (v0.3.31)
---     parts = { { k = "store" (food) | "post" (to stand watch), x, y, z }, ... },   -- (v0.3.10, HN_Watch)
+--     parts = { { k = "store" (s = what for; none: food) | "post" (n = its name, by = whose) | "dump"
+--                 | "patrol" (pts = { { x, y }, ... }), x, y, z }                    -- a spot
+--               { k = "beds" | "sick" | "mineonly" | "wood", x, y, x2, y2, z, g }, ... }, -- a room (g: parts
+--                                                          -- with the same number are one) (HN_Watch, HN_Zone)
 --     b = { [building id] = { x1, y1, x2, y2, k = kind } } }  -- the houses in it
 -- All numbers are Joe's to change.
 --
@@ -37,7 +40,11 @@ Base.ROUND = 3               -- "this house": the house and so many tiles round 
 Base.SMALL, Base.BIG = 3, 60 -- a rectangle: tiles a side
 Base.AREAS = 8               -- pieces, main and yard together
 Base.NAME = 32               -- letters
-Base.MOST = { store = 1, post = 8 } -- of each kind of part
+Base.MOST = { store = 1, arms = 2, ammo = 2, meds = 2, tools = 2, mats = 4, clothes = 2, drop = 2, post = 8, patrol = 3, dump = 1, beds = 6, sick = 2, mineonly = 6, wood = 2 } -- of each kind of part
+Base.ROOM = 2                -- a room drawn by hand: tiles a side, at least
+Base.WOOD = { 40, 60 }       -- woods: tiles a side at most, and so far from the land
+Base.POINTS = 12             -- of a patrol
+Base.TAG = 20                -- letters of a post's name
 Base.n = 0                   -- counts up on every change: the window looks at it
 Base.changed = nil           -- hook: fn(id)
 
@@ -45,6 +52,7 @@ function Base.all() return Store.houses("base") end
 function Base.get(id) return id ~= nil and Base.all()[id] or nil end
 local function touch(id)
     Base.n = Base.n + 1
+    Store.recount("base")
     if Base.changed ~= nil then HN.tryOnce("base.changed", Base.changed, id) end
 end
 Base.touch = touch
@@ -315,6 +323,26 @@ function Base.bounds(base)
     end
     return x1, y1, x2, y2
 end
+-- (v0.3.33) What happened there, the last Base.NEWS of it: { k = what ("built", "felled", ...), who = id,
+-- n = their name, x = more to it, c = how many times, at = game minute }. The same by the same one within a
+-- few hours is one line.
+Base.NEWS, Base.NEWS_MIN = 40, 180
+function Base.tell(id, k, rec, x)
+    local base = Base.get(id)
+    if base == nil then return end
+    base.news = base.news or {}
+    local l, who = base.news, rec ~= nil and rec.id or nil
+    for i = #l, math.max(1, #l - 5), -1 do
+        if l[i].k == k and l[i].who == who and l[i].x == x and Places.now() - l[i].at <= Base.NEWS_MIN then
+            local e = table.remove(l, i)
+            e.c, e.at = (e.c or 1) + 1, Places.now()
+            l[#l + 1] = e
+            return
+        end
+    end
+    l[#l + 1] = { k = k, who = who, n = rec ~= nil and Store.fullName(rec) or nil, x = x, at = Places.now() }
+    while #l > Base.NEWS do table.remove(l, 1) end
+end
 -- Its parts of one kind, in the order they were set. s: what a store is for (nil: food).
 function Base.parts(base, k, s)
     local out = {}
@@ -364,6 +392,90 @@ function Base.set(id, k, x, y, z, s)
     base.parts[#base.parts + 1] = { k = k, s = s, x = x, y = y, z = z }
     touch(id)
     return true
+end
+-- (v0.3.32) Rooms. How many of a kind there are (parts with one number are one room).
+function Base.rooms(base, k)
+    local n, seen = 0, {}
+    for _, p in ipairs(Base.parts(base, k)) do if not seen[p.g] then n, seen[p.g] = n + 1, true end end
+    return n
+end
+-- The room of this kind on this square, or nil.
+function Base.roomAt(base, k, x, y, z)
+    for _, p in ipairs(Base.parts(base, k)) do if p.x2 ~= nil and p.z == z and x >= p.x and x <= p.x2 and y >= p.y and y <= p.y2 then return p end end
+    return nil
+end
+-- May this be one? a: { x1, y1, x2, y2 }. nil: yes. Else "small", "big", "outside", "far", "enough".
+function Base.noRoom(id, k, a, z)
+    local base = Base.get(id)
+    if base == nil then return "gone" end
+    local w, h = a[3] - a[1] + 1, a[4] - a[2] + 1
+    if w < Base.ROOM or h < Base.ROOM then return "small" end
+    if k == "wood" then
+        if w > Base.WOOD[1] or h > Base.WOOD[1] then return "big" end
+        local x1, y1, x2, y2 = Base.bounds(base)
+        local r = Base.WOOD[2]
+        if not meets(a, { x1 - r, y1 - r, x2 + r, y2 + r }) then return "far" end
+        for o, e in pairs(Base.all()) do if o ~= id and e.who ~= base.who then for i = 1, #e.areas do if meets(a, e.areas[i]) then return "other" end end end end
+    else
+        for _, q in ipairs({ { a[1], a[2] }, { a[3], a[2] }, { a[1], a[4] }, { a[3], a[4] } }) do if Base.at(q[1], q[2]) ~= id then return "outside" end end
+    end
+    if Base.rooms(base, k) >= Base.most(k) then return "enough" end
+    return nil
+end
+-- Set one: rects { { x1, y1, x2, y2 }, ... }, all of it one room. A room has one use: what another was
+-- there is no more. nil: done; else why not.
+function Base.setRoom(id, k, rects, z)
+    for i = 1, #rects do
+        local why = Base.noRoom(id, k, rects[i], z)
+        if why ~= nil and not (why == "small" and #rects > 1) then return why end -- (a corner of a bigger room)
+    end
+    local base = Base.get(id)
+    base.parts = base.parts or {}
+    local g = 1
+    for i = 1, #base.parts do if (base.parts[i].g or 0) >= g then g = base.parts[i].g + 1 end end
+    local gone = {}
+    for i = 1, #base.parts do
+        local p = base.parts[i]
+        if p.x2 ~= nil and p.z == z and p.k ~= "wood" and k ~= "wood" then for j = 1, #rects do if meets(rects[j], { p.x, p.y, p.x2, p.y2 }) then gone[p.g] = true end end end
+    end
+    for i = #base.parts, 1, -1 do if base.parts[i].g ~= nil and gone[base.parts[i].g] then table.remove(base.parts, i) end end
+    for i = 1, #rects do local a = rects[i] base.parts[#base.parts + 1] = { k = k, g = g, x = a[1], y = a[2], x2 = a[3], y2 = a[4], z = z, far = k == "wood" or nil } end
+    touch(id)
+    return nil
+end
+function Base.dropRoom(id, g)
+    local base = Base.get(id)
+    for i = base ~= nil and #base.parts or 0, 1, -1 do if base.parts[i].g == g then table.remove(base.parts, i) end end
+    touch(id)
+end
+-- A patrol: one more spot of patrol p (nil: a new one). The patrol; or nil and why.
+function Base.walkTo(id, p, x, y, z)
+    local base = Base.get(id)
+    if base == nil then return nil, "gone" end
+    if Base.at(x, y) ~= id then return nil, "outside" end
+    local sq = getCell():getGridSquare(x, y, z)
+    if sq == nil or not HN.Body.isStandable(sq) then return nil, "blocked" end
+    if p == nil then
+        if #Base.parts(base, "patrol") >= Base.most("patrol") then return nil, "enough" end
+        base.parts = base.parts or {}
+        p = { k = "patrol", x = x, y = y, z = z, pts = {} }
+        base.parts[#base.parts + 1] = p
+    elseif p.z ~= z then return nil, "floor"
+    elseif #p.pts >= Base.POINTS then return nil, "enough" end
+    p.pts[#p.pts + 1] = { x, y }
+    touch(id)
+    return p
+end
+function Base.dropPart(id, p)
+    local base = Base.get(id)
+    for i = base ~= nil and base.parts ~= nil and #base.parts or 0, 1, -1 do if base.parts[i] == p then table.remove(base.parts, i) end end
+    touch(id)
+end
+-- A name for a post or a patrol. Nothing in it: none.
+function Base.tag(id, p, n)
+    n = string.gsub(string.gsub(tostring(n or ""), "^%s+", ""), "%s+$", "")
+    p.n = n ~= "" and string.sub(n, 1, Base.TAG) or nil
+    touch(id)
 end
 -- Who lives in it with you: how many.
 function Base.people(base)

@@ -38,7 +38,17 @@ Joe: "I want it more like jeems, but don't remove features. Needs to be pretty a
 |---|---|---|
 | B6 | **Land and look** (v0.3.31) | A main area and a yard; resize, take land off; the floor plan always at the left; the new look |
 | B7 | **Stores and rooms** (v0.3.32) | A store for each kind of thing, a drop box that is sorted; the crew's beds, a sick bay, rooms that are only yours; posts with names, a patrol; the alarm |
-| B8 | **Work** (v0.3.33) | A dump for the dead, a woodlot, and work to give people |
+| B8 | **Work** (v0.3.32) | A dump for the dead, a woodlot, and work to give people |
+| B9 | **The hub** (v0.3.32) | An overview with news, and hours of the day for each of your people |
+
+Joe, the same day: "keep making it a little more like Jeems, needs more functionality. This ui is the hub of your entire base, trading, etc". Trading with other groups needs the groups work of the night (`night/all`): its engine is done and has no screen. That tab is built where the two are joined.
+
+What each mark does is written at the top of `HN_Zone.lua`. No mark is a label only. Left out, because nothing would come of it yet:
+
+- **Kitchen and garden:** cooking and gardens came with another build (`night/all`); a mark for them belongs there, when the two are joined.
+- **Trade stall:** the same: trade between groups came with that build. `Zone.storeFor(base, s, x, y)` finds a store by its kind; a kind of its own is one line in `BM.ZONES` and one in `Base.MOST`.
+- **Compost:** what is rotten stays where it is.
+- **Shifts by the clock:** six turns of four hours, as before.
 
 - The base's name, numbers and plan are at the left of the dock now, and what there is to build with is a strip over it. The box at the top left is gone.
 - Where main area and yard overlap it is main. The land has to hang together; one main piece always stays.

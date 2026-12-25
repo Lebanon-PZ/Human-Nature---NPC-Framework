@@ -423,6 +423,22 @@ words watchdead
   sweet  Be careful, everybody. There are zombies outside.
   sweet  I can see zombies out there. Please stay inside.
 
+words alarmmain
+  rough  They're inside! Get up! Get up!
+  rough  Dead in here! Move!
+  plain  They're in the base! Everybody up!
+  plain  Zombies inside! Wake up!
+  sweet  Wake up, please! They got in!
+  sweet  They're in here! Everybody, wake up!
+
+words alarmyard
+  rough  Dead one in the yard.
+  rough  We've got company in the yard.
+  plain  There are zombies in the yard.
+  plain  Something's in the yard. Zombies.
+  sweet  Careful, there's one in the yard.
+  sweet  They're in our yard. Stay close.
+
 words watchpeople
   rough  Somebody's coming! And they're not friendly!
   rough  People outside! Grab something heavy!

@@ -10,7 +10,7 @@
 --      40 seconds one of them stands there and looks out, and that cupboard is where they keep food.
 --  * PASS: all of it, with nothing failed on the way. FAIL: which. NOT RUN: no house near.
 --
--- Call rate: on command only; fifteen steps, a second and a half apart, for a minute at most.
+-- Call rate: on command only; eighteen steps, a second and a half apart, for a minute at most.
 
 require "HumanNature/HN_Core"
 require "HumanNature/HN_Runtime"
@@ -110,7 +110,7 @@ local function step()
             if sq ~= nil then rec, body = RT.newPerson(sq) end
             if body == nil then return done(c, "BASE TEST NOT RUN: no room for three people") end
             c.made[i] = rec.id
-            rec.hp, rec.home, rec.gr, rec.met, rec.party, rec.inv = nil, nil, nil, nil, nil, nil
+            rec.hp, rec.home, rec.gr, rec.met, rec.party, rec.inv, rec.hours, rec.job = nil, nil, nil, nil, nil, nil, nil, nil
             for _, k in ipairs({ "hunger", "thirst", "fatigue" }) do HN.Needs.set(rec, k, 0) end
             RT.standBy(rec.id)
             for _ = 1, 4 do HN.Grudge.deed(rec, HN.Grudge.key(p), "saved") end
@@ -148,8 +148,18 @@ local function step()
         BU.tab = "people"
         BU.open()
     elseif c.n == 12 then shot("base4")
-    elseif c.n == 13 then BU.go("stores")
+    elseif c.n == 13 then BU.go("home")
     elseif c.n == 14 then
+        shot("base7")
+        if #BU.tiles < 8 then return fail("the overview has " .. #BU.tiles .. " numbers") end
+        local r = Store.get(c.made[1])
+        HN.Zone.setHours(r, 7, 18, "w") HN.Zone.setHours(r, 19, 21, "f") HN.Zone.setHours(r, 22, 23, "s") HN.Zone.setHours(r, 0, 6, "s")
+        HN.Zone.setHours(Store.get(c.made[2]), 0, 9, "w")
+        BU.go("hours")
+    elseif c.n == 15 then
+        shot("base8")
+        BU.go("stores")
+    elseif c.n == 16 then
         if #BU.tiles == 0 then return fail("nothing is in the stores of a furnished house") end
         shot("base5")
     else

@@ -21,6 +21,8 @@ return {
     ["aid.youbleed"] = { plain = 2, rough = 2, sweet = 2 },
     ["aid.youhurt"] = { plain = 2, rough = 2, sweet = 2 },
     ["aid.yourfuneral"] = { plain = 2, rough = 2, sweet = 2 },
+    alarmmain = { plain = 2, rough = 2, sweet = 2 },
+    alarmyard = { plain = 2, rough = 2, sweet = 2 },
     allclear = { plain = 1, rough = 1, sweet = 1 },
     askcoming = { plain = 2, rough = 2, sweet = 2 },
     ["asking.advice"] = { blunt = 3, careful = 3, cold = 3, dry = 3, nervous = 3, talkative = 3, terse = 3, warm = 3 },

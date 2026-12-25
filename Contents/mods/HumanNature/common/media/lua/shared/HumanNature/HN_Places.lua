@@ -145,13 +145,14 @@ end
 
 -- The nearest known place of kind k that is not being left alone, within
 -- Places.KNOWN_R of (x, y) on any floor, or nil.
+Places.knownHook = nil      -- (v0.3.32) fn(rec, place) -> false: not for them (HN_Zone)
 function Places.known(rec, k, now, x, y)
     local list = rec.places
     if list == nil then return nil end
     local best, best2 = nil, Places.KNOWN_R * Places.KNOWN_R
     for i = 1, #list do
         local p = list[i]
-        if p.k == k and (p.no == nil or now >= p.no) then
+        if p.k == k and (p.no == nil or now >= p.no) and (Places.knownHook == nil or Places.knownHook(rec, p) ~= false) then
             local d2 = HN.dist2(x, y, p.x, p.y)
             if p.q ~= nil and k ~= "bed" and d2 <= Places.KNOWN_R * Places.KNOWN_R and not Places.dares(rec, k) then d2 = Places.KNOWN_R * Places.KNOWN_R + 1 end -- (v0.2.102)
             if d2 <= Places.KNOWN_R * Places.KNOWN_R and rec.home ~= nil and p.b ~= nil and p.b == rec.home.b then -- (v0.2.99) at home
@@ -638,6 +639,13 @@ function Places.bedType(obj)
     return t
 end
 
+-- (v0.3.32) Which way a bed lies: "ns", "ew", or nil (the tile does not say).
+function Places.faces(obj)
+    local props = obj.getProperties ~= nil and obj:getProperties() or nil
+    local f = props ~= nil and tostring(props:get("Facing") or "") or ""
+    if f == "N" or f == "S" then return "ns" elseif f == "E" or f == "W" then return "ew" end
+    return nil
+end
 -- The other half of the bed on square (x, y, z): the next square, N, S, E or W, with a
 -- bed on it. Returns its x, y, or nil (a one-square bed).
 local HALF = { { 0, -1 }, { 0, 1 }, { 1, 0 }, { -1, 0 } }

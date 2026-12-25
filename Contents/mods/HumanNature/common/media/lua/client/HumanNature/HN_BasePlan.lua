@@ -35,7 +35,7 @@ function Plan.make(id, base, z, w, h)
     local x1, y1, x2, y2 = Base.bounds(base)
     x1, y1, x2, y2 = x1 - Plan.EDGE, y1 - Plan.EDGE, x2 + 1 + Plan.EDGE, y2 + 1 + Plan.EDGE
     local k = math.min(w / (x2 - x1), h / (y2 - y1), 12)
-    n = { id = id, z = z, w = w, h = h, n = Base.n, k = k, x1 = x1, y1 = y1, land = {}, rooms = {}, marks = {}, floors = { [0] = true } }
+    n = { id = id, z = z, w = w, h = h, n = Base.n, k = k, x1 = x1, y1 = y1, land = {}, rooms = {}, marks = {}, dots = {}, floors = { [0] = true } }
     n.ox, n.oy = math.floor((w - (x2 - x1) * k) / 2), math.floor((h - (y2 - y1) * k) / 2)
     local function box(a) -- (corners, both inside)
         local x, y = n.ox + math.floor((a[1] - x1) * k), n.oy + math.floor((a[2] - y1) * k)
@@ -71,7 +71,20 @@ function Plan.make(id, base, z, w, h)
     for i = 1, base.parts ~= nil and #base.parts or 0 do
         local p = base.parts[i]
         local far = p.far or p.x < x1 or p.y < y1 or p.x >= x2 or p.y >= y2
-        if p.z == z and not far then
+        if p.z == z and p.pts ~= nil then -- (a patrol: its spots, and the way between them)
+            local at = {}
+            for j = 1, #p.pts do
+                local b = box({ p.pts[j][1], p.pts[j][2], p.pts[j][1], p.pts[j][2] })
+                b.x, b.y, b.w, b.h = b.x + math.floor((b.w - 5) / 2), b.y + math.floor((b.h - 5) / 2), 5, 5
+                b.p, b.i, b.c = p, i, Plan.colour ~= nil and Plan.colour(p) or Plan.MAIN
+                at[j], n.marks[#n.marks + 1] = b, b
+            end
+            for j = 1, #at > 1 and #at or 0 do -- (dots)
+                local a, c = at[j], at[HN.mod(j, #at) + 1]
+                local m = math.floor(math.sqrt((c.x - a.x) * (c.x - a.x) + (c.y - a.y) * (c.y - a.y)) / 6)
+                for q = 1, m - 1 do n.dots[#n.dots + 1] = { x = math.floor(a.x + (c.x - a.x) * q / m) + 2, y = math.floor(a.y + (c.y - a.y) * q / m) + 2, c = a.c } end
+            end
+        elseif p.z == z and not far then
             local b = box(p.x2 ~= nil and { math.max(x1, p.x), math.max(y1, p.y), math.min(x2 - 1, p.x2), math.min(y2 - 1, p.y2) } or { p.x, p.y, p.x, p.y })
             b.p, b.i, b.c, b.area = p, i, Plan.colour ~= nil and Plan.colour(p) or Plan.MAIN, p.x2 ~= nil
             if not b.area then -- (a dot big enough to be seen)
@@ -81,7 +94,7 @@ function Plan.make(id, base, z, w, h)
             n.marks[#n.marks + 1] = b
         end
     end
-    table.sort(n.marks, function(a, b) if a.area ~= b.area then return a.area end return a.i < b.i end)
+    table.sort(n.marks, function(a, b) if (a.area == true) ~= (b.area == true) then return a.area == true end return a.i < b.i end)
     Plan.now = n
     return n
 end
@@ -111,6 +124,7 @@ function Plan.draw(ui, S, n, x, y, people, you, bad, hot)
         ui:drawRect(x + b.x, y + b.y, b.w, b.h, b.mine and 0.10 or 0.04, l[1], l[2], l[3])
         ui:drawRectBorder(x + b.x, y + b.y, b.w, b.h, b.mine and 0.45 or 0.16, l[1], l[2], l[3])
     end
+    for i = 1, #n.dots do local b = n.dots[i] ui:drawRect(x + b.x, y + b.y, 2, 2, 0.8, b.c[1], b.c[2], b.c[3]) end
     for i = 1, #n.marks do
         local b = n.marks[i]
         local on = hot == b

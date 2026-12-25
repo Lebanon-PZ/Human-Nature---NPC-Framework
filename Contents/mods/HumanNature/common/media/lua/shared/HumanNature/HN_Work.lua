@@ -104,30 +104,47 @@ end
 ---------------------------------------------------------------------------
 
 -- n of them there, with u uses in all (of what runs out).
-local function note(list, item, x, y, z, box)
+-- own: it lies where nobody but you is to take anything (HN_Zone).
+local function note(list, item, x, y, z, box, own)
     local t = item:getFullType()
     list[t] = list[t] or {}
     local l, u = list[t], instanceof(item, "DrainableComboItem") and item:getCurrentUses() or 1
     local e = l[#l]
     if e ~= nil and e.x == x and e.y == y and e.z == z and e.box == box then e.n, e.u = e.n + 1, e.u + u return end
-    l[#l + 1] = { x = x, y = y, z = z, box = box, n = 1, u = u }
+    l[#l + 1] = { x = x, y = y, z = z, box = box, n = 1, u = u, own = own }
 end
 -- What one entry of the list is worth for a need.
 function Work.worth(e, q) return q ~= nil and q.uses and e.u or e.n end
-local function look(sq, x, y, z, list)
+local function look(sq, x, y, z, list, own, g)
+    local function fill(it) if g ~= nil and not own and instanceof(it, "Food") and not it:isRotten() then g.food = (g.food or 0) + math.max(0, -it:getHungerChange()) end end
     local w = sq:getWorldObjects()
     for i = 0, w:size() - 1 do
         local it = w:get(i):getItem()
-        if it ~= nil then note(list, it, x, y, z, false) end
+        if it ~= nil then note(list, it, x, y, z, false, own) fill(it) end
     end
     local o = sq:getObjects()
     for i = 0, o:size() - 1 do
         local cs = Places.containers(o:get(i))
         for k = 1, cs ~= nil and #cs or 0 do
             local items = cs[k]:getItems()
-            for j = 0, items:size() - 1 do note(list, items:get(j), x, y, z, true) end
+            for j = 0, items:size() - 1 do note(list, items:get(j), x, y, z, true, own) fill(items:get(j)) end
         end
     end
+end
+-- (v0.3.32) The houses on this land that are somebody else's home: { { x1, y1, x2, y2 }, ... }. What is in
+-- there is theirs.
+function Work.lived(base)
+    local out, seen = {}, {}
+    for _, r in pairs(Store.records()) do
+        local h = r.home
+        if h ~= nil and base.b[h.b] == nil and not seen[h.b] and Base.at(h.x, h.y) ~= nil and not Base.theirs(r, base) then
+            seen[h.b] = true
+            local sq = getCell():getGridSquare(h.x, h.y, h.z)
+            local def = sq ~= nil and Places.buildingOf(sq) or nil
+            if def ~= nil then out[#out + 1] = { def:getX(), def:getY(), def:getX2() - 1, def:getY2() - 1 } end
+        end
+    end
+    return out
 end
 -- Go on looking. True when it is all known.
 function Work.scan(id, base, now, fresh)
@@ -135,27 +152,51 @@ function Work.scan(id, base, now, fresh)
     if s == nil then s = { list = {}, at = 0 } Work.supply[id] = s end
     if s.go == nil then
         if s.done and now - s.at < (fresh or Work.FRESH_MS) then return true end
-        s.go = { list = {}, a = 1, i = 0 } -- (what they knew holds until the new look is done)
+        s.go = { list = {}, a = 1, i = 0, bedList = {}, dead = {} } -- (what they knew holds until the new look is done)
+        -- (v0.3.32) the ground floor and the first one, and every other one that has a mark
+        local floors = { [0] = true, [1] = true }
+        for i = 1, HN.Zone ~= nil and base.parts ~= nil and #base.parts or 0 do
+            local p = base.parts[i]
+            if p.k == "mineonly" then s.go.mine = true end
+            if not p.far then floors[p.z] = true end
+        end
+        s.go.floors = {}
+        for z in pairs(floors) do s.go.floors[#s.go.floors + 1] = z end
+        table.sort(s.go.floors)
+        s.go.lived = Work.lived(base)
     end
     if s.last == now then return false end
     s.last = now
     local g, left, cell = s.go, Work.SQUARES, getCell()
     while left > 0 do
         local a = base.areas[g.a]
-        if a == nil then s.done, s.at, s.list, s.beds, s.go = true, now, g.list, g.beds or 0, nil return true end
+        if a == nil then s.food, s.done, s.at, s.list, s.beds, s.bedList, s.dead, s.go = g.food or 0, true, now, g.list, #g.bedList, g.bedList, g.dead, nil return true end
         local w, h = a[3] - a[1] + 1, a[4] - a[2] + 1
         if g.i >= w * h then g.a, g.i = g.a + 1, 0 else
             local x, y = a[1] + HN.mod(g.i, w), a[2] + math.floor(g.i / w)
             g.i, left = g.i + 1, left - 1
-            for z = 0, 1 do
+            local twice = false -- (where two pieces of land lie over each other: once)
+            for j = 1, g.a - 1 do local b = base.areas[j] if x >= b[1] and x <= b[3] and y >= b[2] and y <= b[4] then twice = true end end
+            local theirs = nil
+            for j = 1, #g.lived do local b = g.lived[j] if x >= b[1] and x <= b[3] and y >= b[2] and y <= b[4] then theirs = true end end
+            for q = 1, twice and 0 or #g.floors do
+                local z = g.floors[q]
                 local sq = cell:getGridSquare(x, y, z)
                 if sq ~= nil then
-                    look(sq, x, y, z, g.list)
+                    look(sq, x, y, z, g.list, theirs or g.mine and HN.Zone.inRoom(base, "mineonly", x, y, z) ~= nil or nil, g)
+                    local dead = sq:getDeadBodys()
+                    if dead ~= nil and dead:size() > 0 then g.dead[#g.dead + 1] = { x = x, y = y, z = z } end
                     local bed = Places.onSquare(sq, "bed")
-                    if bed ~= nil and Places.restRank(bed) == Places.REAL_BED then -- (a bed for each two squares of one)
+                    if bed ~= nil and not theirs and Places.restRank(bed) == Places.REAL_BED then -- (a bed for each two squares of one)
                         g.half = g.half or {}
-                        if g.half[x - 1 .. "," .. y .. "," .. z] or g.half[x .. "," .. y - 1 .. "," .. z] then g.half[x - 1 .. "," .. y .. "," .. z], g.half[x .. "," .. y - 1 .. "," .. z] = nil, nil
-                        else g.half[x .. "," .. y .. "," .. z], g.beds = true, (g.beds or 0) + 1 end
+                        local face = Places.faces(bed)
+                        local kx, ky = x - 1 .. "," .. y .. "," .. z, x .. "," .. y - 1 .. "," .. z
+                        local k = face ~= "ns" and g.half[kx] ~= nil and kx or face ~= "ew" and g.half[ky] ~= nil and ky or nil
+                        if k ~= nil then g.half[k].hx, g.half[k].hy, g.half[k] = x, y, nil
+                        else
+                            local q2 = { x = x, y = y, z = z }
+                            g.half[x .. "," .. y .. "," .. z], g.bedList[#g.bedList + 1] = q2, q2
+                        end
                     end
                 end
             end
@@ -175,7 +216,7 @@ local function find(id, need, x, y, px, py)
         local l = s.list[types[i]]
         for k = 1, l ~= nil and #l or 0 do
             local d = HN.dist2(x, y, l[k].x, l[k].y) + l[k].z * 100
-            if l[k].n > 0 and (need.keep or not (not l[k].box and l[k].x == px and l[k].y == py)) and (bestD == nil or d < bestD) then best, bestD = { at = l[k], t = types[i], x = l[k].x, y = l[k].y, z = l[k].z, box = l[k].box }, d end
+            if l[k].n > 0 and not l[k].own and (need.keep or not (not l[k].box and l[k].x == px and l[k].y == py)) and (bestD == nil or d < bestD) then best, bestD = { at = l[k], t = types[i], x = l[k].x, y = l[k].y, z = l[k].z, box = l[k].box }, d end
         end
     end
     return best
@@ -188,13 +229,13 @@ local function enough(id, rec, thing)
         local n = 0
         for k = 1, #miss[i].need.types do
             local l = s ~= nil and s.list[miss[i].need.types[k]] or nil
-            for j = 1, l ~= nil and #l or 0 do n = n + Work.worth(l[j], miss[i].need) end
+            for j = 1, l ~= nil and #l or 0 do if not l[j].own then n = n + Work.worth(l[j], miss[i].need) end end
         end
         if n < miss[i].n then return false end
     end
     return true
 end
-Work.enough = enough
+Work.enough, Work.find = enough, find
 
 ---------------------------------------------------------------------------
 -- Which one
@@ -328,6 +369,7 @@ local function take(body, rec, st, src)
     return false
 end
 
+Work.to, Work.take = to, take
 -- Used up: what it took, off them.
 -- What is left when a thing has run out: the empty bucket, or nothing.
 local function emptied(t)
@@ -619,6 +661,7 @@ function Work.doing(body, rec, st, g, now)
         Ghost.drop(pid)
         HN.log(name(rec) .. " has built: " .. thing.label)
         g.made, g.stage = (g.made or 0) + 1, "pick"
+        Base.tell(id, "built", rec, thing.label)
         if Work.built ~= nil then HN.tryOnce("work.built", Work.built, body, rec, st, p, thing) end
     end
     return nil

@@ -1,4 +1,4 @@
-# Human Nature (v0.3.31)
+# Human Nature (v0.3.32)
 
 Stage 1 (Walkers), first two pieces. Bootstrap 1: spawn, look, walk, doors, save and reload. Bootstrap 2: windows, low fences, stairs, keeping away from zombies. Single player only. Fresh saves only. Built and checked against game 42.23.0.
 
@@ -287,7 +287,11 @@ Letting each other by (v0.3.12; `HN_Pass.lua`): two who walk into each other hea
 
 The base mode anew (v0.3.31; `HN_BaseMode.lua`, `HN_BasePlan.lua`, `HN_Base.lua`): the floor plan of your base stands at the left whatever tab is open: land, rooms, marks, your people, you, floor by floor. Point at a spot on it and it lights up in the world. A base has a main area and a yard now, each in its own colour. Pull an edge or a corner to another size, or take a piece off again. Cost: the mode while it is open, under a thousandth of a second a frame. Test: "Base test".
 
-Loaded line: `[HumanNature] loaded v0.3.31`.
+What a base is for (v0.3.32; `HN_Zone.lua`, `HN_Watch.lua`): under Zones you say what a cupboard, a room or a spot is for, and your people go by it. Stores for food, weapons, ammo, medicine, tools, materials and clothes, and a drop box they sort into them; whoever has no weapon, few rounds or no bandage fetches it there. Crew beds (everybody has their own), a sick bay for the ill and badly hurt, and rooms that are only yours. Guard posts and patrols, with names. A body dump, where they drag the dead that lie on your land. A woodlot, where they fell trees and carry the logs home. The alarm: the dead in the main area are cried out and everybody is up; in the yard, those near by are told; nobody knows of what nobody saw. Under People you give somebody work: guard, builder, storekeeper, cleaner, woodcutter. They do it before other work, and the others leave it to them. Cost: once a second over the people of your bases; a look through the base every two minutes, 250 squares a second, only when it has marks that need it. Test: "Zones test" on the Routes page.
+
+At a glance (v0.3.32; `HN_BaseHome.lua`): the base mode opens on an overview: people, days of food, beds, guards, weapons, rounds, medicine, plans, the dead on your land, each a click away from its tab; what happened lately; what everybody is doing. Under Hours you paint each one's day: work, free time, sleep. Work hours put work first, free hours are theirs, and in their hours of sleep a little tired is enough to go to bed. Hunger, thirst, fear and wounds still come first. Cost: the open tab only.
+
+Loaded line: `[HumanNature] loaded v0.3.32`.
 
 Everything below this line was written for the 0.1 builds (walking, doors, sight, sound) and is kept as it was.
 
