@@ -176,7 +176,7 @@ ST.steps.up = function(c, now, p)
     elseif c.n == 3 then
         for i = 2, #c.made do
             local o = RT.walkState(c.made[i]).part
-            if o ~= nil and (o.z == c.q or o.k == "cover" or o.whom == c.made[1]) then
+            if o ~= nil and o.k ~= "raise" and (o.z == c.q or o.k == "cover" or o.whom == c.made[1]) then
                 c.did[#c.did + 1] = "a zombie coming at them: " .. name(c.made[i]) .. " goes in after " .. HN.round((now - c.at) / 100) / 10 .. " s"
                 return "PASS"
             end

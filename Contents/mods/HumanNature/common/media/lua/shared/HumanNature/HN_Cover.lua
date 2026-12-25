@@ -123,7 +123,7 @@ function Cover.find(body, rec, st, foes, want, now, o)
                     end
                 end
             end
-            if pv == nil then c.v = c.v - 6 end -- (well hidden, and of no use to shoot from)
+            if pv == nil then c.v = nil end -- (well hidden, and of no use to shoot from: whoever asks wants to shoot)
         end
         if c.v ~= nil then
             for k = 2, math.min(#foes, 4) do

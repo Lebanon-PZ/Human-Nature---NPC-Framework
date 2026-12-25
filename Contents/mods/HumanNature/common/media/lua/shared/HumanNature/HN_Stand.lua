@@ -82,6 +82,7 @@ Stand.DOOR = 6
 Stand.QUIET = 3            -- hand weapons enough near by: the gun has to be worth so many more
 Stand.SAY_MS = 9000
 Stand.DOWN, Stand.DOWN_R, Stand.DOWN_GO = 6, 12, 1.7 -- (T6) on somebody who lies on the ground: so many tiles nearer; they come from so far; and against so many times more
+Stand.UP_GO = 6            -- somebody free this near goes over to them for it
 Stand.UP_R = 1.8           -- one of them this near, and none of the dead: they are pulled to their feet
 Stand.more = nil
 Stand.groups = {}
@@ -185,9 +186,30 @@ end
 local function up(m, l, now)
     for i = 1, #m do
         local p = m[i]
-        if p.rec ~= nil and p.st.down ~= nil and p.st.down.phase == "down" and not p.st.down.pulled then
-            local x, y, near = p.body:getX(), p.body:getY(), false
-            for k = 1, #l do if HN.dist2(x, y, l[k].x, l[k].y) <= Stand.UP_R * Stand.UP_R then near = true end end
+        if p.rec ~= nil and p.st.down ~= nil and p.st.down.phase ~= "up" and not p.st.down.pulled then
+            local x, y, near, close = p.body:getX(), p.body:getY(), p.st.down.phase ~= "down", false
+            for k = 1, #l do
+                local d2 = HN.dist2(x, y, l[k].x, l[k].y)
+                if d2 <= Stand.UP_R * Stand.UP_R then near = true end
+                if d2 <= Stand.OWN * Stand.OWN then close = true end
+            end
+            -- (seen in game: they stumble a tile or more back before they lie, and nobody came the last step) The
+            -- nearest with nothing on them goes over to them, while they fall already; not with one of the dead close.
+            local best, bestD = nil, Stand.UP_GO * Stand.UP_GO
+            for k = 1, close and 0 or #m do
+                local q = m[k]
+                if k ~= i and q.rec ~= nil and q.st.part ~= nil and q.st.part.k == "raise" and q.st.part.id == p.id then best = nil break end
+                if k ~= i and q.rec ~= nil and (q.st.part == nil or q.st.part.k == "mates") and able(q.rec, q.st, q.body) and q.st.ord == nil and not q.st.stand and not q.st.swinging
+                    and math.floor(q.body:getZ()) == math.floor(p.body:getZ()) then
+                    local d2 = HN.dist2(x, y, q.body:getX(), q.body:getY())
+                    if d2 <= bestD then best, bestD = q, d2 end
+                end
+            end
+            if best ~= nil and best.body:CanSee(p.body) == true and Stand.will(best.rec, best.st, p.key, now) then
+                best.st.part = { k = "raise", id = p.id, whom = p.key, at = now }
+                Ask.on[best.id] = best.st.part
+                HN.log(Store.fullName(best.rec) .. " goes to help " .. Store.fullName(p.rec) .. " up, " .. HN.round(math.sqrt(bestD) * 10) / 10 .. " tiles off")
+            end
             for k = 1, #m do
                 local q = m[k]
                 if not near and k ~= i and q.rec ~= nil and p.st.down.pulled == nil and q.st.down == nil and not q.st.swinging and not q.st.fleeing
@@ -198,6 +220,7 @@ local function up(m, l, now)
                     HN.Grudge.deed(p.rec, q.id, "beside")
                     Stand.count.ups = Stand.count.ups + 1
                     HN.log(Store.fullName(q.rec) .. " pulls " .. Store.fullName(p.rec) .. " to their feet")
+                    if q.st.part ~= nil and q.st.part.k == "raise" then Stand.release(q.id, q.st) end
                 end
             end
         end
@@ -264,7 +287,7 @@ local function share(w, g, m, l, now)
         local st, rec = p.st, p.rec
         local had = st.part
         local best, bestV = nil, nil
-        if able(rec, st, p.body) and not (st.ord ~= nil and Order.KINDS[st.ord.k].own) and not (st.outTill ~= nil and now < st.outTill) and st.help == nil and st.talk == nil then
+        if able(rec, st, p.body) and not (had ~= nil and had.k == "raise") and not (st.ord ~= nil and Order.KINDS[st.ord.k].own) and not (st.outTill ~= nil and now < st.outTill) and st.help == nil and st.talk == nil then
             local x, y, z = p.body:getX(), p.body:getY(), math.floor(p.body:getZ())
             for k = 1, #l do
                 local t = l[k]
@@ -433,6 +456,27 @@ function Stand.go(rec, body, st, o, now)
     end
     if rec.goalX ~= nil then Walk.halt(body, rec) end
     body:faceLocationF(body:getX() + o.dx * 5, body:getY() + o.dy * 5)
+end
+
+-- Over to somebody on the ground, to pull them up (up, above).
+Ask.parts.raise = function(rec, body, st, o, now)
+    local q, qst = HN.RT.bodies[o.id], HN.RT.walk[o.id]
+    if q == nil or qst == nil or qst.down == nil or qst.down.phase == "up" or st.down ~= nil or st.fleeing or now - o.at > 6000 then return release(rec.id, st) end
+    if st.swinging then return end
+    local x, y, qx, qy = body:getX(), body:getY(), q:getX(), q:getY()
+    if HN.dist2(x, y, qx, qy) > 1.96 then
+        if o.goAt == nil or now - o.goAt > 700 then
+            o.goAt = now
+            Ask.pace(body, rec, st, o, 0)
+            local d = math.sqrt(HN.dist2(x, y, qx, qy))
+            local sx, sy, z = math.floor(qx + (x - qx) / d), math.floor(qy + (y - qy) / d), math.floor(q:getZ())
+            local sq = getCell():getGridSquare(sx, sy, z)
+            if d <= 3 and sq ~= nil and Body.isStandable(sq) then HN.Way.stepTo(body, rec, sq) else Walk.go(body, rec, st, sx, sy, z, nil, nil, "to help somebody up") end
+        end
+        return
+    end
+    Walk.halt(body, rec)
+    body:faceLocationF(qx, qy)
 end
 
 -- Does this one stay where they are, though the dead are near? (HN_Flee asks before each look)

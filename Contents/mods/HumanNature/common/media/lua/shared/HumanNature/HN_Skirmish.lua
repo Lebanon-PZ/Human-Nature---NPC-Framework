@@ -71,6 +71,7 @@ Skirmish.OUT_MS, Skirmish.SHOTS = 4500, 1 -- so long out at the most; shots (one
 Skirmish.WANT = 10             -- with a gun: about so far from them
 -- distance
 Skirmish.KITE_R, Skirmish.KITE_MS, Skirmish.KITES, Skirmish.KITE = 4.5, 3200, 3, 7
+Skirmish.ASIDES = 6            -- so often to the side for a clear line, or a moment's wait for one
 -- at a gun with a bat
 Skirmish.RUSH_R = 4            -- this near: at them
 Skirmish.RUSH_NERVE, Skirmish.RUSH_TEMPER, Skirmish.RUSH_HELD, Skirmish.RUSH_LOADS, Skirmish.RUSH_TILE = 0.4, 0.2, 20, 28, 2.6
@@ -252,6 +253,40 @@ end
 -- With a gun
 ---------------------------------------------------------------------------
 
+-- Nothing to get behind, a gun against theirs, and somebody in the line of fire: a few steps to the side
+-- for a clear line, or they wait a moment. (Seen in game: "holds fire", and at them at a run: from twelve
+-- tiles off six people were in one heap within two seconds.) At most Skirmish.ASIDES times in one fight.
+local function aside(body, rec, st, f, target, d, sees, now)
+    if not sees or d < Skirmish.KITE_R or st.gun ~= nil or st.swinging then return false end
+    f.sees = sees
+    if HN.tryOnce("feud.gun", Defend.gunHook, body, rec, st, target, f, d * d, now) == true then return true end
+    local a = f.aside
+    if a ~= nil and now < a.till then return true end
+    local h = Fight.held[rec.id]
+    if a ~= nil and a.n >= Skirmish.ASIDES or h == nil or not h.gun or f.gunDone or d > Gun.range(rec, h.item) then return false end
+    local clear, why = Gun.line(body, target, false)
+    if clear or why ~= "a friend is in the line of fire" then return false end
+    local x, y, z, tx, ty = body:getX(), body:getY(), math.floor(body:getZ()), target:getX(), target:getY()
+    local dx, dy = (tx - x) / d, (ty - y) / d
+    f.aside = { n = a ~= nil and a.n + 1 or 1, till = now + 1300 }
+    for k = 1, 4 do
+        local s, far = HN.mod(k, 2) == 0 and -1 or 1, k > 2 and 3 or 1.6
+        local px, py = x - dy * s * far, y + dx * s * far
+        if Form.room(x, y, z, -dy * s, dx * s, far) >= far then
+            local there = { getX = function() return px end, getY = function() return py end, getZ = function() return z end }
+            if Gun.line(there, target, false) then
+                Walk.go(body, rec, st, math.floor(px), math.floor(py), z, nil, nil, "for a clear line")
+                Body.setPace(body, 0)
+                HN.dlog(Store.fullName(rec) .. " steps aside for a clear line")
+                return true
+            end
+        end
+    end
+    halt(body, rec)
+    face(body, tx, ty)
+    return true
+end
+
 local function shooter(body, rec, st, f, target, key, d, sees, now, ex, ey, theirs, r)
     local x, y, z = body:getX(), body:getY(), math.floor(body:getZ())
     if not Gun.out[rec.id] then return false end -- (it comes out first: HN_Gun)
@@ -284,13 +319,14 @@ local function shooter(body, rec, st, f, target, key, d, sees, now, ex, ey, thei
     local c = st.cov
     if c ~= nil and c.f ~= f then drop(st, now) c = nil end
     if c == nil then
-        if d < Skirmish.COVER_MIN or st.covAt ~= nil and now - st.covAt < Skirmish.COVER_MS then return false end
+        if d < Skirmish.COVER_MIN or st.covAt ~= nil and now - st.covAt < Skirmish.COVER_MS then return aside(body, rec, st, f, target, d, sees, now) end
         st.covAt = now
         local foes = { { x = ex, y = ey } }
         for i = 1, #r.foes do foes[#foes + 1] = r.foes[i] end
         c = HN.tryOnce("cover.find", Cover.find, body, rec, st, foes, st.covWant or Skirmish.WANT, now, { mates = r.mates })
         st.covWant = nil
-        if c == nil or c.px == nil then return false end
+        if c == nil or c.px == nil then HN.dlog(Store.fullName(rec) .. " finds no cover to shoot from, " .. HN.round(d) .. " tiles from them") end
+        if c == nil or c.px == nil then return aside(body, rec, st, f, target, d, sees, now) end
         c.f = f
         st.cov = c
         Skirmish.count.cover = Skirmish.count.cover + 1
