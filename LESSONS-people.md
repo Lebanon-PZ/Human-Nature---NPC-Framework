@@ -43,3 +43,23 @@ Nobody wrote "Ann is the kind one". Give somebody the same past and the same nat
 - One check failed because she had moved out before he could leave in the night. Nothing was broken. The people had done something sensible that we had not thought of, and the check was wrong.
 
 **Try it.** In `HN_Bitten.lua` set `Bitten.TELL = 40`. Now nobody admits to a bite, and you find out when it shows.
+
+## People 3. A true answer to "Heard any news?"
+
+**What we built.** Ask somebody for the news and they tell you what they really know, one thing at a time. Ask how they know, and they say whether they saw it, who told them, or that it was on the radio. It goes on your map. Go there, come back, and tell them if it was so.
+
+**It was nearly there already.** Everybody carries a short list of what they saw and heard (`rec.news`), and the radio had fifty lines for saying it. The question just always got the answer "none". So we wrote no new news. We joined two things that had never met.
+
+**Copy before you change.** News grows as people pass it on. "Some of the dead" becomes "many". That change belongs to what is *said*, not to what the teller *knows*. In Lua a table is not a thing you hold, it is the way to a thing. Write `p = top[i]` and change `p`, and you have changed their memory. So:
+
+```lua
+local p = {}
+for k, v in pairs(top[i]) do p[k] = v end
+News.bend(p, rec)
+```
+
+Now `p` is a paper copy, and we can scribble on it.
+
+**What went wrong.** "I saw it myself. yesterday." A word that comes out of a list has a small first letter, so it can't start a sentence. We moved it: "I saw it myself, yesterday."
+
+**Try it.** In `HN_Heard.lua` make `Heard.PRIVATE = {}`. Now strangers tell you where everybody lives.

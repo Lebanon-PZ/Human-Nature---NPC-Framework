@@ -833,6 +833,130 @@ TESTS.turned = function()
 end
 
 ---------------------------------------------------------------------------
+-- "heard any news?"
+---------------------------------------------------------------------------
+TESTS.news = function()
+    fresh(30)
+    local He, Ne = HN.Heard, HN.News
+    Ne.rollHook = function() return 0.99 end -- (no bending, for now)
+    local p = W.person{ x = 1001.5, y = 1000.5, with = W.you, old = true }
+    local ann = p.rec
+    worldHours = 24 * 30 + 12
+    local marks = {}
+    HN.Word.markHook = function(k, x, y) marks[#marks + 1] = { k, x, y } end
+    local function ask()
+        ann.tk = nil
+        local t = talk(p)
+        HN.Talk.bring(p.id, "asking.news")
+        return t
+    end
+    local t = ask()
+    expect(t.has("How do you know") == nil and t.has("No news is good news") ~= nil, "with nothing to tell: \"" .. tostring(t.line()) .. "\"")
+    t.bye()
+    -- three things: one seen, one told, one off the radio
+    Ne.note(ann, "thick", 8159, 11661, { n = 3 })
+    local bob = far(FX, FY)
+    bob.first = "Bob"
+    Ne.hear(ann, { o = "z:1", k = "seen", x = 10754, y = 9926, at = HN.Places.now() - 30 * 60, who = "n77", wn = "Marlene Hart", sure = 1 }, bob.id)
+    Ne.hear(ann, { o = "z:2", k = "hurt", x = 11654, y = 6864, at = HN.Places.now() - 100, who = "n78", wn = "Otis Bell", sure = 1, hops = 3 }, "radio")
+    t = ask()
+    local all, where = "", {}
+    for i = 1, 3 do
+        local l = t.line()
+        all = all .. " | " .. tostring(l)
+        local how = t.say("How do you know")
+        where[i] = how
+        if i < 3 then t.say("Anything else") end
+    end
+    expect(string.find(all, "Rosewood", 1, true) ~= nil and string.find(all, "Marlene Hart", 1, true) ~= nil and string.find(all, "Muldraugh", 1, true) ~= nil and string.find(all, "Otis Bell", 1, true) ~= nil, "asked on: " .. all)
+    expect(not string.find(all .. table.concat(where), "IGUI", 1, true) and not string.find(all .. table.concat(where), "{", 1, true), "in words")
+    local h = table.concat(where, " / ")
+    expect(string.find(h, "Bob", 1, true) ~= nil, "and how they know it: " .. h)
+    expect(#marks == 3 and marks[1][2] ~= nil, "each on your map (" .. #marks .. ")")
+    t.say("I'll keep it in mind")
+    t.bye()
+    t = ask()
+    local v = t.view()
+    expect(string.find(v.line, "heard_all", 1, true) ~= nil and t.has("How do you know") == nil, "asked again: \"" .. tostring(t.line()) .. "\"")
+    t.bye()
+    expect(HN.Air.topic(ann, W.key) == nil or HN.Air.topic(ann, W.key).name ~= "news", "nor over the radio: it is told once")
+    -- what is private
+    local q = W.person{ x = 1002.5, y = 1002.5, pe = { trust = 50 } }
+    q.rec.gr, q.rec.met = nil, nil
+    Ne.note(q.rec, "lives", 8159, 11661, { who = "n80", wn = "Ed" })
+    Ne.note(q.rec, "food", 8159, 11661)
+    Ne.note(q.rec, "bare", 9000, 11661)
+    local l = He.pieces(q.rec, W.key)
+    expect(#l == 1 and l[1].k == "bare", "to somebody they don't know, not where people live or where there is food")
+    for _ = 1, 6 do Gr.deed(q.rec, W.key, "saved") end
+    expect(#He.pieces(q.rec, W.key) == 3, "to a friend, all of it")
+    q.rec.gr = nil
+    Gr.add(q.rec, W.key, 40, nil, { k = "struck", what = "x" })
+    expect(#He.pieces(q.rec, W.key) == 0, "to somebody they can't stand, nothing")
+    -- bent as they tell it; and what they know stays as it was
+    Ne.rollHook = function() return 0 end
+    local own = nil
+    ann.airTold = nil
+    for _, x in ipairs(ann.news) do if x.k == "thick" then own = x end end
+    own.n = 1
+    local told = nil
+    for _, x in ipairs(He.pieces(ann, W.key)) do if x.k == "thick" then told = x end end
+    expect(told.n == 2 and own.n == 1, "it grows in the telling; what they know does not")
+    Ne.rollHook = function() return 0.99 end
+    -- was it so?
+    fresh(31)
+    He, Ne = HN.Heard, HN.News
+    Ne.rollHook = function() return 0.99 end
+    p = W.person{ x = 1001.5, y = 1000.5, with = W.you, old = true }
+    ann = p.rec
+    bob = far(FX, FY)
+    Ne.hear(ann, { o = "z:3", k = "food", x = 1200, y = 1000, at = HN.Places.now(), sure = 1 }, bob.id)
+    HN.Word.markHook = nil
+    t = ask()
+    t.bye()
+    local e = S.houses("youheard")[W.key][1]
+    expect(e ~= nil and e.x == 1200 and not e.been, "where they sent you is kept")
+    He.been()
+    expect(He.which(ann, W.key) == nil, "you have not been there")
+    W.you.x = 1190
+    S.recount("youheard")
+    He.been()
+    W.you.x = 1000.5
+    expect(He.which(ann, W.key) == e, "now you have")
+    local held = Gr.level(ann, bob.id)
+    t = talk(p)
+    HN.Talk.bring(p.id, "heard.been")
+    local a = t.say("wasn't like you said")
+    expect(ann.news[1].f == true and Gr.level(ann, bob.id) > held and He.which(ann, W.key) == nil, "it was not so: \"" .. tostring(a) .. "\", and Bob will hear about it")
+    t.bye()
+    expect(#He.pieces(ann, W.key) == 0, "nobody is sent there again")
+    -- you tell them
+    local id = "n55"
+    ann.met = { [id] = { f = 0, l = 0, n = 2 } }
+    M.book(W.key).dead[id] = { n = "Cora Dean", x = 1100, y = 1000, at = HN.Places.now() }
+    t = talk(p)
+    HN.Talk.bring(p.id, "heard.dead")
+    expect(string.find(t.view().line, "heard_deadknew", 1, true) ~= nil and M.knows(ann, id, nil), "you tell them of somebody they had met: \"" .. tostring(t.line()) .. "\"")
+    t.bye()
+    expect(He.yours(ann, W.key, false) == nil, "once")
+    M.book(W.key).dead["n56"] = { n = "Nobody Known", x = 1100, y = 1000, at = HN.Places.now() }
+    expect(He.yours(ann, W.key, false) == nil, "not of somebody they never knew")
+    -- alive after all
+    local dan = far(FX, FY)
+    dan.first, dan.last = "Dan", "Y"
+    ann.gone = { { id = dan.id, name = "Dan Y", at = HN.Places.now() - 500, close = true, lost = true } }
+    ann.grief = { v = 60, at = HN.Places.now(), stay = 5, who = "Dan Y" }
+    expect(He.yours(ann, W.key, true) == nil, "(you have not seen him)")
+    M.book(W.key).saw[dan.id] = { x = 1300, y = 1000, at = HN.Places.now() }
+    t = talk(p)
+    HN.Talk.bring(p.id, "heard.alive")
+    a = t.say("On their feet, and breathing")
+    expect(gone(ann, dan.id) == nil and ann.grief == nil and ann.with[dan.id] ~= nil and ann.with[dan.id].x == 1300, "you have seen him: \"" .. tostring(a) .. "\", and she waits for him again")
+    t.bye()
+    sound()
+end
+
+---------------------------------------------------------------------------
 -- the tests in the game, played here; and the names
 ---------------------------------------------------------------------------
 local answers, MT = {}, nil
@@ -920,6 +1044,16 @@ TESTS.played = function()
     t = play("turned")
     expect(string.find(t, "FAIL", 1, true) ~= nil and string.find(t, "did not know them", 1, true) ~= nil, "nobody knows a face: " .. t)
     playerInvisible = false
+    -- the news
+    fresh(16)
+    client()
+    HN.WalkUp.ON, HN.Flow.ON = true, true
+    HN.Word.markHook = function() end
+    t = play("news")
+    expect(string.find(t, "NEWS TEST PASS", 1, true) ~= nil, "the News test, played: " .. t)
+    HN.Heard.pieces = function() return {} end
+    t = play("news")
+    expect(string.find(t, "FAIL", 1, true) ~= nil, "they keep it to themselves: " .. t)
     -- the names of the dead
     fresh(13)
     HN.NameTag = { HALF = 26, HIGH = 120, onScreen = function(b) return b:getX() * 64, b:getY() * 32, 1 end }
@@ -936,7 +1070,7 @@ TESTS.played = function()
     sound()
 end
 
-for _, k in ipairs({ "missed", "look", "asked", "you", "face", "bitten", "beside", "biteyou", "turned", "played" }) do
+for _, k in ipairs({ "missed", "look", "asked", "you", "face", "bitten", "beside", "biteyou", "turned", "news", "played" }) do
     if #arg == 0 or only[k] then
         io.write("---- " .. k .. "\n")
         TESTS[k]()

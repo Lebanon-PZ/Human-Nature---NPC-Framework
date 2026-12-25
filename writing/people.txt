@@ -716,3 +716,193 @@ words cant
   plain  I can't look at you right now. That was {missing}.
   sweet  Did you have to? Did it have to be like that?
   sweet  I know. I know. But that was {missing}.
+
+family heard
+
+# What they know, and how (HN_Heard). The news itself is said in the words of radio.txt.
+# {heardago}: "yesterday". {heardby}: who told them.
+
+words all
+  rough  That's all I've got. What do I look like, a newspaper?
+  rough  You've had it all. Come back when something blows up.
+  plain  That's all I know.
+  plain  Nothing you haven't heard from me already.
+  sweet  That's everything. I wish I had better for you.
+  sweet  I've told you all of it. You could sit down anyway.
+
+words saw
+  rough  Saw it with my own two eyes, {heardago}.
+  rough  I was there, {heardago}. You want it in writing?
+  plain  I saw it myself, {heardago}.
+  plain  I was there when it happened, {heardago}.
+  sweet  I saw it, {heardago}. I wish I hadn't, some of it.
+  sweet  With my own eyes, {heardago}. I'm sure of it.
+
+words by
+  rough  {heardby} told me. So blame them if it's bull.
+  rough  Got it from {heardby}. That was {heardago}, or so they said.
+  plain  {heardby} told me. It would have been {heardago}.
+  plain  I heard it from {heardby}. I didn't see it myself.
+  sweet  {heardby} told me, and they had no reason to lie.
+  sweet  It was {heardby} who said so. I hope they had it right.
+
+words air
+  rough  Off the radio. So it's worth what you paid for it.
+  rough  Some voice on the radio. Might be true.
+  plain  It was on the radio. I can't swear to it.
+  plain  I picked it up on the walkie, {heardago}.
+  sweet  Somebody said it on the radio. They sounded sure.
+  sweet  From the radio. I don't know who it was, poor soul.
+
+words rumor
+  rough  People talk. It's been through a few mouths, that one.
+  rough  Everybody's cousin knows it. Take it like that.
+  plain  It's only what people say. I couldn't tell you who saw it.
+  plain  Somebody told somebody. Go and see, but be careful.
+  sweet  Oh, it's just going around. It may have grown a little.
+  sweet  I don't know who had it first. I hope it's true.
+
+words careful
+  rough  Sure. Don't get killed over it.
+  rough  Yeah, yeah. Bring me something next time.
+  plain  Be careful out there. Things change.
+  plain  It may be old by now. Keep your eyes open.
+  sweet  You're welcome. Do be careful, won't you?
+  sweet  I hope it helps. Come back and tell me.
+
+# You tell them that somebody they know is dead. You have seen the body.
+thread dead
+  ask   {yourdead} is dead. I saw the body.
+  when  heard.youdead
+  press 34
+  again 2 hours
+  step start
+    they deaddoubt if heard.doubt
+    they deadclose if heard.close
+    they deadknew
+    do   heard dead
+    pick stay if heard.close do kind : I'll sit with you.
+    pick sorry do kind : I'm sorry. I thought you should know.
+  step stay
+    they missed.sit
+  step sorry
+    they deadthanks
+
+words deaddoubt
+  rough  Says you. I'll wait till I hear it from somebody else.
+  rough  And why should I take your word for that?
+  plain  Maybe. I'll keep it to myself until I know more.
+  plain  I'm not sure I believe that, coming from you.
+  sweet  I'd rather not believe that yet, if you don't mind.
+  sweet  Are you certain? You've been wrong before.
+
+words deadclose
+  rough  No. You're sure? No. You're sure. Damn it all.
+  rough  I was going to pay them back. I had it all saved up.
+  plain  I had a feeling. I didn't want to have it.
+  plain  Are you certain? Then I'd better sit down.
+  sweet  Oh no. Oh, please, no. Not them.
+  sweet  They were supposed to come by. They said they'd come by.
+
+words deadknew
+  rough  Huh. That one, too. Fewer every week.
+  rough  Didn't know them well. Still. Damn.
+  plain  That's a shame. I'd met them.
+  plain  I'm sorry to hear it. They seemed all right.
+  sweet  Oh, how sad. We'd only just met.
+  sweet  Poor thing. Was anybody with them?
+
+words deadthanks
+  rough  Yeah. You did right to say it.
+  rough  Better from you than from the crows.
+  plain  Thank you for telling me. Not everybody would.
+  plain  I'd rather know. Thank you.
+  sweet  You're kind to come and tell me yourself.
+  sweet  Thank you. I'll light something for them tonight.
+
+# You have seen somebody alive whom they had given up.
+thread alive
+  ask   {youralive} is alive. I've seen them.
+  when  heard.youalive
+  press 60
+  again 2 hours
+  step start
+    they alive
+    pick sure do heard alive : I'm sure. On their feet, and breathing.
+    pick maybe : I think it was them. I can't swear to it.
+  step sure
+    they alivedoubt if heard.doubt
+    they alivejoy
+  step maybe
+    they alivemaybe
+
+words alive
+  rough  Don't you do that. Don't you say that unless you're sure.
+  rough  What? No. I buried them. In my head, I buried them.
+  plain  Say that once more. Slowly, please.
+  plain  That can't be. Are you sure it was them?
+  sweet  What? Where? Oh, don't tease me. Not about that.
+  sweet  You saw them? You really saw them?
+
+words alivejoy
+  rough  Ha! That stubborn son of a gun! Ha!
+  rough  Then I take it all back. All of it. Hell. Where?
+  plain  Thank God. I'd stopped hoping. I'm ashamed of that.
+  plain  Alive. I don't know what to do with my hands.
+  sweet  They're alive! Oh, come here. Oh, thank you!
+  sweet  I cried for a week! I'm going to cry for another one!
+
+words alivedoubt
+  rough  From you? No. I'm not falling for that.
+  rough  I don't know what you want, but leave the dead out of it.
+  plain  I can't let myself believe that. Not from you.
+  plain  I'd need to see it. I'm sorry.
+  sweet  That's cruel. Why would you say that to me?
+  sweet  No. I've only just stopped waiting. Please don't.
+
+words alivemaybe
+  rough  Then come back when you're sure. Damn you.
+  rough  You think. Great. Now I won't sleep.
+  plain  Then don't tell me until you know.
+  plain  If you see them again, ask their name. Please.
+  sweet  Oh. Well. Maybe is more than I had this morning.
+  sweet  I'll hold on to maybe, if that's all right.
+
+# You have been where they sent you.
+thread been
+  ask   I went to {wasspot}, where you said.
+  when  heard.been
+  press 22
+  again 1 hours
+  step start
+    they been
+    pick right do heard right : It was just like you said.
+    pick wrong do heard wrong : It wasn't like you said at all.
+  step right
+    they right
+  step wrong
+    they wrong
+
+words been
+  rough  And? You're still in one piece.
+  rough  You went? Well, spit it out.
+  plain  You did? What was it like?
+  plain  And? Did I have it right?
+  sweet  Oh, you went! Was it all right there?
+  sweet  You went all that way? What did you find?
+
+words right
+  rough  Told you. I'm not just a pretty face.
+  rough  Then you owe me one. I'll think of something.
+  plain  Good. It's nice to be right about something.
+  plain  I'm glad. I was worried it had changed.
+  sweet  Oh, good! I'd have felt awful if it wasn't.
+  sweet  I'm so glad it helped you.
+
+words wrong
+  rough  Son of a... Somebody sold me that one. They'll hear about it.
+  rough  Then somebody lied to me, or it's old. Forget I said it.
+  plain  I'm sorry. I passed on what I had. I won't tell that again.
+  plain  Then it's out of date. Thank you for telling me.
+  sweet  Oh no. I sent you there for nothing. I'm so sorry.
+  sweet  I feel terrible. I really thought it was so.

@@ -12,6 +12,8 @@
 --   is fond of them, goes over and sits with them. FAIL: which was not so.
 -- Turned test (turned): somebody dies bitten and gets up at once; a friend of theirs is near. PASS: the
 --   friend knows who that is, says so, and cannot strike for a moment. Turn Invisible on first.
+-- News test (news): somebody beside you knows of a place full of the dead, and who told them. PASS: asked
+--   for news, that is what they say, with where and how they know it, and it is on your map.
 --
 -- Call rate: on command only; a look every quarter second for under a minute.
 
@@ -76,7 +78,7 @@ MT.begin = begin
 -- The game's own calls
 ---------------------------------------------------------------------------
 
-MT.FAMILIES = { "missed.", "bitten.", "turned." }
+MT.FAMILIES = { "missed.", "bitten.", "turned.", "heard." }
 MT.more = {} -- { what, fn(player) -> true or what is wrong }: a later part adds its own
 function MT.self(player)
     local ok, n = 0, 0
@@ -336,6 +338,61 @@ function MT.turned(player)
 end
 
 ---------------------------------------------------------------------------
+-- The news
+---------------------------------------------------------------------------
+
+local function newsStep()
+    local c = RT.talkTesting
+    if c == nil or c.kind0 ~= "news" then return end
+    local a = c.l[1]
+    if RT.bodies[a.id] == nil then return done(c, "NEWS TEST NOT RUN: they went away") end
+    local v = HN.Talk.view(a.id)
+    if v == nil then
+        if (HN.now() - c.at) / 1000 > 20 then return done(c, "NEWS TEST NOT RUN: they would not talk (" .. tostring(c.why) .. ")") end
+        c.why = HN.Talk.begin(a.id, c.player)
+        return RT.after(0.5, newsStep)
+    end
+    HN.Talk.bring(a.id, "asking.news")
+    v = HN.Talk.view(a.id)
+    local text = HN.Talk.text(v.line, v.args)
+    shot("news1")
+    local spot = HN.Air.spot(c.x, c.y)
+    if string.find(text, spot, 1, true) == nil then
+        HN.Talk.finish(a.id, "closed")
+        return done(c, "NEWS TEST FAIL: they know that " .. spot .. " is full of the dead, and say \"" .. text .. "\"")
+    end
+    local how = nil
+    for i, p in ipairs(v.picks or {}) do if p.to == "how" then how = i end end
+    if how == nil then
+        HN.Talk.finish(a.id, "closed")
+        return done(c, "NEWS TEST FAIL: \"" .. text .. "\", and you can't ask how they know")
+    end
+    HN.Talk.choose(a.id, how)
+    v = HN.Talk.view(a.id)
+    local know = HN.Talk.text(v.line, v.args)
+    shot("news2")
+    HN.Talk.finish(a.id, "closed")
+    local on = false
+    for _, m in ipairs(HN.Air.marked) do if m[1] == "dead" and HN.dist2(m[2], m[3], c.x, c.y) < 200 * 200 then on = true end end
+    return done(c, "NEWS TEST " .. (on and "PASS" or "FAIL: nothing on your map") .. ": \"" .. text .. "\" - \"" .. know .. "\"")
+end
+function MT.news(player)
+    local c = begin(player, "news", "News test", { 2 })
+    if c == nil then return end
+    local a, key = c.l[1], Grudge.key(c.player)
+    for _ = 1, 4 do Grudge.deed(a, key, "saved") end
+    c.x, c.y = math.floor(c.player:getX()) + 420, math.floor(c.player:getY())
+    if HN.News == nil then return done(c, "NEWS TEST NOT RUN: nobody knows of anything here") end
+    local roll = HN.News.rollHook
+    HN.News.rollHook = function() return 0.99 end -- (as they know it, not bent)
+    HN.News.note(a, "thick", c.x, c.y, { n = 3 })
+    HN.Flow.glad[a.id] = true
+    c.after = function() HN.News.rollHook = roll HN.Flow.glad[a.id] = nil end
+    RT.say(c.player, "News test: stand still; a few seconds")
+    RT.after(0.5, newsStep)
+end
+
+---------------------------------------------------------------------------
 -- The test window's page
 ---------------------------------------------------------------------------
 
@@ -351,10 +408,12 @@ if Win.ACTIONS.matterSelf == nil then
         { "Face test: somebody comes upon a friend's body", "face", sp = true },
         { "Bitten test: one tells you, another sits with them", "bitten", sp = true },
         { "Turned test: a friend gets up again (Invisible on)", "turned", sp = true },
+        { "News test: ask somebody for the news", "news", sp = true },
     }, {
         matterSelf = function(_, p) MT.self(p) return "Matter self-test: the answer shows over your head; the steps are in the console" end,
         missed = function(_, p) MT.missed(p) return "Missed test: stand still; the answer shows over your head in under a minute" end,
         bitten = function(_, p) MT.bitten(p) return "Bitten test: stand still; the answer shows over your head in about a minute" end,
+        news = function(_, p) MT.news(p) return "News test: stand still; the answer shows over your head in a few seconds" end,
         turned = function(_, p) MT.turned(p) return "Turned test: stand back; the answer shows over your head in under a minute" end,
         face = function(_, p) MT.face(p) return "Face test: stand still; the answer shows over your head in under a minute" end,
     })

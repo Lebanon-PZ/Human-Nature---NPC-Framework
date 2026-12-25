@@ -11575,7 +11575,7 @@ local function section50()
                 "job " .. name .. " has a call rate: " .. tostring(job.rate))
         end
     end
-    H.expect(#names == 39, "39 background jobs registered (missed.faces, turned.look; a base: three; homes; radio: air.step, come.step; weather: once a game minute; v0.3.3: the sweep just after loading) (" .. #names .. ")")
+    H.expect(#names == 40, "40 background jobs registered (missed.faces, turned.look, heard.been; a base: three; homes; radio: air.step, come.step; weather: once a game minute; v0.3.3: the sweep just after loading) (" .. #names .. ")")
     H.expect(#(handlers.OnTick or {}) == 1, "one OnTick hook in the whole mod")
     for _, name in ipairs({ "sense.update", "sound.hear", "flee.update", "sound.steps", "walk.step" }) do
         H.expect(S.jobs[name] ~= nil and S.jobs[name].perNpc, name .. " is per survivor, staggered")

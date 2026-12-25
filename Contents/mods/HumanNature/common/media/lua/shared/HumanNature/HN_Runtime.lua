@@ -174,6 +174,7 @@ require "HumanNature/HN_LastWords" -- (radio: somebody dying asks you to tell so
 require "HumanNature/HN_Missed" -- (people-plan.md 1: somebody who does not come home; a face known)
 require "HumanNature/HN_Bitten" -- (people-plan.md 2: a bite, and what the others make of it)
 require "HumanNature/HN_Turned" -- (people-plan.md 2: a friend who gets up again)
+require "HumanNature/HN_Heard" -- (people-plan.md 3: "heard any news?")
 require "HumanNature/HN_Social" -- (v0.2.123: two self-tests)
 require "HumanNature/HN_Weather" -- (weather-food-plan.md W1: cold, heat, rain, a cold)
 require "HumanNature/HN_Dress" -- (weather-food-plan.md W2: clothes for the weather)

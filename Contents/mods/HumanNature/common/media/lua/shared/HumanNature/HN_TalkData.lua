@@ -1186,6 +1186,23 @@ return {
     ["hard.youhit"] = { blunt = 6, careful = 6, cold = 6, dry = 6, nervous = 6, talkative = 6, terse = 6, warm = 6 },
     ["hard.yourturn"] = { blunt = 2, careful = 2, cold = 2, dry = 2, nervous = 2, talkative = 2, terse = 2, warm = 2 },
     ["hard.yousaidit"] = { blunt = 6, careful = 6, cold = 6, dry = 6, nervous = 6, talkative = 6, terse = 6, warm = 6 },
+    ["heard.air"] = { plain = 2, rough = 2, sweet = 2 },
+    ["heard.alive"] = { plain = 2, rough = 2, sweet = 2 },
+    ["heard.alivedoubt"] = { plain = 2, rough = 2, sweet = 2 },
+    ["heard.alivejoy"] = { plain = 2, rough = 2, sweet = 2 },
+    ["heard.alivemaybe"] = { plain = 2, rough = 2, sweet = 2 },
+    ["heard.all"] = { plain = 2, rough = 2, sweet = 2 },
+    ["heard.been"] = { plain = 2, rough = 2, sweet = 2 },
+    ["heard.by"] = { plain = 2, rough = 2, sweet = 2 },
+    ["heard.careful"] = { plain = 2, rough = 2, sweet = 2 },
+    ["heard.deadclose"] = { plain = 2, rough = 2, sweet = 2 },
+    ["heard.deaddoubt"] = { plain = 2, rough = 2, sweet = 2 },
+    ["heard.deadknew"] = { plain = 2, rough = 2, sweet = 2 },
+    ["heard.deadthanks"] = { plain = 2, rough = 2, sweet = 2 },
+    ["heard.right"] = { plain = 2, rough = 2, sweet = 2 },
+    ["heard.rumor"] = { plain = 2, rough = 2, sweet = 2 },
+    ["heard.saw"] = { plain = 2, rough = 2, sweet = 2 },
+    ["heard.wrong"] = { plain = 2, rough = 2, sweet = 2 },
     heavy = { plain = 2, rough = 2, sweet = 2 },
     ["help.aboutgift"] = { blunt = 2, careful = 2, cold = 2, dry = 2, nervous = 2, talkative = 2, terse = 2, warm = 2 },
     ["help.afraidof"] = { blunt = 2, careful = 2, cold = 2, dry = 2, nervous = 2, talkative = 2, terse = 2, warm = 2 },
@@ -4337,6 +4354,19 @@ return {
     IGUI_HNT_hard_tookyes_talkative_2 = { "stolen" },
     IGUI_HNT_hard_tookyes_terse_2 = { "stolen" },
     IGUI_HNT_hard_tookyes_warm_1 = { "stolen" },
+    IGUI_HNT_heard_air_plain_2 = { "heardago" },
+    IGUI_HNT_heard_by_plain_1 = { "heardby", "heardago" },
+    IGUI_HNT_heard_by_plain_2 = { "heardby" },
+    IGUI_HNT_heard_by_rough_1 = { "heardby" },
+    IGUI_HNT_heard_by_rough_2 = { "heardby", "heardago" },
+    IGUI_HNT_heard_by_sweet_1 = { "heardby" },
+    IGUI_HNT_heard_by_sweet_2 = { "heardby" },
+    IGUI_HNT_heard_saw_plain_1 = { "heardago" },
+    IGUI_HNT_heard_saw_plain_2 = { "heardago" },
+    IGUI_HNT_heard_saw_rough_1 = { "heardago" },
+    IGUI_HNT_heard_saw_rough_2 = { "heardago" },
+    IGUI_HNT_heard_saw_sweet_1 = { "heardago" },
+    IGUI_HNT_heard_saw_sweet_2 = { "heardago" },
     IGUI_HNT_help_aboutgift_blunt_1 = { "gift" },
     IGUI_HNT_help_aboutgift_blunt_2 = { "gift" },
     IGUI_HNT_help_aboutgift_careful_1 = { "gift" },
@@ -5104,6 +5134,9 @@ return {
     IGUI_HNT_you_feelings_things_lead_1 = { "gone" },
     IGUI_HNT_you_hard_leaveme_lead_2 = { "theirs" },
     IGUI_HNT_you_hard_owning = { "stolen" },
+    IGUI_HNT_you_heard_alive = { "youralive" },
+    IGUI_HNT_you_heard_been = { "wasspot" },
+    IGUI_HNT_you_heard_dead = { "yourdead" },
     IGUI_HNT_you_help_callin_lead_5 = { "weapon" },
     IGUI_HNT_you_help_fillwhere_lead_6 = { "deadway" },
     IGUI_HNT_you_help_fillwhere_start_2 = { "place" },
@@ -5567,7 +5600,7 @@ return {
       turns = { { to = "meeting.lookingfor" } }
     },
     ["asking.news"] = {
-      again = 4320,
+      again = 1440,
       ask = "IGUI_HNT_you_asking_news",
       id = "asking.news",
       leadN = 3,
@@ -5576,17 +5609,66 @@ return {
         { key = "IGUI_HNT_you_asking_news_lead_2", to = "before.news" },
         { key = "IGUI_HNT_you_asking_news_lead_3", to = "asking.army" }
       },
-      press = { { v = 10 } },
+      press = { { v = 10 }, { cond = { { "heard.any" } }, v = 8 } },
       start = "start",
       steps = {
         good = { they = { { t = "asking.goodnews" } } },
+        good2 = { they = { { t = "heard.careful" } } },
+        how = {
+          picks = {
+            { cond = { { "heard.more" } }, does = { { "heard", "next" } }, key = "IGUI_HNT_you_asking_news_how_1", to = "next" },
+            { does = { { "kind" } }, key = "IGUI_HNT_you_asking_news_how_2", to = "good2" }
+          },
+          they = {
+            { cond = { { "heard.saw" } }, t = "heard.saw" },
+            { cond = { { "heard.air" } }, t = "heard.air" },
+            { cond = { { "heard.by" } }, t = "heard.by" },
+            { t = "heard.rumor" }
+          }
+        },
+        next = {
+          does = { { "heard", "told", cond = { { "heard.any" } } } },
+          picks = {
+            { cond = { { "heard.any" } }, key = "IGUI_HNT_you_asking_news_next_1", to = "how" },
+            { cond = { { "heard.more" } }, does = { { "heard", "next" } }, key = "IGUI_HNT_you_asking_news_next_2", to = "next" },
+            { cond = { { "heard.any" } }, does = { { "kind" } }, key = "IGUI_HNT_you_asking_news_next_3", to = "good2" }
+          },
+          they = {
+            { cond = { { "heard.dead" } }, t = "air.gone" },
+            { cond = { { "heard.thick" } }, t = "air.thick" },
+            { cond = { { "heard.food" } }, t = "air.plenty" },
+            { cond = { { "heard.bare" } }, t = "air.bare" },
+            { cond = { { "heard.seen" } }, t = "air.seen" },
+            { cond = { { "heard.lives" } }, t = "air.lives" },
+            { cond = { { "heard.left" } }, t = "air.left" },
+            { cond = { { "heard.hurt" } }, t = "air.hurt" },
+            { cond = { { "heard.fight" } }, t = "air.fight" },
+            { t = "heard.all" }
+          }
+        },
         radio = { they = { { t = "asking.radio" } } },
         start = {
+          does = { { "heard", "told", cond = { { "heard.any" } } } },
           picks = {
-            { key = "IGUI_HNT_you_asking_news_start_1", to = "radio" },
-            { does = { { "kind" } }, key = "IGUI_HNT_you_asking_news_start_2", to = "good" }
+            { cond = { { "heard.any" } }, key = "IGUI_HNT_you_asking_news_start_1", to = "how" },
+            { cond = { { "heard.more" } }, does = { { "heard", "next" } }, key = "IGUI_HNT_you_asking_news_start_2", to = "next" },
+            { cond = { { "heard.any" } }, does = { { "kind" } }, key = "IGUI_HNT_you_asking_news_start_3", to = "good2" },
+            { cond = { { "-heard.any" } }, key = "IGUI_HNT_you_asking_news_start_4", to = "radio" },
+            { cond = { { "-heard.any" } }, does = { { "kind" } }, key = "IGUI_HNT_you_asking_news_start_5", to = "good" }
           },
-          they = { { t = "asking.nonews" } }
+          they = {
+            { cond = { { "heard.dead" } }, t = "air.gone" },
+            { cond = { { "heard.thick" } }, t = "air.thick" },
+            { cond = { { "heard.food" } }, t = "air.plenty" },
+            { cond = { { "heard.bare" } }, t = "air.bare" },
+            { cond = { { "heard.seen" } }, t = "air.seen" },
+            { cond = { { "heard.lives" } }, t = "air.lives" },
+            { cond = { { "heard.left" } }, t = "air.left" },
+            { cond = { { "heard.hurt" } }, t = "air.hurt" },
+            { cond = { { "heard.fight" } }, t = "air.fight" },
+            { cond = { { "heard.done" } }, t = "heard.all" },
+            { t = "asking.nonews" }
+          }
         }
       },
       turns = { { to = "meeting.wherefrom" } }
@@ -12382,6 +12464,68 @@ return {
         }
       },
       when = { { "they.stole", "-made.up" } }
+    },
+    ["heard.alive"] = {
+      again = 120,
+      ask = "IGUI_HNT_you_heard_alive",
+      id = "heard.alive",
+      press = { { v = 60 } },
+      start = "start",
+      steps = {
+        maybe = { they = { { t = "heard.alivemaybe" } } },
+        start = {
+          picks = {
+            { does = { { "heard", "alive" } }, key = "IGUI_HNT_you_heard_alive_start_1", to = "sure" },
+            { key = "IGUI_HNT_you_heard_alive_start_2", to = "maybe" }
+          },
+          they = { { t = "heard.alive" } }
+        },
+        sure = { they = { { cond = { { "heard.doubt" } }, t = "heard.alivedoubt" }, { t = "heard.alivejoy" } } }
+      },
+      when = { { "heard.youalive" } }
+    },
+    ["heard.been"] = {
+      again = 60,
+      ask = "IGUI_HNT_you_heard_been",
+      id = "heard.been",
+      press = { { v = 22 } },
+      start = "start",
+      steps = {
+        right = { they = { { t = "heard.right" } } },
+        start = {
+          picks = {
+            { does = { { "heard", "right" } }, key = "IGUI_HNT_you_heard_been_start_1", to = "right" },
+            { does = { { "heard", "wrong" } }, key = "IGUI_HNT_you_heard_been_start_2", to = "wrong" }
+          },
+          they = { { t = "heard.been" } }
+        },
+        wrong = { they = { { t = "heard.wrong" } } }
+      },
+      when = { { "heard.been" } }
+    },
+    ["heard.dead"] = {
+      again = 120,
+      ask = "IGUI_HNT_you_heard_dead",
+      id = "heard.dead",
+      press = { { v = 34 } },
+      start = "start",
+      steps = {
+        sorry = { they = { { t = "heard.deadthanks" } } },
+        start = {
+          does = { { "heard", "dead" } },
+          picks = {
+            { cond = { { "heard.close" } }, does = { { "kind" } }, key = "IGUI_HNT_you_heard_dead_start_1", to = "stay" },
+            { does = { { "kind" } }, key = "IGUI_HNT_you_heard_dead_start_2", to = "sorry" }
+          },
+          they = {
+            { cond = { { "heard.doubt" } }, t = "heard.deaddoubt" },
+            { cond = { { "heard.close" } }, t = "heard.deadclose" },
+            { t = "heard.deadknew" }
+          }
+        },
+        stay = { they = { { t = "missed.sit" } } }
+      },
+      when = { { "heard.youdead" } }
     },
     ["help.askedonce"] = {
       again = 1440,
