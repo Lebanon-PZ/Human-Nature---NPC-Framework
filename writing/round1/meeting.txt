@@ -260,11 +260,11 @@ thread bitten
   lead now.dead : Have you seen any of them close by?
   turn meeting.wherefrom
   step start
-    they bityes if they.bitten and they.trust
+    they bityes if bitten.open
     they bitdodge if they.bitten
     they bitno if they.hurt
     they clean
-    pick sorry if they.bitten and they.trust do kind : I'm so sorry.
+    pick sorry if bitten.open do kind : I'm so sorry.
     pick ask : I had to ask.
   step sorry
     they sorrow

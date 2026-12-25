@@ -5,7 +5,7 @@
 --   rec.with[id] = { n = name, f = first name, at, x, y = when and where; tx, ty, why, back = where to,
 --     what for, and when they meant to be home; fr = a friend from elsewhere; nb = times they were away
 --     and came home; lv = 0 not worried, 1 asks about them, 2 would go and look; v = how worried;
---     tries, lx, ly = looked for them so often, there last; day, asked = who was asked, on which day }
+--     left = went off for good, bitten (HN_Bitten); tries, lx, ly = looked for them so often, there last; day, asked = who was asked, on which day }
 -- HOW WORRIED (Missed.worry): hours late, counted for more by the careful, the loyal and the fond; for a
 -- night gone by; for the dead being thick where they went. For less when that one is often off. There is
 -- no fixed hour: the line is blurred (HN_Grey) and differs from person to person.
@@ -282,7 +282,7 @@ local function review(rec, id, w, now, kin)
     if o ~= nil then
         -- (parted, as people do: nobody is late who does not live here any more)
         local lost = rec.party ~= nil and rec.party.lost ~= nil and rec.party.w == id or o.party ~= nil and o.party.lost ~= nil and o.party.w == rec.id
-        if not kin and not lost and not w.fr and (w.lv or 0) == 0 then rec.with[id] = nil return end
+        if not kin and not lost and not w.fr and not w.left and (w.lv or 0) == 0 then rec.with[id] = nil return end
         if not w.away then
             if now - w.at <= 100 then w.tx, w.ty, w.why, w.back = Missed.off(o, now) end -- (they saw them off)
         end
@@ -385,6 +385,8 @@ end
 function Missed.lies(id)
     local l = Missed.fallen()
     for i = 1, #l do if l[i].id == id then return l[i] end end
+    l = HN.Turned ~= nil and HN.Turned.list() or {}
+    for i = 1, #l do if l[i].id == id then return l[i] end end
     local t = HN.Trace ~= nil and HN.Trace.list() or {}
     for i = 1, #t do if t[i].rec ~= nil and t[i].rec.id == id then return { id = id, n = t[i].wn, f = t[i].rec.first, x = t[i].x, y = t[i].y, z = t[i].z, at = t[i].at, up = t[i].k == "walker" or nil } end end
     return nil
@@ -431,12 +433,16 @@ end
 ---------------------------------------------------------------------------
 
 function Missed.fallen() local t = Store.houses("fallen") if t.list == nil then t.list = {} end return t.list end
+function Missed.entry(rec, x, y, z)
+    local t = nil
+    for k in pairs(rec.told or {}) do t = t or {} t[k] = true end
+    return { id = rec.id, n = name(rec), f = tostring(rec.first), x = floor(x), y = floor(y), z = floor(z or 0), at = Places.now(), skin = rec.skin, hh = rec.hh, t = t, seen = {},
+        o = HN.RT.outfitKey ~= nil and HN.RT.outfitKey(rec.outfitId) or nil, yes = rec.bite ~= nil and rec.bite.yes or nil } -- (for HN_Turned)
+end
 function Missed.fell(rec, x, y, z)
     local l = Missed.fallen()
     for i = 1, #l do if l[i].id == rec.id then return l[i] end end
-    local t = nil
-    for k in pairs(rec.told or {}) do t = t or {} t[k] = true end
-    local e = { id = rec.id, n = name(rec), f = tostring(rec.first), x = floor(x), y = floor(y), z = floor(z or 0), at = Places.now(), skin = rec.skin, hh = rec.hh, t = t, seen = {} }
+    local e = Missed.entry(rec, x, y, z)
     l[#l + 1] = e
     while #l > Missed.LIST do table.remove(l, 1) end
     return e
@@ -446,6 +452,7 @@ function Missed.drop(e)
     for i = #l, 1, -1 do if l[i] == e then table.remove(l, i) end end
 end
 
+function Missed.listed(id) local l = Missed.fallen() for i = 1, #l do if l[i].id == id then return true end end return false end
 -- Their corpse, where it should be. nil: not there; and whether the ground is loaded.
 function Missed.corpse(e)
     for dx = -2, 2 do
@@ -456,6 +463,7 @@ function Missed.corpse(e)
             for i = 0, l ~= nil and l:size() - 1 or -1 do
                 local c = l:get(i)
                 local id = c:getModData().HNDead
+                if id ~= nil and id ~= e.id and not Missed.listed(id) then id = nil end -- (an old mark: the game uses its bodies again)
                 if id == e.id then return c, true end
                 if id == nil and e.skin ~= nil and c:getHumanVisual() ~= nil and c:getHumanVisual():getSkinTexture() == e.skin then
                     c:getModData().HNDead = e.id -- (the same mark HN_Bury puts there)
@@ -562,7 +570,7 @@ function Missed.farewell(body, rec, st, g, now)
             g.there = now
             HN.tryOnce("missed.turn", function() body:faceLocationF(f.x + 0.5, f.y + 0.5) end)
             if f.tell then Missed.learn(rec, f) end
-            Missed.say(rec, "missed.body", { missing = f.f })
+            Missed.say(rec, f.word or "missed.body", { missing = f.f })
         elseif now - g.there > Missed.STAND_MS then
             st.fare = nil
             return "has said goodbye to " .. f.n
@@ -759,7 +767,7 @@ function Missed.join()
             return there(rec, tv, now)
         end
         Travel.over = function(rec) -- (you sent them, or they said so: living with you does not call them back)
-            if rec.tv ~= nil and rec.tv.why == "look" and rec.party == nil then return end
+            if rec.tv ~= nil and (rec.tv.why == "look" or rec.tv.why == "away") and rec.party == nil then return end
             return over(rec)
         end
     end

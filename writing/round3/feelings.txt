@@ -705,20 +705,20 @@ thread bite
   press 16
   press 48 if they.bitten
   again 10 hours
-  lead  aid.tend if not they.bitten or not they.trust : Let me see to it, whatever it is.
-  lead  help.fester if not they.bitten or not they.trust : That's going to go bad if you leave it.
-  lead  now.holding if not they.bitten or not they.trust : But you're holding up all right?
-  lead  feelings.pray if they.bitten and they.trust : Do you pray?
-  lead  light.stars if they.bitten and they.trust : You can see every star now.
-  lead  light.song if they.bitten and they.trust : Is there a song in your head?
+  lead  aid.tend if not bitten.open : Let me see to it, whatever it is.
+  lead  help.fester if not bitten.open : That's going to go bad if you leave it.
+  lead  now.holding if not bitten.open : But you're holding up all right?
+  lead  feelings.pray if bitten.open : Do you pray?
+  lead  light.stars if bitten.open : You can see every star now.
+  lead  light.song if bitten.open : Is there a song in your head?
   step start
-    they bitehide if they.bitten and not they.trust
+    they bitehide if they.bitten and not bitten.open
     they bite if they.bitten
     they bitenot
-    pick stay if they.bitten and they.trust do kind : I'm not going anywhere.
-    pick what if they.bitten and they.trust : What do you need?
+    pick stay if bitten.open do kind : I'm not going anywhere.
+    pick what if bitten.open : What do you need?
     pick away do slight : Keep away from me.
-    pick tell if not they.bitten or not they.trust : You'd tell me, if it was?
+    pick tell if not bitten.open : You'd tell me, if it was?
   step stay
     they bitestay
     pick story : Tell me something. Anything.

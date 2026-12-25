@@ -394,6 +394,51 @@ return {
     ["before.ysmall"] = { blunt = 2, careful = 2, cold = 2, dry = 2, nervous = 2, talkative = 2, terse = 2, warm = 2 },
     ["before.ywaited"] = { blunt = 2, careful = 2, cold = 2, dry = 2, nervous = 2, talkative = 2, terse = 2, warm = 2 },
     ["before.ywork"] = { blunt = 2, careful = 2, cold = 2, dry = 2, nervous = 2, talkative = 2, terse = 2, warm = 2 },
+    ["bitten.asks"] = { plain = 2, rough = 2, sweet = 2 },
+    ["bitten.away"] = { plain = 2, rough = 2, sweet = 2 },
+    ["bitten.between"] = { plain = 2, rough = 2, sweet = 2 },
+    ["bitten.chat"] = { plain = 2, rough = 2, sweet = 2 },
+    ["bitten.goback"] = { plain = 2, rough = 2, sweet = 2 },
+    ["bitten.gobeg"] = { plain = 2, rough = 2, sweet = 2 },
+    ["bitten.gofine"] = { plain = 2, rough = 2, sweet = 2 },
+    ["bitten.gone"] = { plain = 2, rough = 2, sweet = 2 },
+    ["bitten.goodbye"] = { plain = 2, rough = 2, sweet = 2 },
+    ["bitten.igo"] = { plain = 2, rough = 2, sweet = 2 },
+    ["bitten.igotoo"] = { plain = 2, rough = 2, sweet = 2 },
+    ["bitten.keepgone"] = { plain = 2, rough = 2, sweet = 2 },
+    ["bitten.keepok"] = { plain = 2, rough = 2, sweet = 2 },
+    ["bitten.keepover"] = { plain = 2, rough = 2, sweet = 2 },
+    ["bitten.later"] = { plain = 2, rough = 2, sweet = 2 },
+    ["bitten.leave"] = { plain = 2, rough = 2, sweet = 2 },
+    ["bitten.long"] = { plain = 2, rough = 2, sweet = 2 },
+    ["bitten.must"] = { plain = 2, rough = 2, sweet = 2 },
+    ["bitten.need"] = { plain = 2, rough = 2, sweet = 2 },
+    ["bitten.no"] = { plain = 2, rough = 2, sweet = 2 },
+    ["bitten.nobody"] = { plain = 2, rough = 2, sweet = 2 },
+    ["bitten.otherapart"] = { plain = 2, rough = 2, sweet = 2 },
+    ["bitten.othergone"] = { plain = 2, rough = 2, sweet = 2 },
+    ["bitten.otherover"] = { plain = 2, rough = 2, sweet = 2 },
+    ["bitten.otherstay"] = { plain = 2, rough = 2, sweet = 2 },
+    ["bitten.out"] = { plain = 2, rough = 2, sweet = 2 },
+    ["bitten.outre"] = { plain = 2, rough = 2, sweet = 2 },
+    ["bitten.reapart"] = { plain = 2, rough = 2, sweet = 2 },
+    ["bitten.rego"] = { plain = 2, rough = 2, sweet = 2 },
+    ["bitten.reover"] = { plain = 2, rough = 2, sweet = 2 },
+    ["bitten.restay"] = { plain = 2, rough = 2, sweet = 2 },
+    ["bitten.sit"] = { plain = 2, rough = 2, sweet = 2 },
+    ["bitten.somebody"] = { plain = 2, rough = 2, sweet = 2 },
+    ["bitten.stay"] = { plain = 2, rough = 2, sweet = 2 },
+    ["bitten.tale"] = { plain = 2, rough = 2, sweet = 2 },
+    ["bitten.taleapart"] = { plain = 2, rough = 2, sweet = 2 },
+    ["bitten.talego"] = { plain = 2, rough = 2, sweet = 2 },
+    ["bitten.taleover"] = { plain = 2, rough = 2, sweet = 2 },
+    ["bitten.talestay"] = { plain = 2, rough = 2, sweet = 2 },
+    ["bitten.tell"] = { plain = 2, rough = 2, sweet = 2 },
+    ["bitten.thinkapart"] = { plain = 2, rough = 2, sweet = 2 },
+    ["bitten.thinkgone"] = { plain = 2, rough = 2, sweet = 2 },
+    ["bitten.thinkover"] = { plain = 2, rough = 2, sweet = 2 },
+    ["bitten.thinkstay"] = { plain = 2, rough = 2, sweet = 2 },
+    ["bitten.yes"] = { plain = 2, rough = 2, sweet = 2 },
     bye = { blunt = 16, careful = 16, cold = 16, dry = 16, nervous = 16, talkative = 16, terse = 15, warm = 16 },
     cantfollow = { plain = 2, rough = 2, sweet = 2 },
     caughtlie = { plain = 2, rough = 2, sweet = 2 },
@@ -2676,6 +2721,10 @@ return {
     ["trade.notwithyou"] = { plain = 2, rough = 2, sweet = 2 },
     ["trade.showme"] = { plain = 2, rough = 2, sweet = 2 },
     treated = { plain = 2, rough = 2, sweet = 2 },
+    ["turned.cant"] = { plain = 2, rough = 2, sweet = 2 },
+    ["turned.face"] = { plain = 2, rough = 2, sweet = 2 },
+    ["turned.knew"] = { plain = 2, rough = 2, sweet = 2 },
+    ["turned.rest"] = { plain = 2, rough = 2, sweet = 2 },
     upcall = { plain = 2, rough = 2, sweet = 2 },
     upgone = { plain = 2, rough = 2, sweet = 2 },
     waitup = { plain = 3, rough = 3, sweet = 3 },
@@ -3827,6 +3876,62 @@ return {
     IGUI_HNT_before_town_terse_2 = { "hometown" },
     IGUI_HNT_before_town_warm_1 = { "hometown" },
     IGUI_HNT_before_town_warm_2 = { "hometown" },
+    IGUI_HNT_bitten_goodbye_plain_1 = { "name" },
+    IGUI_HNT_bitten_goodbye_plain_2 = { "name" },
+    IGUI_HNT_bitten_goodbye_rough_1 = { "name" },
+    IGUI_HNT_bitten_goodbye_rough_2 = { "name" },
+    IGUI_HNT_bitten_goodbye_sweet_1 = { "name" },
+    IGUI_HNT_bitten_goodbye_sweet_2 = { "name" },
+    IGUI_HNT_bitten_igo_plain_1 = { "bitten" },
+    IGUI_HNT_bitten_igo_plain_2 = { "bitten" },
+    IGUI_HNT_bitten_igo_rough_1 = { "bitten" },
+    IGUI_HNT_bitten_igo_rough_2 = { "bitten" },
+    IGUI_HNT_bitten_igo_sweet_1 = { "bitten" },
+    IGUI_HNT_bitten_igo_sweet_2 = { "bitten" },
+    IGUI_HNT_bitten_igotoo_plain_1 = { "bitten" },
+    IGUI_HNT_bitten_igotoo_plain_2 = { "bitten" },
+    IGUI_HNT_bitten_igotoo_rough_1 = { "bitten" },
+    IGUI_HNT_bitten_igotoo_rough_2 = { "bitten" },
+    IGUI_HNT_bitten_igotoo_sweet_1 = { "bitten" },
+    IGUI_HNT_bitten_igotoo_sweet_2 = { "bitten" },
+    IGUI_HNT_bitten_otherapart_plain_1 = { "bitten" },
+    IGUI_HNT_bitten_otherapart_plain_2 = { "bitten" },
+    IGUI_HNT_bitten_otherapart_rough_1 = { "bitten" },
+    IGUI_HNT_bitten_otherapart_rough_2 = { "bitten" },
+    IGUI_HNT_bitten_otherapart_sweet_1 = { "bitten" },
+    IGUI_HNT_bitten_otherapart_sweet_2 = { "bitten" },
+    IGUI_HNT_bitten_othergone_plain_1 = { "bitten" },
+    IGUI_HNT_bitten_othergone_plain_2 = { "bitten" },
+    IGUI_HNT_bitten_othergone_rough_1 = { "bitten" },
+    IGUI_HNT_bitten_othergone_rough_2 = { "bitten" },
+    IGUI_HNT_bitten_othergone_sweet_1 = { "bitten" },
+    IGUI_HNT_bitten_othergone_sweet_2 = { "bitten" },
+    IGUI_HNT_bitten_otherover_plain_1 = { "bitten" },
+    IGUI_HNT_bitten_otherover_plain_2 = { "bitten" },
+    IGUI_HNT_bitten_otherover_rough_1 = { "bitten" },
+    IGUI_HNT_bitten_otherover_rough_2 = { "bitten" },
+    IGUI_HNT_bitten_otherover_sweet_1 = { "bitten" },
+    IGUI_HNT_bitten_otherover_sweet_2 = { "bitten" },
+    IGUI_HNT_bitten_otherstay_plain_1 = { "bitten" },
+    IGUI_HNT_bitten_otherstay_plain_2 = { "bitten" },
+    IGUI_HNT_bitten_otherstay_rough_1 = { "bitten" },
+    IGUI_HNT_bitten_otherstay_rough_2 = { "bitten" },
+    IGUI_HNT_bitten_otherstay_sweet_1 = { "bitten" },
+    IGUI_HNT_bitten_otherstay_sweet_2 = { "bitten" },
+    IGUI_HNT_bitten_out_plain_1 = { "bitten" },
+    IGUI_HNT_bitten_out_plain_2 = { "bitten" },
+    IGUI_HNT_bitten_out_rough_1 = { "bitten" },
+    IGUI_HNT_bitten_out_rough_2 = { "bitten" },
+    IGUI_HNT_bitten_out_sweet_1 = { "bitten" },
+    IGUI_HNT_bitten_out_sweet_2 = { "bitten" },
+    IGUI_HNT_bitten_sit_plain_1 = { "bitten" },
+    IGUI_HNT_bitten_sit_sweet_1 = { "bitten" },
+    IGUI_HNT_bitten_tale_plain_1 = { "bitten" },
+    IGUI_HNT_bitten_tale_plain_2 = { "bitten" },
+    IGUI_HNT_bitten_tale_rough_1 = { "bitten" },
+    IGUI_HNT_bitten_tale_rough_2 = { "bitten" },
+    IGUI_HNT_bitten_tale_sweet_1 = { "bitten" },
+    IGUI_HNT_bitten_tale_sweet_2 = { "bitten" },
     IGUI_HNT_chatdead_plain_1 = { "way", "many" },
     IGUI_HNT_chatdead_plain_2 = { "way", "many" },
     IGUI_HNT_chatdead_rough_1 = { "way", "many" },
@@ -4933,6 +5038,26 @@ return {
     IGUI_HNT_together_splithome_cold_1 = { "homeway" },
     IGUI_HNT_together_splithome_nervous_1 = { "homeway" },
     IGUI_HNT_together_splithome_talkative_1 = { "homeway" },
+    IGUI_HNT_turned_cant_plain_2 = { "missing" },
+    IGUI_HNT_turned_cant_rough_2 = { "missing" },
+    IGUI_HNT_turned_cant_sweet_2 = { "missing" },
+    IGUI_HNT_turned_face_plain_1 = { "missing" },
+    IGUI_HNT_turned_face_plain_2 = { "missing" },
+    IGUI_HNT_turned_face_rough_1 = { "missing" },
+    IGUI_HNT_turned_face_rough_2 = { "missing" },
+    IGUI_HNT_turned_face_sweet_1 = { "missing" },
+    IGUI_HNT_turned_face_sweet_2 = { "missing" },
+    IGUI_HNT_turned_knew_plain_1 = { "missing" },
+    IGUI_HNT_turned_knew_plain_2 = { "missing" },
+    IGUI_HNT_turned_knew_rough_1 = { "missing" },
+    IGUI_HNT_turned_knew_rough_2 = { "missing" },
+    IGUI_HNT_turned_knew_sweet_1 = { "missing" },
+    IGUI_HNT_turned_knew_sweet_2 = { "missing" },
+    IGUI_HNT_turned_rest_plain_1 = { "missing" },
+    IGUI_HNT_turned_rest_plain_2 = { "missing" },
+    IGUI_HNT_turned_rest_rough_1 = { "missing" },
+    IGUI_HNT_turned_rest_sweet_1 = { "missing" },
+    IGUI_HNT_turned_rest_sweet_2 = { "missing" },
     IGUI_HNT_you_before_birthday_lead_1 = { "lost" },
     IGUI_HNT_you_before_found_lead_1 = { "lost" },
     IGUI_HNT_you_before_lastseen_lead_1 = { "lost" },
@@ -7250,6 +7375,131 @@ return {
         }
       }
     },
+    ["bitten.asks"] = {
+      again = -1,
+      id = "bitten.asks",
+      press = { { v = 56 } },
+      raise = { { "bitten.asks" } },
+      start = "start",
+      steps = {
+        later = {
+          picks = {
+            { does = { { "bitten", "yes" } }, key = "IGUI_HNT_you_bitten_asks_later_1", to = "yes" },
+            { does = { { "bitten", "no" } }, key = "IGUI_HNT_you_bitten_asks_later_2", to = "no" }
+          },
+          they = { { t = "bitten.later" } }
+        },
+        no = { they = { { t = "bitten.no" } } },
+        start = {
+          picks = {
+            { does = { { "bitten", "yes" } }, key = "IGUI_HNT_you_bitten_asks_start_1", to = "yes" },
+            { does = { { "bitten", "no" } }, key = "IGUI_HNT_you_bitten_asks_start_2", to = "no" },
+            { key = "IGUI_HNT_you_bitten_asks_start_3", to = "later" }
+          },
+          they = { { t = "bitten.asks" } }
+        },
+        yes = { they = { { t = "bitten.yes" } } }
+      }
+    },
+    ["bitten.go"] = {
+      again = 720,
+      ask = "IGUI_HNT_you_bitten_go",
+      id = "bitten.go",
+      press = { { v = 14 } },
+      start = "start",
+      steps = {
+        back = { they = { { t = "bitten.goback" } } },
+        go = { quiet = true, they = { { t = "bitten.gone" } } },
+        start = {
+          picks = {
+            { does = { { "bitten", "go" } }, key = "IGUI_HNT_you_bitten_go_start_1", to = "go" },
+            { does = { { "kind" } }, key = "IGUI_HNT_you_bitten_go_start_2", to = "back" }
+          },
+          they = { { cond = { { "bitten.goes" } }, t = "bitten.gofine" }, { t = "bitten.gobeg" } }
+        }
+      },
+      when = { { "bitten.told", "together" }, { "bitten.told", "housemate" } }
+    },
+    ["bitten.other"] = {
+      again = 480,
+      id = "bitten.other",
+      press = { { v = 48 } },
+      raise = { { "bitten.other" } },
+      start = "start",
+      steps = {
+        keep = {
+          they = { { cond = { { "view.gone" } }, t = "bitten.keepgone" }, { cond = { { "view.over" } }, t = "bitten.keepover" }, { t = "bitten.keepok" } }
+        },
+        leave = { they = { { t = "bitten.leave" } } },
+        start = {
+          does = { { "bitten", "heard" } },
+          picks = {
+            { does = { { "bitten", "keep" } }, key = "IGUI_HNT_you_bitten_other_start_1", to = "keep" },
+            { key = "IGUI_HNT_you_bitten_other_start_2", to = "think" },
+            { key = "IGUI_HNT_you_bitten_other_start_3", to = "leave" }
+          },
+          they = {
+            { cond = { { "view.stay" } }, t = "bitten.otherstay" },
+            { cond = { { "view.apart" } }, t = "bitten.otherapart" },
+            { cond = { { "view.gone" } }, t = "bitten.othergone" },
+            { t = "bitten.otherover" }
+          }
+        },
+        think = {
+          picks = {
+            { does = { { "bitten", "keep" } }, key = "IGUI_HNT_you_bitten_other_think_1", to = "keep" },
+            { key = "IGUI_HNT_you_bitten_other_think_2", to = "leave" }
+          },
+          they = {
+            { cond = { { "view.stay" } }, t = "bitten.thinkstay" },
+            { cond = { { "view.apart" } }, t = "bitten.thinkapart" },
+            { cond = { { "view.gone" } }, t = "bitten.thinkgone" },
+            { t = "bitten.thinkover" }
+          }
+        }
+      }
+    },
+    ["bitten.tell"] = {
+      again = 180,
+      id = "bitten.tell",
+      press = { { v = 62 } },
+      raise = { { "bitten.tells" } },
+      start = "start",
+      steps = {
+        away = { quiet = true, they = { { t = "bitten.away" } } },
+        between = { they = { { t = "bitten.between" } } },
+        long = {
+          picks = {
+            { does = { { "kind" } }, key = "IGUI_HNT_you_bitten_tell_long_1", to = "stay" },
+            { key = "IGUI_HNT_you_bitten_tell_long_2", to = "others" }
+          },
+          they = { { t = "bitten.long" } }
+        },
+        must = { they = { { t = "bitten.must" } } },
+        need = { they = { { t = "bitten.need" } } },
+        others = {
+          picks = {
+            { key = "IGUI_HNT_you_bitten_tell_others_1", to = "must" },
+            { does = { { "kind" } }, key = "IGUI_HNT_you_bitten_tell_others_2", to = "between" }
+          },
+          they = { { cond = { { "bitten.alone" } }, t = "bitten.nobody" }, { t = "bitten.somebody" } }
+        },
+        start = {
+          does = { { "bitten", "told" } },
+          picks = {
+            { does = { { "kind" } }, key = "IGUI_HNT_you_bitten_tell_start_1", to = "stay" },
+            { key = "IGUI_HNT_you_bitten_tell_start_2", to = "long" },
+            { key = "IGUI_HNT_you_bitten_tell_start_3", to = "others" },
+            { does = { { "slight" } }, key = "IGUI_HNT_you_bitten_tell_start_4", to = "away" }
+          },
+          they = { { t = "bitten.tell" } }
+        },
+        stay = {
+          picks = { { key = "IGUI_HNT_you_bitten_tell_stay_1", to = "others" }, { key = "IGUI_HNT_you_bitten_tell_stay_2", to = "need" } },
+          they = { { t = "bitten.stay" } }
+        }
+      }
+    },
     ["deals.any"] = {
       again = 1440,
       ask = "IGUI_HNT_you_deals_any",
@@ -9070,12 +9320,12 @@ return {
       id = "feelings.bite",
       leadN = 6,
       leads = {
-        { cond = { { "-they.bitten" }, { "-they.trust" } }, key = "IGUI_HNT_you_feelings_bite_lead_1", to = "aid.tend" },
-        { cond = { { "-they.bitten" }, { "-they.trust" } }, key = "IGUI_HNT_you_feelings_bite_lead_2", to = "help.fester" },
-        { cond = { { "-they.bitten" }, { "-they.trust" } }, key = "IGUI_HNT_you_feelings_bite_lead_3", to = "now.holding" },
-        { cond = { { "they.bitten", "they.trust" } }, key = "IGUI_HNT_you_feelings_bite_lead_4", to = "feelings.pray" },
-        { cond = { { "they.bitten", "they.trust" } }, key = "IGUI_HNT_you_feelings_bite_lead_5", to = "light.stars" },
-        { cond = { { "they.bitten", "they.trust" } }, key = "IGUI_HNT_you_feelings_bite_lead_6", to = "light.song" }
+        { cond = { { "-bitten.open" } }, key = "IGUI_HNT_you_feelings_bite_lead_1", to = "aid.tend" },
+        { cond = { { "-bitten.open" } }, key = "IGUI_HNT_you_feelings_bite_lead_2", to = "help.fester" },
+        { cond = { { "-bitten.open" } }, key = "IGUI_HNT_you_feelings_bite_lead_3", to = "now.holding" },
+        { cond = { { "bitten.open" } }, key = "IGUI_HNT_you_feelings_bite_lead_4", to = "feelings.pray" },
+        { cond = { { "bitten.open" } }, key = "IGUI_HNT_you_feelings_bite_lead_5", to = "light.stars" },
+        { cond = { { "bitten.open" } }, key = "IGUI_HNT_you_feelings_bite_lead_6", to = "light.song" }
       },
       press = { { v = 16 }, { cond = { { "they.bitten" } }, v = 48 } },
       start = "start",
@@ -9086,13 +9336,13 @@ return {
         hush = { they = { { t = "feelings.still" } } },
         start = {
           picks = {
-            { cond = { { "they.bitten", "they.trust" } }, does = { { "kind" } }, key = "IGUI_HNT_you_feelings_bite_start_1", to = "stay" },
-            { cond = { { "they.bitten", "they.trust" } }, key = "IGUI_HNT_you_feelings_bite_start_2", to = "what" },
+            { cond = { { "bitten.open" } }, does = { { "kind" } }, key = "IGUI_HNT_you_feelings_bite_start_1", to = "stay" },
+            { cond = { { "bitten.open" } }, key = "IGUI_HNT_you_feelings_bite_start_2", to = "what" },
             { does = { { "slight" } }, key = "IGUI_HNT_you_feelings_bite_start_3", to = "away" },
-            { cond = { { "-they.bitten" }, { "-they.trust" } }, key = "IGUI_HNT_you_feelings_bite_start_4", to = "tell" }
+            { cond = { { "-bitten.open" } }, key = "IGUI_HNT_you_feelings_bite_start_4", to = "tell" }
           },
           they = {
-            { cond = { { "they.bitten", "-they.trust" } }, t = "feelings.bitehide" },
+            { cond = { { "they.bitten", "-bitten.open" } }, t = "feelings.bitehide" },
             { cond = { { "they.bitten" } }, t = "feelings.bite" },
             { t = "feelings.bitenot" }
           }
@@ -16277,11 +16527,11 @@ return {
         },
         start = {
           picks = {
-            { cond = { { "they.bitten", "they.trust" } }, does = { { "kind" } }, key = "IGUI_HNT_you_meeting_bitten_start_1", to = "sorry" },
+            { cond = { { "bitten.open" } }, does = { { "kind" } }, key = "IGUI_HNT_you_meeting_bitten_start_1", to = "sorry" },
             { key = "IGUI_HNT_you_meeting_bitten_start_2", to = "ask" }
           },
           they = {
-            { cond = { { "they.bitten", "they.trust" } }, t = "meeting.bityes" },
+            { cond = { { "bitten.open" } }, t = "meeting.bityes" },
             { cond = { { "they.bitten" } }, t = "meeting.bitdodge" },
             { cond = { { "they.hurt" } }, t = "meeting.bitno" },
             { t = "meeting.clean" }

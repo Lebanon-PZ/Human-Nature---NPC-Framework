@@ -215,3 +215,504 @@ words chatdead
   plain  {missing} isn't coming back. They're dead.
   sweet  Oh, sit down. {missing} is dead. I'm so sorry.
   sweet  I didn't know how to tell you. {missing} died.
+
+family bitten
+
+# Somebody has been bitten (HN_Bitten). {bitten}: their first name.
+# Everybody here knows what a bite means. Nobody says the word "infected" if they can help it.
+
+# They tell you. Whether they do is weighed by HN_Bitten, not here.
+thread tell
+  raise bitten.tells
+  press 62
+  again 3 hours
+  step start
+    do   bitten told
+    they tell
+    pick stay do kind : I'm not going anywhere.
+    pick long : How long ago?
+    pick others : Does anybody else know?
+    pick away do slight : Keep away from me.
+  step stay
+    they stay
+    pick others : Does anybody else know?
+    pick need : What do you need?
+  step long
+    they long
+    pick stay do kind : I'm staying with you.
+    pick others : Does anybody else know?
+  step others
+    they nobody if bitten.alone
+    they somebody
+    pick must : They have a right to know.
+    pick between do kind : It stays between us, then.
+  step need
+    they need
+  step must
+    they must
+  step between
+    they between
+  step away
+    they away
+    quiet
+
+# Somebody of yours tells you about another of yours.
+thread other
+  raise bitten.other
+  press 48
+  again 8 hours
+  step start
+    do   bitten heard
+    they otherstay if view.stay
+    they otherapart if view.apart
+    they othergone if view.gone
+    they otherover
+    pick keep do bitten keep : They stay with us. To the end.
+    pick think : What would you do?
+    pick leave : I'll talk to them myself.
+  step keep
+    they keepgone if view.gone
+    they keepover if view.over
+    they keepok
+  step think
+    they thinkstay if view.stay
+    they thinkapart if view.apart
+    they thinkgone if view.gone
+    they thinkover
+    pick keep do bitten keep : They stay with us. To the end.
+    pick leave : I'll talk to them myself.
+  step leave
+    they leave
+
+# They ask you to see to it that they do not get up.
+thread asks
+  raise bitten.asks
+  press 56
+  again once
+  step start
+    they asks
+    pick yes do bitten yes : You won't get up. I promise you.
+    pick no do bitten no : I can't promise you that.
+    pick later : We're not there yet.
+  step yes
+    they yes
+  step no
+    they no
+  step later
+    they later
+    pick yes do bitten yes : All right. I'll do it, when it's time.
+    pick no do bitten no : I couldn't. I'm sorry.
+
+# You send them away.
+thread go
+  ask   You can't stay. Not with that bite.
+  when  bitten.told and together or bitten.told and housemate
+  press 14
+  again 12 hours
+  step start
+    they gofine if bitten.goes
+    they gobeg
+    pick go do bitten go : I'm sorry. You have to go now.
+    pick back do kind : No. Forget I said that. Stay.
+  step go
+    they gone
+    quiet
+  step back
+    they goback
+
+words tell
+  rough  One of them got me. There. Now you know.
+  rough  Look at this. Yeah. It's what you think it is.
+  plain  I have to tell you something. I've been bitten.
+  plain  It's a bite. I didn't want you to find out some other way.
+  sweet  Please don't be scared. I got bitten. I'm so sorry.
+  sweet  I didn't know how to say it. One of them bit me.
+
+words stay
+  rough  You're an idiot. But all right. Good.
+  rough  Huh. Most people would be running by now.
+  plain  Thank you. I was afraid to ask.
+  plain  That helps. More than you'd think.
+  sweet  Oh, thank you. I didn't want to be alone with it.
+  sweet  Don't let go of me yet, all right?
+
+words long
+  rough  Long enough to know it isn't getting better.
+  rough  I quit counting. It's hot, and it throbs.
+  plain  Not long. It already burns, though.
+  plain  Since the last bad fight. I kept it covered.
+  sweet  I've been hiding it. I'm ashamed of that.
+  sweet  A while. I kept hoping it was only a scrape.
+
+words nobody
+  rough  Just you. So keep your voice down.
+  rough  No. You're the first. Lucky you.
+  plain  No. I wanted to tell you before anybody.
+  plain  Nobody. I've been careful to cover it.
+  sweet  Only you. I didn't want to see their faces.
+  sweet  No, nobody. I couldn't bear it if they looked at me funny.
+
+words somebody
+  rough  Yeah. And they're all being so damn polite.
+  rough  They know. You can see it in how they sit.
+  plain  They do. I've told whoever I had to.
+  plain  Yes. It isn't the kind of thing you can keep.
+  sweet  They know. Some of them cried, and I had to be brave.
+  sweet  Yes. They were kinder about it than I'd feared.
+
+words need
+  rough  A drink. A real one. And don't fuss.
+  rough  Somebody to argue with. You'll do.
+  plain  Something to do with my hands. I can still work.
+  plain  Treat me like yesterday. Can you do that?
+  sweet  Just talk to me, like you always did.
+  sweet  Sit where I can see you. That's all.
+
+words must
+  rough  Yeah, yeah. I'll tell them. Don't push.
+  rough  You think I don't know that?
+  plain  You're right. Give me until tonight.
+  plain  I know. I'll tell them myself.
+  sweet  I know they do. I'm working up to it.
+  sweet  I will. Will you stand next to me when I do?
+
+words between
+  rough  I owe you for that. Won't be for long.
+  rough  Good. Then we never talked.
+  plain  Thank you. I'll tell them when I'm ready.
+  plain  I won't make you carry it for long.
+  sweet  You're a good friend. I mean that.
+  sweet  Thank you. Let them have one more ordinary day.
+
+words away
+  rough  Fine. I'd do the same. Doesn't mean I like it.
+  rough  Yeah. Take a good look, and back up.
+  plain  All right. I'll keep my distance.
+  plain  I understand. I'd be scared of me, too.
+  sweet  Oh. Yes, of course. I wasn't going to touch you.
+  sweet  I wouldn't hurt you. I'm still me. I'm still me.
+
+words otherstay
+  rough  {bitten} got bit. I'm sticking with them. That's all.
+  rough  It's {bitten}. They're bitten. Nobody lays a hand on them.
+  plain  {bitten}'s been bitten. I'm not leaving them alone with it.
+  plain  You should know. {bitten} is bitten. I'll look after them.
+  sweet  It's {bitten}. They've been bitten. Please, let them stay.
+  sweet  Poor {bitten} is bitten. I'm going to sit with them.
+
+words otherapart
+  rough  {bitten}'s bitten. I'm sleeping somewhere else.
+  rough  Watch yourself near {bitten}. They've been bit.
+  plain  {bitten} has a bite. I think we should keep some distance.
+  plain  I saw it. {bitten} is bitten. I'd put them in a room alone.
+  sweet  It's {bitten}. They're bitten. I'm sorry, I'm frightened.
+  sweet  {bitten} got bitten. Could they sleep in the other room?
+
+words othergone
+  rough  {bitten}'s bitten. They go, or I go.
+  rough  You know {bitten} is bit? What are they still doing here?
+  plain  {bitten} has been bitten. They can't stay here. You know it.
+  plain  It's about {bitten}. They're bitten, and we all sleep here.
+  sweet  I hate to say it. {bitten} is bitten. They have to leave.
+  sweet  {bitten}'s been bitten. I can't sleep with them in the house.
+
+words otherover
+  rough  {bitten}'s bit. When it's time, I'll do it. You don't have to.
+  rough  It's {bitten}. Bitten. Better us than letting them turn.
+  plain  {bitten} is bitten. Somebody has to be ready. I will be.
+  plain  {bitten} won't last. I don't want them to get up again.
+  sweet  {bitten} is bitten. I don't want them to become one of those.
+  sweet  It's {bitten}. I'd rather it was one of us, and gentle.
+
+words keepok
+  rough  Damn right they do.
+  rough  Good. Then nobody says another word about it.
+  plain  I was hoping you'd say that.
+  plain  Then that's how it is. Thank you.
+  sweet  Oh, thank you. They'd do the same for us.
+  sweet  Good. I'd have cried if you'd said anything else.
+
+words keepgone
+  rough  Then you're a fool, and it's our necks.
+  rough  And when they wake up hungry? Who's that on?
+  plain  I think you're wrong. I'll have to think about what I do.
+  plain  You're deciding that for all of us. Remember that.
+  sweet  I wish I could be as sure as you. I'm not staying for it.
+  sweet  Then I don't know if I can stay here. I'm sorry.
+
+words keepover
+  rough  Fine. To the end. I'll be there when it comes.
+  rough  Your call. I'll keep something heavy close by.
+  plain  All right. But one of us stays awake.
+  plain  Then somebody watches them at night. I'll start.
+  sweet  Of course. I only want it to be quick for them.
+  sweet  All right. But not one minute after. Promise me.
+
+words thinkstay
+  rough  Stay with them. What else is there?
+  rough  I'd want somebody there. Wouldn't you?
+  plain  Keep them warm. Keep them company. It won't be long.
+  plain  I'd let them have whatever days they've got.
+  sweet  I'd hold their hand. That's all I know how to do.
+  sweet  Just be nice to them. Can't we just be nice?
+
+words thinkapart
+  rough  Door, lock, window. Talk to them through that.
+  rough  Give them a room. And a chair against the door.
+  plain  A room of their own, and somebody outside it.
+  plain  Food and water at the door. And nobody goes in alone.
+  sweet  I'd bring them soup, and then I'd wash my hands twice.
+  sweet  Maybe the shed? With blankets. Lots of blankets.
+
+words thinkgone
+  rough  Give them a bag and point at the road.
+  rough  What they'd do in the wild. Walk off.
+  plain  Send them on their way, with food, while they can walk.
+  plain  I'd ask them to go. I think they'd understand.
+  sweet  I'd ask them, very kindly, if they'd go. I'm sorry.
+  sweet  I don't want to think about it. I just want them far away.
+
+words thinkover
+  rough  You know what I'd do. Quick, and from behind.
+  rough  Not let them turn. That's the only thing we owe them.
+  plain  Wait. Say goodbye. And then not let them get up.
+  plain  I'd ask them what they want, and then I'd do it.
+  sweet  Be there at the end, so they never have to be one of those.
+  sweet  Sit with them till they sleep. And make sure they stay asleep.
+
+words leave
+  rough  Do it soon.
+  rough  Better you than me.
+  plain  All right. Don't wait too long.
+  plain  That's fair. I'll leave it with you.
+  sweet  Be gentle with them, won't you?
+  sweet  Thank you. I wouldn't know what to say to them.
+
+words asks
+  rough  When I go, don't let me get back up. You hear me?
+  rough  One thing. I'm not walking around like that. See to it.
+  plain  I need to ask you something. Don't let me turn.
+  plain  When it's over, make sure of it. I want it to be you.
+  sweet  Promise me something. Don't let me become one of them.
+  sweet  I don't want to hurt anybody. After. Would you see to that?
+
+words yes
+  rough  Good. That's off my chest. Got any whiskey?
+  rough  Then we're square, you and me.
+  plain  Thank you. I can stop thinking about it now.
+  plain  That's all I wanted to hear.
+  sweet  Thank you. I know what I'm asking. Thank you.
+  sweet  You're a good person. Don't let it stay with you.
+
+words no
+  rough  Yeah. Well. I had to ask.
+  rough  Then stay well clear of me when it happens.
+  plain  That's all right. I couldn't, either.
+  plain  I understand. Then lock the door, when it's time.
+  sweet  No, of course. It was too much to ask.
+  sweet  It's all right. I shouldn't have put that on you.
+
+words later
+  rough  We will be. Then I might not be able to ask.
+  rough  Not yet. But I can count.
+  plain  No. But I'd like to know while I can still think.
+  plain  I'd rather settle it now. I sleep badly enough.
+  sweet  Not yet, no. But say you will, when we are.
+  sweet  I'd feel so much better if I knew.
+
+words gofine
+  rough  I know. I was only waiting for somebody to say it.
+  rough  Figured. Give me a minute to get my boots on.
+  plain  You're right. I've been thinking the same.
+  plain  I don't want to be the one who hurts somebody here.
+  sweet  I know, honey. I know. It's all right.
+  sweet  I was going to go tonight. I only wanted one more supper.
+
+words gobeg
+  rough  Out there? By myself? You wouldn't do that to a dog.
+  rough  I'm still me! Look at me. I'm still me!
+  plain  Please. I don't want to die out on some road.
+  plain  Give me until morning. That's all I'm asking.
+  sweet  Please don't. Please. I don't want to be alone.
+  sweet  I've nowhere to go. I'll be so quiet. Please.
+
+words gone
+  rough  Go to hell. No. Forget that. Take care of them.
+  rough  Right. Don't stand in the door watching me.
+  plain  Then I'll go. Look after everybody.
+  plain  All right. Tell them I wasn't angry.
+  sweet  Goodbye, then. I liked it here. I really did.
+  sweet  I'll go. Don't let them look for me.
+
+words goback
+  rough  Make up your damn mind. Fine. I'll sit back down.
+  rough  Don't you do that to me again.
+  plain  Thank you. I'll tell you when it gets bad.
+  plain  All right. I won't be any trouble.
+  sweet  Oh, thank God. Thank you. I'll sleep by the door.
+  sweet  Really? You won't be sorry. I promise you won't.
+
+# Over their heads, and among themselves.
+words chat
+  rough  Listen. One of those things got its teeth in me.
+  rough  Don't yell. I got bit.
+  plain  I need you to know something. I've been bitten.
+  plain  There's no good way to say this. It's a bite.
+  sweet  Come here a second. I have to show you my arm.
+  sweet  Please don't tell the others yet. I've been bitten.
+
+words restay
+  rough  Hell. Come here. Come here, you idiot.
+  rough  Then we've got a couple of days. Let's not waste them.
+  plain  I'm staying right here. You hear me?
+  plain  All right. We'll do this together.
+  sweet  Oh, no. Oh, love. I've got you.
+  sweet  I'm here. I'm not going anywhere at all.
+
+words reapart
+  rough  Jesus. Stay over there. Just, stay over there.
+  rough  You're telling me now? You slept next to me.
+  plain  Thanks for telling me. I'm going to need some room.
+  plain  I'm sorry. I can't sit this close to you.
+  sweet  I'm so sorry. I'm just going to stand over here.
+  sweet  Oh God. I want to hug you, and I don't dare.
+
+words rego
+  rough  Then what are you doing here? There's the door.
+  rough  You can't be in here. You know you can't.
+  plain  Then you know you can't stay.
+  plain  We sleep in here. All of us. Think about that.
+  sweet  I'm sorry. I'm so sorry. But you have to go.
+  sweet  You wouldn't want to hurt us, would you? Then please go.
+
+words reover
+  rough  When it's time, I'll do it. You won't feel a thing.
+  rough  All right. I won't let you turn. That's a promise.
+  plain  I won't let you become one of them.
+  plain  Tell me when it gets bad. I'll take care of it.
+  sweet  I'll be with you at the end. And I'll make sure.
+  sweet  You won't get up again. I promise you that much.
+
+words tale
+  rough  You heard? {bitten} got bit.
+  rough  Keep an eye on {bitten}. That's a bite under that sleeve.
+  plain  {bitten}'s been bitten. I thought you should know.
+  plain  It's {bitten}. It's a bite. I saw it myself.
+  sweet  I shouldn't say. But {bitten} was bitten.
+  sweet  Did you know about {bitten}? They've been bitten.
+
+words talestay
+  rough  Ah, damn. Where are they? I'm going over there.
+  rough  Not them. Anybody but them.
+  plain  Then they shouldn't be by themselves.
+  plain  I'll go and sit with them.
+  sweet  Oh no. Has anybody made them something to eat?
+  sweet  Oh, the poor thing. I'll go to them.
+
+words taleapart
+  rough  Then nobody sleeps in the same room.
+  rough  And you let me drink out of the same cup?
+  plain  We should keep our distance. All of us.
+  plain  I'm glad you told me. I'll keep back.
+  sweet  Oh God. I sat right next to them.
+  sweet  I'm not going near them. Is that terrible?
+
+words talego
+  rough  Then why the hell are they still here?
+  rough  They're out. Today. Or I am.
+  plain  Then they have to leave. Before tonight.
+  plain  They can't stay under this roof.
+  sweet  Somebody has to ask them to go. Not me. Please.
+  sweet  They can't stay. You see that, don't you?
+
+words taleover
+  rough  Then somebody has to be ready. Guess that's me.
+  rough  I've seen one get up. Not again. Not them.
+  plain  I'll watch them. If it comes to it, I'll do it.
+  plain  We can't let them turn. We owe them that.
+  sweet  Don't let them turn. I couldn't stand to see it.
+  sweet  Then we stay with them. And after, we make sure.
+
+words out
+  rough  You still here, {bitten}? Get your stuff.
+  rough  Nobody else will say it. You have to go, {bitten}.
+  plain  {bitten}, I think you should leave. While you still can.
+  plain  I'm sorry, {bitten}. I want you gone before it's dark.
+  sweet  {bitten}? I'm sorry. I'd feel safer if you went.
+  sweet  Please go, {bitten}. Please. Before something happens.
+
+words outre
+  rough  Make me.
+  rough  You'd be next to me if it was your arm.
+  plain  I heard you. I'll think about it.
+  plain  I'm not dead yet. Don't talk like I am.
+  sweet  I thought we were friends.
+  sweet  I know. I know you're only scared.
+
+words sit
+  rough  Move over. I'm not here to talk.
+  rough  Thought you could use somebody to swear at.
+  plain  Mind if I sit with you a while, {bitten}?
+  plain  I'm here. How is it today?
+  sweet  I'm just going to sit here with you, {bitten}.
+  sweet  You shouldn't be alone. Budge up.
+
+words goodbye
+  rough  Here, {name}. Take my stuff. Don't make a thing of it.
+  rough  You were all right, {name}. Take this. Go on.
+  plain  Take this, {name}. I won't be needing it.
+  plain  I wanted to thank you, {name}. While I still can.
+  sweet  Here, {name}. I want you to have it. All of it.
+  sweet  I love you, {name}. Take this, and be careful, always.
+
+words igo
+  rough  I'm not waiting around for {bitten} to turn. I'm out.
+  rough  You keep {bitten}. I'm gone.
+  plain  I can't stay with {bitten} like that. I'm sorry.
+  plain  I'm leaving. I won't be here when {bitten} turns.
+  sweet  I'm too scared of {bitten}. I'm sorry. Goodbye.
+  sweet  I can't watch {bitten} go like that. I can't.
+
+words igotoo
+  rough  You send {bitten} out, you send me out.
+  rough  Then I'm going with {bitten}. Shame on you.
+  plain  {bitten} isn't going alone. I'm going, too.
+  plain  I'll walk with {bitten}. Somebody should.
+  sweet  Wait, {bitten}. I'm coming with you.
+  sweet  You can't make {bitten} go alone. I won't let you.
+
+family turned
+
+# A friend is one of the dead now (HN_Turned). {missing}: their first name; in "knew", the whole name.
+
+words face
+  rough  No. No, that's {missing}. That's {missing}!
+  rough  {missing}! It's me! Damn it, it's me!
+  plain  That's {missing}. Oh God. That's {missing}.
+  plain  Don't shoot! That's... That was {missing}.
+  sweet  {missing}? {missing}, honey, it's me. Please.
+  sweet  No, no, no. Not {missing}. Not like that.
+
+words knew
+  rough  Hell. I knew that one. {missing}.
+  rough  See that one? That's {missing}. Was.
+  plain  I know that face. That was {missing}.
+  plain  That one's {missing}. I talked to them once.
+  sweet  Oh, look away. That was {missing}.
+  sweet  That's {missing}. They used to smile at me.
+
+words rest
+  rough  Thanks. I couldn't have. Not {missing}.
+  rough  That was right. Hard, but it was right.
+  plain  Thank you. {missing} wouldn't have wanted that.
+  plain  It's over for {missing} now. Thank you for that.
+  sweet  You did them a kindness. Rest now, {missing}.
+  sweet  Thank you. I couldn't lift my hand. Oh, {missing}.
+
+words cant
+  rough  Don't talk to me. Not today.
+  rough  That was {missing}. You didn't even stop to look.
+  plain  I know you had to. Just don't stand near me.
+  plain  I can't look at you right now. That was {missing}.
+  sweet  Did you have to? Did it have to be like that?
+  sweet  I know. I know. But that was {missing}.
