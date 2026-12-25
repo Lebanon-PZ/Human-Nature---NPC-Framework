@@ -1,12 +1,14 @@
 -- The body of tests/test_spawn.lua (see there). In reach: the fake game (H, startSession,
 -- placePlayer, worldHours, nowMs ...) and the fake map (LW).
 
--- real dice for a section (the fake game's count up one by one)
+-- real dice for a section (the fake game's count up one by one). 16807 keeps every product exact
+-- in a Lua number: a bigger multiplier loses its low digits, and the dice settle into a short loop
 function LW.lcg(seed)
+    seed = seed * 7919 + 104729
     return function()
-        seed = seed * 1103515245 + 12345
-        seed = seed - math.floor(seed / 2147483648) * 2147483648
-        return seed / 2147483648
+        seed = seed * 16807
+        seed = seed - math.floor(seed / 2147483647) * 2147483647
+        return seed / 2147483647
     end
 end
 -- a street of houses: n of them from (x, y), 40 tiles apart, ten to a row
@@ -771,6 +773,117 @@ do
     setPeople(nil)
     SandboxVars.HumanNature.Newcomers = nil
     SuburbsDistributions, ItemContainer, ItemPickerJava = nil, nil, nil
+end
+
+---------------------------------------------------------------------------
+-- 6. A big world: the work must grow with the people, not faster
+---------------------------------------------------------------------------
+do
+    worldHours, timeOfDay = 9, nil
+    placePlayer(20000.5, 20000.5)
+    LW.clear()
+    LW.world()
+    LW.street("far", 60000, 60000, 200)
+    local HN = LW.session()
+    local Sp, S, Nd, Fa = HN.Spawn, HN.Store, HN.Needs, HN.FarFolk
+    Sp.rollHook = LW.lcg(61)
+
+    -- a world of a chosen size, whatever the options say, even after the start is over
+    setPeople(nil, 1)
+    Sp.startStep()
+    nowMs = nowMs + Sp.WAIT_MS + 1000
+    runStart(HN)
+    H.expect(Sp.state().done and S.count() == 0, "a world started with nobody")
+    Sp.fill(60)
+    H.expect(not Sp.state().done and Sp.state().want == 60, "asked for a world of 60: the start is made afresh")
+    local passes = runStart(HN)
+    H.expect(Sp.state().done and S.count() == 60 and passes <= 60 / Sp.SLICE_MOST + 8, "and they are there, " .. Sp.SLICE_MOST .. " households a pass at most (" .. S.count() .. " people in " .. passes .. " passes)")
+    Sp.fill(99999)
+    H.expect(Sp.state().want == Sp.MOST, "never more than " .. Sp.MOST)
+    Sp.state().done = true
+    settle(HN)
+    setPeople(nil)
+
+    -- one game minute for many: a chunk at once, the rest in chunks after it
+    for _, r in pairs(S.records()) do S.remove(r.id) end
+    local n = Nd.CHUNK * 2 + 50
+    for i = 1, n do
+        local rec = Sp.person(20010 + (i % 20), 20010, 0, "start")
+        rec.home = { b = "t" .. i, x = 20010, y = 20010, z = 0, q = 30, at = 1, far = true } -- (a home on ground that could be loaded)
+    end
+    local settled = 0
+    local realHook = Nd.homeHook
+    Nd.homeHook = function() settled = settled + 1 end
+    worldHours = worldHours + 2 / 60
+    Nd.minute()
+    H.expect(settled == Nd.CHUNK, "a new game minute, " .. n .. " people: " .. Nd.CHUNK .. " are looked at in that pass (" .. settled .. ")")
+    Nd.minute()
+    H.expect(settled == Nd.CHUNK, "the same minute again: nothing more by that job")
+    Nd.rest()
+    H.expect(settled == Nd.CHUNK * 2, "the next chunk a quarter second later")
+    Nd.rest()
+    Nd.rest()
+    H.expect(settled == n, "and the last, and then no more (" .. settled .. " of " .. n .. ")")
+    worldHours = worldHours + 1 / 60
+    Nd.minute()
+    worldHours = worldHours + 1 / 60
+    Nd.minute()
+    H.expect(settled == n + n + Nd.CHUNK, "a minute that comes before the last is done finishes it first: nobody is skipped")
+    -- homes that cannot be on loaded ground are not asked about
+    for _, r in pairs(S.records()) do r.home.x, r.home.y = 60000, 60000 end
+    settled = 0
+    Nd.rest(n)
+    worldHours = worldHours + 1 / 60
+    Nd.minute()
+    Nd.rest(n)
+    H.expect(settled == 0, "a home 40,000 tiles from you is not on loaded ground: nothing to settle there, and nothing asked")
+    local one = nil
+    for _, r in pairs(S.records()) do one = one or r end
+    one.owes = { { x = 20020, y = 20020, z = 0, n = 1 } }
+    worldHours = worldHours + 1 / 60
+    Nd.minute()
+    Nd.rest(n)
+    H.expect(settled == 1, "but something owed at a place near you is")
+    Nd.homeHook = realHook
+
+    -- far people meeting: only those near are looked at, and nobody near is missed
+    for _, r in pairs(S.records()) do S.remove(r.id) end
+    Fa.ON = true
+    Fa.forget()
+    local looked = 0
+    local realFree = HN.Needs.asleep
+    HN.Needs.asleep = function(rec) looked = looked + 1 return false end
+    local line = (math.floor(50000 / Fa.R) + 1) * Fa.R -- (where one square of the sorting ends and the next begins)
+    local a = Sp.person(line - 5, 50000, 0, "start")
+    local b = Sp.person(line + 20, 50000, 0, "start") -- (in the next square, 25 tiles away)
+    for i = 1, 300 do Sp.person(70000 + i * 500, 70000, 0, "start") end -- (and a crowd, far from both)
+    local met = 0
+    local realMeet = Fa.meet
+    Fa.meet = function(x, y) met = met + 1 return "nod" end
+    local realRand = ZombRand
+    ZombRand = function() return 0 end
+    timeOfDay = 12
+    if b.id < a.id then a, b = b, a end -- (a pair is looked at by the one whose number sorts first: as words, "n1013" before "n711")
+    looked = 0
+    Fa.hour(a)
+    H.expect(met == 1, "two near each other meet, though a line of the sorting runs between them")
+    H.expect(looked <= 6, "and the 300 far away are not even looked at (" .. looked .. " looks)")
+    met = 0
+    Fa.hour(b)
+    H.expect(met == 0, "a pair is looked at once, by the one whose number comes first")
+    -- somebody who turns up during the hour is found the next hour
+    local c = Sp.person(line + 10, 50000, 0, "start")
+    S.remove(c.id)
+    c.id = "n99999" -- (a number that sorts after everybody's, so that it is a who does the looking)
+    S.add(c)
+    S.remove(b.id)
+    Fa.hour(a)
+    H.expect(met == 0, "somebody who arrived this hour is not in the sorting yet: those who were there do not see them")
+    worldHours = worldHours + 1
+    Fa.hour(a)
+    H.expect(met == 1, "the next hour they do")
+    ZombRand, Fa.meet, HN.Needs.asleep, timeOfDay = realRand, realMeet, realFree, nil
+    Sp.rollHook = nil
 end
 
 H.done()

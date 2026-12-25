@@ -34,8 +34,11 @@ local function zone(kind, x, y, w, h)
         getWidth = function() return w end, getHeight = function() return h end, isRectangle = function() return true end, isPolyline = function() return false end }) }
 end
 local zones, defs = { zone("Nav", 7000, 9020, 5000, 8), zone("Nav", 10000, 7000, 8, 5000), zone("TownZone", 8900, 8900, 700, 300) }, {}
-for n = 0, 39 do
-    local x, y = 8950 + math.floor(n / 2) * 60, n - math.floor(n / 2) * 2 == 0 and 8990 or 9040
+-- (ALL_HOUSES: tests/test_scale.lua asks for a bigger map: towns of 40 houses like the first, six to a row, 1500 tiles apart)
+for n = 0, (ALL_HOUSES or 40) - 1 do
+    local town, m = math.floor(n / 40), n - math.floor(n / 40) * 40
+    local x, y = 8950 + math.floor(m / 2) * 60, m - math.floor(m / 2) * 2 == 0 and 8990 or 9040
+    x, y = x + (town - math.floor(town / 6) * 6) * 1500, y + math.floor(town / 6) * 700
     local id, rds = "h" .. n, {}
     for i, nm in ipairs({ "kitchen", "bathroom", "bedroom" }) do rds[i] = roomDef(id .. "r" .. i, nm, x + (i - 1) * 5, y, 5, 5) end
     defs[#defs + 1] = { x = x, y = y, w = 15, h = 5, obj = H.java("BuildingDef", { getIDString = function() return id end, getRooms = function() return jl(rds) end,
@@ -110,9 +113,9 @@ if HN.Spawn ~= nil then
     SandboxVars.HumanNature.StartPeople, SandboxVars.HumanNature.StartCustom = 7, 25 -- (this map has 40 houses)
     local seed = 20261225
     HN.Spawn.rollHook = function()
-        seed = seed * 1103515245 + 12345
-        seed = seed - math.floor(seed / 2147483648) * 2147483648
-        return seed / 2147483648
+        seed = seed * 16807 -- (small enough that every product stays exact in a Lua number)
+        seed = seed - math.floor(seed / 2147483647) * 2147483647
+        return seed / 2147483647
     end
 end
 local S = HN.Store

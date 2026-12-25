@@ -90,7 +90,9 @@ Needs.BED = { floor = 0.6, floorPillow = 0.75, badBed = 0.9, badBedPillow = 0.95
 local state = {}          -- session: id -> { lv = { kind = level }, nextAt = minute }
 local lastMinute = nil
 
+local list, listN, listAt, listNow = {}, 0, 0, 0 -- who is still to be looked at this game minute (Needs.rest, below); one table, used again
 function Needs.reset()
+    listN, listAt = 0, 0
     state = {}
     lastMinute = nil
 end
@@ -335,24 +337,78 @@ function Needs.level(rec, kind, now)
 end
 
 -- The watchdog's once-a-game-second call: returns unless a game minute has passed.
+-- Could this spot be on ground the game has loaded? Within Needs.HOME_R tiles of a player. (What
+-- is settled at home is settled only on loaded ground: with 1,500 people far away, asking the
+-- game about every home every game minute was the longest single piece of work there was.)
+Needs.HOME_R = 110
+local ppx, ppy, ppn = {}, {}, 0
+local function players()
+    ppn = 0
+    for i = 0, (getNumActivePlayers ~= nil and getNumActivePlayers() or 1) - 1 do
+        local p = getSpecificPlayer(i)
+        if p ~= nil then
+            ppn = ppn + 1
+            ppx[ppn], ppy[ppn] = p:getX(), p:getY()
+        end
+    end
+end
+local function nearYou(x, y)
+    for i = 1, ppn do
+        if math.abs(x - ppx[i]) <= Needs.HOME_R and math.abs(y - ppy[i]) <= Needs.HOME_R then return true end
+    end
+    return false
+end
+local function toSettle(rec, home)
+    if home ~= nil and (home.store ~= nil or home.owe ~= nil or home.far) and nearYou(home.x, home.y) then return true end
+    for i = 1, rec.owes ~= nil and #rec.owes or 0 do
+        if nearYou(rec.owes[i].x, rec.owes[i].y) then return true end
+    end
+    return false
+end
+
+-- One survivor's game minute.
+local function minuteOf(id, rec, now)
+    if rec.nd == nil then Needs.ensure(rec, now) end
+    local s = state[id]
+    if s == nil or now >= s.nextAt then Needs.update(rec, now) end
+    local home = rec.home -- (v0.2.103)
+    if (rec.owes ~= nil or home ~= nil) and Needs.homeHook ~= nil and toSettle(rec, home) then HN.tryOnce("needs.homeHook", Needs.homeHook, rec, now) end
+    -- (v0.1.131) wounds over time ride on this once-a-game-minute walk (HN_Health);
+    -- (v0.2.91) so does what starving and dying of thirst take
+    s = state[id]
+    local last = s ~= nil and (s.lv.hunger == 4 or s.lv.thirst == 4)
+    if Needs.minuteHook ~= nil and (rec.hp ~= nil or last or rec.il ~= nil or rec.inf ~= nil) then -- (v0.2.102: ill, or infected)
+        HN.tryOnce("needs.minuteHook", Needs.minuteHook, rec, now) end
+end
+
+-- Everybody in one go was one compare each for a street of people. With over a thousand it is the
+-- one piece of work that cannot be spread by the scheduler, once every game minute. So: up to
+-- Needs.CHUNK people at once, as ever; with more, the rest follow CHUNK at a time, four times a
+-- second (Needs.rest, the "needs.rest" job of HN_World). Nobody's minute is more than a couple of
+-- seconds late, and the numbers themselves are worked out from the time gone by, so they are the same.
+Needs.CHUNK = 300
+function Needs.rest(most)
+    if listAt >= listN then return end
+    local stop = math.min(listN, listAt + (most or Needs.CHUNK))
+    for i = listAt + 1, stop do
+        local rec = Store.get(list[i])
+        if rec ~= nil then minuteOf(list[i], rec, listNow) end
+    end
+    listAt = stop
+end
 function Needs.minute()
     local now = Needs.now()
     local m = math.floor(now)
     if m == lastMinute then return end
     lastMinute = m
-    for id, rec in pairs(Store.records()) do
-        if rec.nd == nil then Needs.ensure(rec, now) end
-        local s = state[id]
-        if s == nil or now >= s.nextAt then Needs.update(rec, now) end
-        local home = rec.home -- (v0.2.103)
-        if (rec.owes ~= nil or home ~= nil and (home.store ~= nil or home.owe ~= nil or home.far)) and Needs.homeHook ~= nil then HN.tryOnce("needs.homeHook", Needs.homeHook, rec, now) end
-        -- (v0.1.131) wounds over time ride on this once-a-game-minute walk (HN_Health);
-        -- (v0.2.91) so does what starving and dying of thirst take
-        s = state[id]
-        local last = s ~= nil and (s.lv.hunger == 4 or s.lv.thirst == 4)
-        if Needs.minuteHook ~= nil and (rec.hp ~= nil or last or rec.il ~= nil or rec.inf ~= nil) then -- (v0.2.102: ill, or infected)
-            HN.tryOnce("needs.minuteHook", Needs.minuteHook, rec, now) end
+    Needs.rest(listN) -- (whoever is left over from the minute before: a very short day)
+    players()
+    listN, listAt, listNow = 0, 0, now
+    for id in pairs(Store.records()) do
+        listN = listN + 1
+        list[listN] = id
     end
+    Needs.rest()
 end
 Needs.minuteHook = nil -- fn(rec, now): set by HN_Health
 Needs.homeHook = nil   -- (v0.2.103) fn(rec, now): set by HN_Larder, for those with something to settle at home

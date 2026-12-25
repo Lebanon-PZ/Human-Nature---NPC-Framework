@@ -16,8 +16,9 @@
 --
 -- Nobody dies of a meeting. All numbers are Joe's to change.
 -- Hook: Far.meetHook, fn(a, b) -> "well", "badly", "nod" or nil.
--- Call rate: once a game hour per survivor without a body: one pass over the others without one
--- (a compare or two each); a meeting, a few times a day.
+-- Call rate: once a game hour per survivor without a body: one look at each of those in the nine
+-- squares of Far.R tiles round them (a compare or two each); once a game hour for all, everybody
+-- is sorted into those squares (one pass); a meeting, a few times a day.
 
 local HN = require "HumanNature/HN_Core"
 local Store = require "HumanNature/HN_Store"
@@ -181,19 +182,53 @@ function Far.evening(rec)
     if before ~= nil and rec.hh == nil then Far.count.left = Far.count.left + 1 end
 end
 
+-- Who is where, for the hour: everybody sorted into squares of Far.R tiles, once a game hour, so
+-- that one person looks only at those in their own square and the eight round it. (Everybody
+-- against everybody was fine for a street of people; with 1,500 it was two million looks an hour,
+-- most of the far-away work there was.) Somebody who moves in the hour is still found by where
+-- they were when it was made: the distance itself is asked of where they are now.
+local where, whereHour = nil, nil
+local function sorted(now)
+    local h = math.floor(now / 60)
+    if where ~= nil and whereHour == h then return where end
+    where, whereHour = {}, h
+    for id, o in pairs(Store.records()) do
+        if o.x ~= nil then
+            local k = math.floor(o.x / Far.R) * 65536 + math.floor(o.y / Far.R)
+            local l = where[k]
+            if l == nil then
+                l = {}
+                where[k] = l
+            end
+            l[#l + 1] = id
+        end
+    end
+    return where
+end
+function Far.forget() where, whereHour = nil, nil end
+
 -- Once a game hour for one without a body (HN_Paper).
 function Far.hour(rec)
     if not Far.ON then return end
     local hour = HN.hourOfDay()
     if rec.hh ~= nil and math.floor(hour) == 20 then Far.evening(rec) end
-    if not free(rec) or hour < 6 or hour >= 22 then return end
+    if not free(rec) or hour < 6 or hour >= 22 or rec.x == nil then return end
+    local squares = sorted(Places.now())
+    local gx, gy = math.floor(rec.x / Far.R), math.floor(rec.y / Far.R)
     -- (every pair is looked at once: by the one whose id comes first)
-    for id, o in pairs(Store.records()) do
-        if id > rec.id and free(o) and math.floor(o.z or 0) == math.floor(rec.z or 0) and not Party.kin(rec, id) then
-            local d2 = HN.dist2(rec.x, rec.y, o.x, o.y)
-            if d2 <= Far.R * Far.R and roll() < Far.MEET * (1 - math.sqrt(d2) / Far.R) then
-                Far.meet(rec, o)
-                return
+    for dx = -1, 1 do
+        for dy = -1, 1 do
+            local l = squares[(gx + dx) * 65536 + gy + dy]
+            for i = 1, l ~= nil and #l or 0 do
+                local id = l[i]
+                local o = Store.get(id)
+                if o ~= nil and id > rec.id and free(o) and math.floor(o.z or 0) == math.floor(rec.z or 0) and not Party.kin(rec, id) then
+                    local d2 = HN.dist2(rec.x, rec.y, o.x, o.y)
+                    if d2 <= Far.R * Far.R and roll() < Far.MEET * (1 - math.sqrt(d2) / Far.R) then
+                        Far.meet(rec, o)
+                        return
+                    end
+                end
             end
         end
     end

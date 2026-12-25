@@ -238,6 +238,8 @@ Win.ROWS = {
     { "Spawn test: 40 people made as a new world makes them", "spawnStart", sp = true },
     { "Journey test: somebody walks the road past you (by day)", "journey", sp = true },
     { "Month test: eight people far away live a month, with travel and newcomers", "month", sp = true },
+    { "World of 300: fill the world as a new one is filled, and say how long it took", "world300", sp = true },
+    { "World of 1500: the same, with the most there can be (for a stress test)", "world1500", sp = true },
     { tab = "Health", head = "Nearest survivor: health and body parts" },
     { "Body parts (console)", "body", sp = true },
     { "Trip them (the fall can hurt)", "trip", sp = true },
@@ -314,6 +316,8 @@ Win.ACTIONS = {
     spawnStart = function(win, p) HN.SpawnTest.spawn(p) return "Spawn test: the answer shows over your head" end,
     journey = function(win, p) HN.SpawnTest.journey(p) return "Journey test: watch the road; the answer comes within five minutes" end,
     month = function(win, p) HN.SpawnTest.month(p) return "Month test: the answer shows over your head" end,
+    world300 = function(win, p) HN.SpawnTest.fill(p, 300) return "World of 300: filling; the answer comes when they are all there" end,
+    world1500 = function(win, p) HN.SpawnTest.fill(p, 1500) return "World of 1500: filling; the answer comes when they are all there (a few minutes)" end,
     farReal = function(win, p) HN.RT.farReal(p) return "two people far away" end, -- (v0.2.103: for self-runs only, no button)
     visit = function(win, p) HN.RT.visitTest(p) return "Visit test" end, -- (v0.2.103: for self-runs only, no button)
     ill = function(win, p) HN.RT.illTest(p) return "Ill test: the answer shows over your head in under 4 minutes" end, -- (v0.2.102)

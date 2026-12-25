@@ -236,6 +236,8 @@ Sched:add({ name = "travel.second", every = 1000, clock = "game", perNpc = false
     fn = function() if on() then Travel.second() end end, why = "travellers whose way is near you walk it by the clock; one compare when there are none" })
 Sched:add({ name = "trace.step", every = 5000, clock = "game", perNpc = false, minRealMs = 1000,
     fn = function() if on() then Trace.step() end end, why = "what happened far away is made real out of your sight; one compare when nothing waits" })
+Sched:add({ name = "needs.rest", every = 250, clock = "game", perNpc = false, minRealMs = RT.FAST_CAP_MS,
+    fn = function() Needs.rest() end, why = "with over 300 people, the rest of the once-a-minute look at everybody's needs, 300 at a time; one compare otherwise" })
 Sched:onClock("day", "world.day", function() if Store.ready() then Happen.tidy(Places.now()) end end, false)
 
 -- A world starts: the map may be another one, and nobody is known to be near you yet.

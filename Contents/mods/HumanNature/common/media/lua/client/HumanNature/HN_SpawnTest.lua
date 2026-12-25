@@ -19,7 +19,12 @@
 --                   ahead. Everything it made is taken away again. PASS: nothing failed and
 --                   somebody went somewhere. What happened is said (the numbers are Joe's to judge).
 --
--- Call rate: on command only. The Journey test looks every 3 game seconds while it runs. The
+-- World of N        Makes a world of N people (300, or 1,500: the most there can be) by the very job
+--                   that fills a new world, in its slices, and says when they are all there: how
+--                   long it took and the longest slice. They stay, and live as anybody does: this
+--                   is the way to a big world for a stress test. Remove all survivors takes them away.
+--
+-- Call rate: on command only. A World of N looks once a game second while the world fills. The Journey test looks every 3 game seconds while it runs. The
 -- Month test takes several seconds in one go (it rolls the game's loot for every house).
 
 require "HumanNature/HN_Core"
@@ -208,6 +213,44 @@ function SpT.spawn(player)
     if homeless > 0 or (nearest ~= nil and nearest < Spawn.KEEP) then return RT.say(player, "SPAWN TEST FAIL: " .. homeless .. " without a home, or somebody too near; " .. text) end
     if here == 0 then return RT.say(player, "SPAWN TEST NOT PROVEN: nobody was put in your part of the map (no houses within " .. Spawn.NEAR .. " tiles?); " .. text) end
     RT.say(player, "SPAWN TEST PASS: " .. text)
+end
+
+---------------------------------------------------------------------------
+-- World of N
+---------------------------------------------------------------------------
+SpT.f = nil
+local function fillLook(player)
+    local f = SpT.f
+    if f == nil then return end
+    local s = Spawn.state()
+    local secs = floor((HN.now() - f.at) / 1000)
+    if s.done and f.madeAt == nil then f.madeAt = secs end
+    if s.done and Paper.workN <= f.work0 then
+        SpT.f, RT.talkTesting = nil, nil
+        local text = s.made .. " of " .. f.n .. " people in " .. tostring(s.houses) .. " households, " .. tostring(s.near) .. " of them in your part of the map; made in " .. f.madeAt .. " game seconds (" ..
+            tostring(Spawn.count.passes) .. " slices, the longest " .. Spawn.count.worstMs .. " ms), through their houses after " .. secs .. "; " .. Store.count() .. " people in the world now"
+        local fails = newFails(f.before)
+        if #fails > 0 then return RT.say(player, "WORLD OF " .. f.n .. " FAIL: " .. table.concat(fails, ", ") .. " failed; " .. text) end
+        if s.made < f.n * 0.9 then return RT.say(player, "WORLD OF " .. f.n .. " NOT PROVEN: the map has not that many houses to live in; " .. text) end
+        return RT.say(player, "WORLD OF " .. f.n .. " PASS: " .. text)
+    end
+    if secs > 1200 then
+        SpT.f, RT.talkTesting = nil, nil
+        return RT.say(player, "WORLD OF " .. f.n .. " FAIL: not there after " .. secs .. " game seconds (" .. tostring(s.made) .. " made, " .. Paper.workN .. " still in their houses)")
+    end
+    RT.after(1, function() fillLook(player) end)
+end
+function SpT.fill(player, n)
+    player = player or getSpecificPlayer(0)
+    if player == nil or not RT.active then return end
+    if RT.testBusy() or SpT.f ~= nil or SpT.j ~= nil then return RT.say(player, "World of " .. n .. ": a test is already running") end
+    Spawn.count.worstMs, Spawn.count.passes = 0, 0
+    SpT.f = { n = n, at = HN.now(), before = failed(), work0 = Paper.workN }
+    RT.talkTesting = "fill"
+    Spawn.fill(n)
+    HN.log("WORLD OF " .. n .. ": filling")
+    RT.after(1, function() fillLook(player) end)
+    return true
 end
 
 ---------------------------------------------------------------------------
