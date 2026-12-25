@@ -96,7 +96,7 @@ function Wheel.read(p, w)
     local kind, need = HN.Ask.need(p)
     if need <= 0 then w.no.feed = "feed" else w.note.feed = kind end
     if p:getStats():getNumChasingZombies() < 1 then w.no.help = "help" end
-    if HN.Order.doorAhead(p:getX(), p:getY(), math.floor(p:getZ()), p:getForwardDirectionX(), p:getForwardDirectionY(), 4) ~= nil then w.note.ahead = "door" end
+    if not (HN.Scout.ON and math.floor(p:getZ()) == 0) and HN.Order.doorAhead(p:getX(), p:getY(), math.floor(p:getZ()), p:getForwardDirectionX(), p:getForwardDirectionY(), 4) ~= nil then w.note.ahead = "door" end
     if HN.tryOnce("wheel.house", HN.Ask.house, p:getX(), p:getY(), math.floor(p:getZ()), p:getForwardDirectionX(), p:getForwardDirectionY()) == nil then w.no.clear = "clear" end
 end
 

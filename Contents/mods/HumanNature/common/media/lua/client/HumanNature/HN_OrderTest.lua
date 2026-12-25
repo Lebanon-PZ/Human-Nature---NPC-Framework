@@ -130,7 +130,7 @@ local function step()
         for i = 1, 3 do
             local st = RT.walkState(c.made[i])
             if st.ord ~= nil and st.ord.k == "ahead" then off = off + 1 end
-            if st.ord ~= nil and st.ord.there ~= nil then on, who = on + 1, i end
+            if st.ord ~= nil and (st.ord.there ~= nil or HN.Scout.away(st) and dist(c, i) >= 9) then on, who = on + 1, i end -- (v0.3.8: a trip: on their way)
         end
         if not c.pic2 and now - c.gave > 2300 then c.pic2 = true shot("order2") end
         if not c.pic3 and on >= 1 then c.pic3 = true shot("order3") end

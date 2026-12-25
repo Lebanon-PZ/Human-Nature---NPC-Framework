@@ -135,6 +135,7 @@ require "HumanNature/HN_Way" -- (v0.3.3: out of your way)
 require "HumanNature/HN_Order" -- (v0.3.4: orders)
 require "HumanNature/HN_Role" -- (v0.3.6: who does what)
 require "HumanNature/HN_Ask" -- (v0.3.4: patch me up, food, look around, help, clear)
+require "HumanNature/HN_Scout" -- (v0.3.8: scouting: out, a look round, back, a report)
 require "HumanNature/HN_Stand" -- (v0.3.7: standing together against the dead)
 require "HumanNature/HN_Feud" -- (v0.2.114: survivors falling out)
 require "HumanNature/HN_House" -- (v0.2.115: sharing a home)
@@ -424,6 +425,7 @@ local function parkBody(id, rec)
     if rec ~= nil then HN.tryOnce("goals.leaveBody", Goals.leaveBody, rec, RT.walk[id], Body.isAlive(body)) end
     if rec ~= nil and Body.isAlive(body) then
         Store.setPos(rec, body:getX(), body:getY(), body:getZ())
+        HN.tryOnce("scout.nearer", HN.Scout.nearer, rec, RT.walk[id]) -- (v0.3.8)
     end
     Body.remove(body)
     RT.bodies[id] = nil

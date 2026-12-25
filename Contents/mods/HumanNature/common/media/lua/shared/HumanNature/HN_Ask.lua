@@ -139,6 +139,7 @@ function Ask.take(m, rec, body, st, now)
     Order.count.yes = Order.count.yes + 1
     Order.last[rec.id] = { what = "yes" }
     HN.log(Store.fullName(rec) .. " does as asked: " .. m.k)
+    if st.ord ~= nil and st.ord.trip ~= nil then HN.tryOnce("scout.over", HN.Scout.over, rec, st) end -- (v0.3.8: what they saw is told after)
     st.ord = { k = m.k, at = now }
     if st.goal ~= nil then st.goal.keep = nil end
     Goals.news(rec.id)

@@ -27,8 +27,9 @@
 -- when a word is safe.
 --
 -- What they do. A shape: it is wanted that much more by the group (Form.more), by the share of them
--- who are doing it; the rest follow by looking. Hold: Party.stay. Ahead: they go on to where you
--- face, through a door if there is one, and hold there till you come. No guns / shoot: the choice
+-- who are doing it; the rest follow by looking. Hold: Party.stay. Ahead: (v0.3.8) a trip of about 50
+-- tiles and back, with a report (HN_Scout); where there is no ground for one, on to where you face,
+-- through a door if there is one, and hold there till you come. No guns / shoot: the choice
 -- of weapon (Gun.choose). Run: after you as fast as they can.
 -- It wears off: a shape and a run by themselves (Order.LAST), all of them with "with me again".
 --
@@ -208,8 +209,10 @@ function Order.give(who, front, kind, way, dx, dy, only)
     end
     if send and #heard > 0 then
         local out = HN.Role.send(heard, kind, who)
+        local trip = HN.Scout ~= nil and HN.tryOnce("scout.plan", HN.Scout.plan, who, x, y, z, dx, dy, #out) or nil -- (v0.3.8)
         for i = 1, #out do
             out[i].gx, out[i].gy, out[i].miss = ahead[i][1], ahead[i][2], nil
+            if trip ~= nil then out[i].gx, out[i].gy, out[i].trip, out[i].door = trip.spots[i][1], trip.spots[i][2], trip.mates[i], nil end
             Order.pending[#Order.pending + 1] = out[i]
         end
     elseif house then -- (v0.3.6: the medic stays with you, when there are others to go)
@@ -322,12 +325,13 @@ end
 -- No longer with whoever asked.
 function Order.free(id)
     local st = HN.RT.walk[id]
-    if st ~= nil then st.ord, st.guns, st.part = nil, nil, nil end
+    if st ~= nil then st.ord, st.guns, st.part, st.scout = nil, nil, nil, nil end
 end
 -- The order is over: as they were.
 function Order.drop(rec, st)
     if st.ord == nil then return end
     if st.ord.giveAt ~= nil then HN.Meal.stop(st) end
+    if st.ord.trip ~= nil then HN.tryOnce("scout.over", HN.Scout.over, rec, st) end
     st.ord = nil
     Goals.news(rec.id)
 end
@@ -368,6 +372,7 @@ function Order.take(m, now)
     if g ~= nil and g.name == "company" then g.px, g.keep = nil, nil end
     Body.setStride(body, st, 1)
     if st.ord ~= nil and st.ord.giveAt ~= nil then HN.Meal.stop(st) end -- (in the middle of handing something over)
+    if st.ord ~= nil and st.ord.trip ~= nil and m.k ~= "quiet" and m.k ~= "fire" then HN.tryOnce("scout.over", HN.Scout.over, rec, st) end -- (called back: what they saw they tell all the same)
     local p = rec.party
     if m.miss ~= nil and #m.miss > 0 then Order.pass(m, body, now) end
     if m.k ~= "hold" then Party.heard(st, m.who) end
@@ -384,7 +389,7 @@ function Order.take(m, now)
     else
         if p.stay ~= nil then Party.stay(rec, nil) end
         p.gap = m.k == "close" and "close" or nil
-        st.ord = m.k ~= "close" and { k = m.k, at = now, x = m.gx, y = m.gy, z = math.floor(body:getZ()), dx = m.dx, dy = m.dy, you = m.k == "help" and Party.front(m.who) or nil, job = m.job } or nil
+        st.ord = m.k ~= "close" and { k = m.k, at = now, x = m.gx, y = m.gy, z = math.floor(body:getZ()), dx = m.dx, dy = m.dy, you = m.k == "help" and Party.front(m.who) or nil, job = m.job, trip = m.trip } or nil
         -- (at once, not at the next look: whoever walks on is a tile further by then)
         if m.k == "ahead" and g ~= nil and g.name == "company" then HN.tryOnce("order.own", Order.own, body, rec, st, g, now) end
         if m.k == "search" or m.k == "help" or m.k == "clear" then HN.Ask.begin(rec, st, st.ord) end
@@ -396,6 +401,7 @@ end
 -- Four times a second (HN_Runtime, "talk.step").
 function Order.step(now)
     HN.tryOnce("ask.step", HN.Ask.step, now)
+    if HN.Scout ~= nil then HN.tryOnce("scout.step", HN.Scout.step, now) end
     if #Order.pending == 0 then return end
     for i = #Order.pending, 1, -1 do
         local m = Order.pending[i]
@@ -438,6 +444,7 @@ end
 function Order.own(body, rec, st, g, now)
     local o = st.ord
     if o == nil then return false end
+    if o.trip ~= nil then return HN.Scout.own(body, rec, st, g, now) end
     if now - o.at > (Order.LAST[o.k] or 90000) then Order.drop(rec, st) return false end
     if o.k == "help" or o.k == "clear" then g.keep = nil return true end -- (HN_Ask.step has them)
     if o.k == "tend" or o.k == "feed" then return HN.Ask.own(body, rec, st, g, now, o, (Party.front(rec.party.w))) == true end
@@ -524,6 +531,7 @@ function Order.reset()
     for k in pairs(Order.count) do Order.count[k] = 0 end
     Order.said = nil
     HN.Ask.reset()
+    if HN.Scout ~= nil then HN.Scout.reset() end
 end
 
 return Order

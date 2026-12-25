@@ -886,6 +886,7 @@ function Party.score(rec, st, nowMin, x, y)
     local t = trails[p.w]
     if front == nil or t == nil then return 0 end
     if waited(rec, st.pd) or HN.Order.busy(st) then return Party.SCORE end
+    if st.scout ~= nil and st.scout.lines == nil then return Party.SCORE end -- (v0.3.8, seen in game: back from scouting, they stood seven tiles off for two minutes and said nothing)
     if st.pd ~= nil and st.pd <= Party.NEAR and HN.now() - t.movedAt >= (HN.Form.rings(p.w) and Party.RING_MS or Party.IDLE_MS) and not HN.Form.alert(p.w) then return 0 end
     return Party.SCORE
 end

@@ -1501,11 +1501,14 @@ function Goals.leaveBody(rec, st, had)
     end
     st.goal, st.asleep, st.meal, st.treat, st.ill, st.gThinkAt = nil, nil, nil, nil, nil, nil
     st.help, st.tend, st.tended = nil, nil, nil
+    local trip = st.ord ~= nil and st.ord.trip or st.scout ~= nil and st.scout.lines == nil and st.scout.trip or nil -- (v0.3.8)
     st.pk, st.pd, st.pwait = nil, nil, nil -- (v0.2.113)
     st.turn, st.held, st.ease, st.lead, st.callAt = nil, nil, nil, nil, nil -- (v0.3.2)
     st.stride, st.formOff = nil, nil -- (v0.3.3)
     st.ord, st.guns, st.ordSaid = nil, nil, nil -- (v0.3.4)
     st.part, st.partNo, st.outTill, st.tiredAt, st.standSaid = nil, nil, nil, nil, nil -- (v0.3.7)
+    st.scout = nil
+    if trip ~= nil and rec.party ~= nil then HN.tryOnce("scout.parked", HN.Scout.parked, rec, st, trip) end
     st.feud, st.loot = nil, nil -- (v0.2.114)
     if Needs.asleep(rec) then Needs.wake(rec, Needs.now()) end
     Goals.pending[rec.id] = true

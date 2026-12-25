@@ -7431,3 +7431,24 @@ Twice a second everybody says it again. A claim nobody has repeated for a second
 - The test stood still in one place, and Joe said: "normally players move". He was right twice over: people take up a shape by your *steps*, so a test that beams you into a room sees no shape at all. A test has to do what a player does.
 
 **Try it.** In `HN_Stand.lua`, set `Stand.DOUBLE = 0` and press "Hold test" on the Routes page: they all want the same one.
+
+## 279. Somebody who is not there (v0.3.8)
+
+**What we built.** "Scout ahead" is a real trip now. One of them walks 50 tiles out, looks, comes back and tells you what they saw. They are really there the whole time. Nothing is made up.
+
+**How do we count zombies without counting one twice?** The zombie itself is the key of the table:
+
+```lua
+trip.seen[zo[i]] = { zx[i], zy[i] }
+```
+
+In Lua *anything* but nil can be a key, not only numbers and words. Seen ten times, it is still one entry, and the entry holds where it was last. At the end we count the entries. No list to search, no "have I had this one?".
+
+**The report is built from the same table.** "Three zombies, east of here" is the number of entries, and the middle of all their places seen from where you stand *now*. So if you have walked on while they were gone, the direction is still right.
+
+**What went wrong.**
+- The first scout came back. The second walked up to three zombies with a bat and died. The code did what I had written: go there. I had not written what scouting *is*: look without being noticed. Now they stop at a distance, creep, and leave when something comes after them.
+- One came back, stopped seven tiles off, and said nothing for two and a half minutes. Both halves were right by themselves: "within seven tiles counts as together" and "tell it within six". Between six and seven there was a hole, and she stood in it. When two rules hand over to each other, check that their edges meet.
+- Somebody else read the code and found seven more. Five of them were the same mistake: the report hung on the order, and there are many ways for an order to end. A new order, the ground no longer loaded, a friend who told first. If something has to survive, ask "who can throw this away?" and go through all of them.
+
+**Try it.** In `HN_Scout.lua`, set `Scout.SHY = 0` and press "Scout test" on the Routes page: they turn round at the first zombie they see.

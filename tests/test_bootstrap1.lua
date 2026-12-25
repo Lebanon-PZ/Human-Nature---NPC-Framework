@@ -1124,7 +1124,7 @@ local function startSession()
     package.loaded["HumanNature/HN_Give"] = nil -- (v0.2.112: giving)
     package.loaded["HumanNature/HN_Tend"] = nil -- (v0.2.112: treating somebody else)
     package.loaded["HumanNature/HN_Party"] = nil -- (v0.2.113: together)
-    package.loaded["HumanNature/HN_Pace"], package.loaded["HumanNature/HN_Turns"], package.loaded["HumanNature/HN_Form"], package.loaded["HumanNature/HN_Left"], package.loaded["HumanNature/HN_Way"], package.loaded["HumanNature/HN_Order"], package.loaded["HumanNature/HN_Ask"], package.loaded["HumanNature/HN_Role"], package.loaded["HumanNature/HN_Stand"] = nil, nil, nil, nil, nil, nil, nil, nil, nil -- (v0.3.2: keeping pace; doors; v0.3.3: shapes)
+    package.loaded["HumanNature/HN_Pace"], package.loaded["HumanNature/HN_Turns"], package.loaded["HumanNature/HN_Form"], package.loaded["HumanNature/HN_Left"], package.loaded["HumanNature/HN_Way"], package.loaded["HumanNature/HN_Order"], package.loaded["HumanNature/HN_Ask"], package.loaded["HumanNature/HN_Role"], package.loaded["HumanNature/HN_Scout"], package.loaded["HumanNature/HN_Stand"] = nil, nil, nil, nil, nil, nil, nil, nil, nil, nil -- (v0.3.2: keeping pace; doors; v0.3.3: shapes)
     package.loaded["HumanNature/HN_Feud"] = nil -- (v0.2.114: falling out)
     package.loaded["HumanNature/HN_House"] = nil -- (v0.2.115: sharing a home)
     package.loaded["HumanNature/HN_Chat"] = nil -- (v0.2.116: talking to each other)
@@ -36131,6 +36131,326 @@ local function section153()
         H.expect(q:getPrimaryHandItem() == nil and q:getSecondaryHandItem() == nil, "a body let go of has nothing in its hands")
     end
 end
+-- 154. v0.3.8: scouting is a trip (HN_Scout)
+---------------------------------------------------------------------------
+local function section154()
+    live = {}
+    for i = #zombieList, 1, -1 do zombieList[i] = nil end
+    playerInvisible, playerGod, playerDown = false, false, nil
+    worldHours, timeOfDay = 12, 12
+    placePlayer(39000.5, 39000.5)
+    HN = startSession()
+    HN.Grey.exact = true
+    local RT, P, O, A, F, T, S, G, Go, B, W, Fi, Fl = HN.RT, HN.Party, HN.Order, HN.Ask, HN.Form, HN.Stand, HN.Store, HN.Grudge, HN.Goals, HN.Body, HN.Walk, HN.Fight, HN.Flee
+    HN.Stance.ON, HN.Role.ON = false, true
+    local clock = HN.now() + 1000
+    local keep = { HN.now, getCell, B.isStandable, Go.go, W.halt, W.go, getSpecificPlayer, ZombRand, HN.Talk.say, B.isAlive, addSound, Fl.zombies, Fl.knows, Fi.weapon, Fi.stands, B.setPace, HN.Way.stepTo, HN.Pressure.carries, HN.Sound.make, W.asDoor }
+    HN.now = function() return clock end
+    B.isAlive = function() return true end
+    ZombRand = function(a, b) if b ~= nil then return a end return 0 end
+    addSound = function() end
+    HN.Sound.make = function() end
+    HN.Way.stepTo = function() return false end
+    local said, walks = {}, {}
+    HN.Talk.say = function(id, _, key) said[#said + 1] = id .. " " .. key return true end
+    -- a house: x under 39005 is a room, a door between 39004 and 39005 at y 39000, wall beside it
+    local doors = false
+    local function square(x, y, z)
+        local r = doors and x <= 39004 and x >= 38990 and { getBuilding = function() return nil end } or nil
+        return { x = x, y = y, getX = function() return x end, getY = function() return y end, getZ = function() return z end, getRoom = function() return r end, getBuilding = function() return nil end, HasTree = function() return false end,
+            isBlockedTo = function(_, o) return doors and math.min(x, o.x) == 39004 and x ~= o.x and y ~= 39000 end, isHoppableTo = function() return false end,
+            getDoorTo = function(_, o) if doors and math.min(x, o.x) == 39004 and x ~= o.x and y == 39000 then return "door" end return nil end }
+    end
+    W.asDoor = function(d) return d end
+    getCell = function() return H.java("IsoCell", { getGridSquare = function(_, x, y, z) return square(x, y, z) end }) end
+    B.isStandable = function() return true end
+    B.setPace = function() end
+    local you = { x = 39000.5, y = 39000.5, runs = false, moves = false }
+    local player = H.java("IsoPlayer", { getX = function() return you.x end, getY = function() return you.y end, getZ = function() return 0 end, isDead = function() return false end, getUsername = function() return "" end, isAsleep = function() return false end,
+        isPlayerMoving = function() return you.moves end, isSprinting = function() return false end, isRunning = function() return you.runs end, isSneaking = function() return false end, getDotWithForwardDirection = function() return 1 end,
+        getForwardDirectionX = function() return 1 end, getForwardDirectionY = function() return 0 end, getVehicle = function() return nil end, getCurrentSquare = function() return square(math.floor(you.x), math.floor(you.y), 0) end })
+    getSpecificPlayer = function() return player end
+    HN.Stance.testYou = { hp = 100, weapon = "bat" }
+    local who = G.key(player)
+    local l = {}
+    for i = 1, 4 do
+        local rec = { id = S.newId() }
+        HN.Look.newLook(rec); HN.Look.newName(rec)
+        rec.x, rec.y, rec.z, rec.born, rec.prof, rec.tr = 39000, 39000, 0, 7, "none", {}
+        S.add(rec)
+        local s = { x = 39000.5, y = 39000.5 }
+        local body = H.java("IsoZombie", { getX = function() return s.x end, getY = function() return s.y end, getZ = function() return 0 end, isDead = function() return false end, faceLocationF = function(_, x9, y9) s.look = { x9, y9 } end, setVariable = function() end,
+            getForwardDirectionX = function() return 1 end, getForwardDirectionY = function() return 0 end, getCurrentSquare = function() return square(math.floor(s.x), math.floor(s.y), 0) end, getCurrentStateName = function() return "ZombieIdleState" end, getTarget = function() return nil end })
+        RT.bodies[rec.id] = body
+        l[i] = { rec = rec, body = body, st = RT.walkState(rec.id), s = s, id = rec.id }
+    end
+    Go.go = function(b, r, st, g, x, y) r.goalX, r.goalY = x, y; walks[r.id] = { x, y } end
+    W.go = function(b, r, st, x, y) r.goalX, r.goalY = x, y; walks[r.id] = { x, y } end
+    W.halt = function(b, r) r.goalX, r.goalY = nil, nil end
+    local dead, sees = {}, true
+    Fl.zombies = function()
+        local x, y, z, o = {}, {}, {}, {}
+        for i, q in ipairs(dead) do x[i], y[i], z[i], o[i] = q.x, q.y, 0, q.o end
+        return #dead, x, y, z, o
+    end
+    Fl.knows = function() return sees end
+    Fi.weapon = function() return { name = "bat" } end
+    local stands = true
+    Fi.stands = function() return stands, 1 end
+    HN.Pressure.carries = function() return 2 end
+    local function zombie(x, y, target)
+        local q = { x = x, y = y, target = target }
+        q.o = H.java("IsoZombie", { getX = function() return q.x end, getY = function() return q.y end, getZ = function() return 0 end, isDead = function() return q.dead == true end, getCurrentSquare = function() return square(math.floor(q.x), math.floor(q.y), 0) end, getTarget = function() return q.target end })
+        dead[#dead + 1] = q
+        return q
+    end
+    local C = HN.Scout
+    local keep2 = { RT.edgeDist, B.findFreeSquare, getWorld, B.faceLocationF, HN.Grey.over }
+    local edge, houses, free = 74, {}, true
+    RT.edgeDist = function(x, y) return edge - math.max(math.abs(x - 39000), math.abs(y - 39000)) end
+    B.findFreeSquare = function(x, y, z) if not free then return nil end return square(x, y, z) end
+    getWorld = function() return H.java("IsoWorld", { getMetaGrid = function() return H.java("IsoMetaGrid", { getBuildingsIntersecting = function(_, x, y, w, h, out)
+        for _, d in ipairs(houses) do if d.x + 8 >= x and d.x <= x + w and d.y + 8 >= y and d.y <= y + h then out.put(d.def) end end end }) end }) end
+    local al0, gt0 = ArrayList, getText
+    getText = function(k) return k end
+    ArrayList = { new = function() local o = {} return { put = function(v) o[#o + 1] = v end, size = function() return #o end, get = function(_, i) return o[i + 1] end } end }
+    local function house(x, y, ...)
+        local names = { ... }
+        houses[#houses + 1] = { x = x, y = y, def = H.java("BuildingDef", { getX = function() return x end, getX2 = function() return x + 8 end, getY = function() return y end, getY2 = function() return y + 8 end,
+            getRooms = function() return { size = function() return #names end, get = function(_, i) return { getName = function() return names[i + 1] end } end } end }) }
+    end
+    local function clean(n)
+        clock = clock + 900000
+        O.reset(); P.reset(); F.reset(); T.reset()
+        said, walks, dead, sees, houses, edge, free = {}, {}, {}, true, {}, 74, true
+        you.x, you.y, you.runs, you.moves = 39000.5, 39000.5, false, false
+        for i = 1, 4 do
+            local p = l[i]
+            p.rec.party = i <= n and { w = who, at = HN.Places.now(), why = "love" } or nil
+            p.rec.pe = { trust = 60, kindness = 60, caution = 50, loner = 50, nerve = 60 - i, temper = 45, pride = 50, loyalty = 50, ambition = 50, honesty = 50 }
+            p.rec.gr, p.rec.hp, p.rec.goalX, p.rec.gNo, p.rec.met, p.rec.inv = nil, nil, nil, nil, nil, nil
+            for k in pairs(p.st) do p.st[k] = nil end
+            p.st.ppl, p.st.seesPlayer = {}, true
+            p.s.x, p.s.y = 39000.5 - i, 39000.5
+            for _ = 1, 3 do G.deed(p.rec, who, "saved") end
+            p.g = { name = "company", goal = Go.byName.company }
+            p.st.goal = p.g
+        end
+        P.touch(); P.trail(clock); you.x = 39001.6; P.trail(clock)
+    end
+    -- they walk where they are told, two tiles a second; you see them (and they you) within 20 tiles
+    local far, blocked = 0, false
+    local function run(sec, each)
+        for i = 1, sec * 4 do
+            clock = clock + 250
+            P.trail(clock)
+            for k = 1, 4 do
+                local p = l[k]
+                if p.rec.party ~= nil then
+                    local d = math.sqrt(HN.dist2(p.s.x, p.s.y, you.x, you.y))
+                    p.st.seesPlayer = d <= 20
+                    p.st.pd = d <= 20 and d or nil
+                    if p.rec.goalX ~= nil and not blocked then
+                        local dx, dy = p.rec.goalX + 0.5 - p.s.x, p.rec.goalY + 0.5 - p.s.y
+                        local r = math.sqrt(dx * dx + dy * dy)
+                        if r <= 0.6 then p.s.x, p.s.y, p.rec.goalX, p.rec.goalY = p.rec.goalX + 0.5, p.rec.goalY + 0.5, nil, nil else p.s.x, p.s.y = p.s.x + dx / r * 0.5, p.s.y + dy / r * 0.5 end
+                    end
+                    if i % 4 == 0 and not Go.busy(p.st) then P.follow(p.body, p.rec, p.st, p.g, clock) end
+                    if C.away(p.st) then far = math.max(far, p.s.x - 39000.5) end
+                end
+            end
+            O.step(clock)
+            if each then each() end
+        end
+    end
+    local function away() local o = {} for i = 1, 4 do if C.away(l[i].st) then o[#o + 1] = i end end return o end
+    local function told(what) for i = 1, #said do if string.find(said[i], "HNT_" .. what .. "_", 1, true) then return true end end return false end
+    -- (one step of the scan sees what is near them only)
+    Fl.knows = function(st, _, x, y) for i = 1, 4 do if l[i].st == st then return sees and HN.dist2(l[i].s.x, l[i].s.y, x, y) <= 400 end end return false end
+
+    clean(3); far = 0
+    house(39045, 39004, "gasstore", "bathroom"); house(39052, 38990, "bedroom", "kitchen"); house(39055, 38995, "bedroom"); house(39004, 39004, "policeoffice")
+    zombie(39040, 39012, nil); zombie(39068, 39003, nil); zombie(39069, 39004, nil); zombie(39058, 39060, nil)
+    l[4].st.ppl, l[1].st.ppl = {}, {}
+    O.speak(player, "ahead", false); run(4)
+    local w9 = away()
+    H.expect(#w9 == 1, "scout ahead: one of three goes (" .. #w9 .. ")")
+    local i9 = w9[1] or 1
+    H.expect(l[i9].st.ord ~= nil and l[i9].st.ord.trip.far == 50 and l[i9].st.ord.x > 39050, "about 50 tiles out, the way you face")
+    F.ON = true; F.think(who, clock)
+    H.expect(F.groups[who] ~= nil and #F.groups[who].ids == 2, "(no longer in the shape of those beside you)")
+    local o9 = i9 == 1 and 2 or 1
+    T.groups[who] = { claims = {}, till = clock + 99, odds = 0 }
+    H.expect(T.steady(l[o9].rec, l[o9].st, clock) == true and T.steady(l[i9].rec, l[i9].st, clock) == false, "(and nobody stands with them out there)")
+    T.groups[who] = nil
+    l[i9].st.ppl[l[o9].id] = { at = clock + 99999, x = 39000, y = 39000 }
+    run(20, function() if C.away(l[i9].st) and l[i9].s.x > 39045 then l[i9].st.ppl.x9 = nil end end)
+    l[i9].st.ppl[l[4].id] = { at = clock + 99999, x = 39060, y = 39000 }
+    run(60)
+    H.expect(far >= 46, "and they really go there (" .. HN.round(far) .. ")")
+    H.expect(not C.away(l[i9].st) and l[i9].st.scout == nil and HN.dist2(l[i9].s.x, l[i9].s.y, you.x, you.y) <= 36, "they come back to you")
+    H.expect(told("scoutdead") and told("scoutperson") and not told("scoutpeople") and told("scoutplace") and not told("scoutearly"), "and tell: the dead, somebody they saw, the place (" .. table.concat(said, ", ") .. ")")
+    H.expect(O.last[l[i9].id].what == "told" and C.count.told == 1, "(once)")
+
+    -- what is in it
+    local function text(trip) local r = C.lines(trip, 39000, 39000) local o = {} for i = 1, #r do o[i] = r[i][1] .. (r[i][2].count and " " .. r[i][2].count or "") .. (r[i][2].way and " " .. r[i][2].way or "") .. (r[i][2].found and " " .. r[i][2].found or "") end return table.concat(o, "; ") end
+    local function some(n, x, y) local o = {} for i = 1, n do o[i] = { x, y } end return o end
+    local real = getText
+    getText = function(k, a9, b9) return (string.gsub(k, "IGUI_HNT_", "")) .. (a9 and "<" .. a9 .. ">" or "") .. (b9 and "<" .. b9 .. ">" or "") end
+    H.expect(text({ seen = {}, ppl = {}, kinds = {} }) == "scoutclear; scoutempty", "nothing there: they say so (" .. text({ seen = {}, ppl = {}, kinds = {} }) .. ")")
+    H.expect(text({ seen = some(1, 39050, 39000), ppl = {} }) == "scoutone way_e", "one, and which way from you")
+    H.expect(text({ seen = some(4, 39000, 38950), ppl = {} }) == "scoutdead count_4 way_n", "a few: exactly")
+    H.expect(text({ seen = some(13, 39000, 38950), ppl = {} }) == "scoutdead count_about<15> way_n", "more: roughly (" .. text({ seen = some(13, 39000, 38950), ppl = {} }) .. ")")
+    H.expect(text({ seen = some(40, 39000, 38950), ppl = {} }) == "scoutmany way_n", "a crowd: nobody counts it")
+    H.expect(text({ seen = {}, ppl = {}, why = "noway" }) == "scoutnoway", "no way through: that, and not that it is clear")
+    H.expect(text({ seen = some(9, 39050, 39000), ppl = some(2, 38950, 39000), why = "hot", kinds = { { kind = "gas", n = 1 }, { kind = "house", n = 3 }, { kind = "office", n = 1 } } }) == "scoutearly; scoutdead count_about<10> way_e; scoutpeople count_2 way_w; scoutplace found_and<found_gas><found_houses>", "all of it (" .. text({ seen = some(9, 39050, 39000), ppl = some(2, 38950, 39000), why = "hot", kinds = { { kind = "gas", n = 1 }, { kind = "house", n = 3 }, { kind = "office", n = 1 } } }) .. ")")
+    getText = real
+
+    -- only what they saw
+    clean(1); zombie(39058, 39030, nil); O.speak(player, "ahead", false); run(80)
+    H.expect(told("scoutclear") and not told("scoutone"), "one they never saw is not in the report")
+    clean(1); local q9 = zombie(39030, 39004, nil); O.speak(player, "ahead", false); run(80)
+    H.expect(told("scoutone"), "one they walked by on the way is")
+
+    -- too hot
+    clean(1); far = 0; for i = 1, 12 do zombie(39040 + i * 0.5, 39000 + i, nil) end
+    O.speak(player, "ahead", false); run(60)
+    H.expect(far > 12 and far < 32 and (told("scoutearly") or told("scoutshy")) and told("scoutdead"), "a dozen of the dead in the way: they turn round before them, and say so (" .. HN.round(far) .. ")")
+    clean(1); far = 0; for i = 1, 3 do zombie(39040, 38998 + i, nil) end house(39009, 38997, "policeoffice")
+    local quiet = nil; local sq0 = B.setQuiet; B.setQuiet = function(_, on) quiet = quiet or on end
+    O.speak(player, "ahead", false); run(60)
+    H.expect(far > 21 and far < 27 and told("scoutdead") and told("scoutshy") and not told("scoutempty") and not told("scoutplace") and not told("scoutearly") and quiet == true, "three standing about: they creep, stop at a distance, look, and come back (" .. HN.round(far) .. ", " .. table.concat(said, ", ") .. ")")
+    clean(1); far = 0; for i = 1, 3 do zombie(39045, 39012 + i * 2, l[1].body) end
+    O.speak(player, "ahead", false); run(60)
+    H.expect(far < 45 and told("scoutdead"), "three after them: back, and no look round first (" .. HN.round(far) .. ")")
+    B.setQuiet = sq0
+    clean(1); O.speak(player, "ahead", false); run(29, function() if l[1].st.ord and l[1].st.ord.phase == "look" and #dead == 0 then zombie(l[1].s.x + 12, l[1].s.y, l[1].body) end end)
+    H.expect(#dead == 1 and l[1].st.ord ~= nil and l[1].st.ord.phase == "back" and l[1].st.ord.trip.kinds == nil, "one comes for them while they look round: that is that")
+    clean(1); far = 0; l[1].rec.pe.nerve = 100; for i = 1, 2 do zombie(39040, 39000 + i, nil) end
+    O.speak(player, "ahead", false); run(80)
+    H.expect(far > 45, "a cool one goes on by two (" .. HN.round(far) .. ")")
+    do
+        clean(1); O.speak(player, "ahead", false); run(8)
+        local v = 0
+        for i = 1, #HN.Pressure.more do HN.Pressure.more[i](l[1].body, l[1].rec, l[1].st, clock, function(a) v = v + a end) end
+        H.expect(v <= -5, "out there a fight is worth little to them (" .. v .. ")")
+    end
+    clean(1); O.speak(player, "ahead", false); run(12); l[1].st.fleeing = true; run(1); l[1].st.fleeing = nil
+    H.expect(l[1].st.ord ~= nil and l[1].st.ord.phase == "back", "they had to run: enough seen, back to you")
+    clean(1); O.speak(player, "ahead", false); run(12); for _, q in ipairs({ 12, 13, 14 }) do HN.Health.wound(l[1].rec, q, "dw") end; run(2)
+    H.expect(l[1].st.ord ~= nil and l[1].st.ord.phase == "back" and l[1].st.ord.trip.why == "hurt", "badly hurt: back")
+
+    -- no way there
+    clean(1); O.speak(player, "ahead", false); run(4); blocked = true; run(1); l[1].rec.goalX = nil
+    run(30, function() l[1].rec.goalX = nil end); blocked = false; run(10)
+    H.expect(not C.away(l[1].st) and told("scoutnoway"), "no way through: they say so (" .. table.concat(said, ", ") .. ")")
+    clean(1); O.speak(player, "ahead", false); run(20); blocked = true; run(12, function() if l[1].st.ord and l[1].st.ord.phase == "out" then l[1].rec.goalX = nil end end); blocked = false
+    H.expect(l[1].st.ord ~= nil and l[1].st.ord.phase ~= "out" and l[1].st.ord.trip.why == nil, "most of the way there and no further: they look round from there")
+
+    -- you do not wait for them
+    clean(1); O.speak(player, "ahead", false); run(25)
+    H.expect(C.away(l[1].st), "(out)")
+    for i = 1, 40 do you.y = you.y + 1.2 P.trail(clock) end
+    run(110)
+    H.expect(HN.dist2(l[1].s.x, l[1].s.y, you.x, you.y) <= 100 and not told("lostyou") and told("scoutclear") and l[1].rec.party.lost == nil, "you went on another way: they follow your steps from where you were, and then tell (" .. HN.round(math.sqrt(HN.dist2(l[1].s.x, l[1].s.y, you.x, you.y))) .. " tiles off, " .. table.concat(said, ", ") .. ")")
+    clean(1); O.speak(player, "ahead", false); run(12); you.x = 39045; P.trail(clock); run(2)
+    H.expect(not C.away(l[1].st), "you are past them: no more scouting")
+    clean(1); zombie(39025, 39004, nil); O.speak(player, "ahead", false); run(12)
+    O.speak(player, "with", true); run(12)
+    H.expect(not C.away(l[1].st) and told("scoutone"), "called back half way: they come, and tell what they have seen so far (" .. table.concat(said, ", ") .. ")")
+    clean(1); O.speak(player, "ahead", false); run(4); O.speak(player, "with", false); run(6)
+    H.expect(#said <= 2 and not told("scoutclear") and l[1].st.scout == nil, "called back at once: nothing to tell")
+
+    -- found by somebody else, reading the code (seven of them)
+    clean(1); for i = 1, 3 do zombie(39040, 38998 + i, nil) end
+    O.speak(player, "ahead", false); run(4); O.speak(player, "quiet", false); far = 0; run(60)
+    H.expect(far < 27 and told("scoutdead"), "no guns, right after: they go on as a scout, and still tell (" .. HN.round(far) .. ")")
+    clean(1); zombie(39025, 39004, nil); O.speak(player, "ahead", false); run(12); clock = clock + 250
+    local wo0 = HN.Ask.would; HN.Ask.would = function() return true end
+    HN.Ask.take({ id = l[1].id, who = who, k = "tend", at = clock }, l[1].rec, l[1].body, l[1].st, clock)
+    HN.Ask.would = wo0
+    H.expect(l[1].st.scout ~= nil and l[1].st.ord ~= nil and l[1].st.ord.k == "tend", "patch me up, on the way: what they saw is not forgotten")
+    clean(1); O.speak(player, "ahead", false); run(4); l[1].s.x = 39012; run(1); l[1].s.x = 38995; run(1)
+    H.expect(C.away(l[1].st), "their way out leads back past you, and you have not moved: they go all the same")
+    clean(1); house(39020, 39000, "gasstore"); zombie(39012, 39004, nil); zombie(39012, 39005, nil); O.speak(player, "ahead", false); run(20)
+    H.expect(told("scoutdead") and not told("scoutempty"), "stopped beside you in the middle of town: they do not say that nothing is built there (" .. table.concat(said, ", ") .. ")")
+    do
+        clean(1); zombie(39030, 39010, nil); l[1].rec.pe.nerve = 90
+        local fast, crept = 0, false
+        local sp0, sq0 = P.setPace, B.setQuiet
+        P.setPace = function(b, st, g, w) if (l[1].st.ord or {}).near ~= nil and l[1].st.ord.near > 0 and st == l[1].st then fast = math.max(fast, w) end return sp0(b, st, g, w) end
+        B.setQuiet = function(_, on) crept = crept or on end
+        O.speak(player, "ahead", false); run(12, function() you.x = you.x + 0.35 end)
+        P.setPace, B.setQuiet = sp0, sq0
+        H.expect(crept and fast == 0, "you walk along behind: with the dead about they creep, and do not run and creep at once (" .. tostring(crept) .. ", " .. fast .. ")")
+    end
+    -- you go off the other way: no ground under them any more
+    clean(1); zombie(39025, 39004, nil); O.speak(player, "ahead", false); run(20)
+    edge = 50; run(1)
+    H.expect(l[1].st.ord ~= nil and l[1].st.ord.phase == "back", "the edge of the loaded ground comes near: they turn round")
+    l[1].rec.x, l[1].rec.y, l[1].rec.z = l[1].s.x, l[1].s.y, 0
+    local x0 = l[1].rec.x
+    Go.leaveBody(l[1].rec, l[1].st, false); C.nearer(l[1].rec, l[1].st)
+    H.expect(l[1].st.scout ~= nil and l[1].st.pk.n >= 1 and l[1].rec.x < x0 - 10 and l[1].rec.x > 39001, "no body any more: what they saw is kept, and they are a little nearer to you next (" .. HN.round(x0 - l[1].rec.x) .. ")")
+    local b0 = RT.bodies[l[1].id]
+    RT.bodies[l[1].id] = nil; for _ = 1, 8 do clock = clock + 250 O.step(clock) end
+    H.expect(l[1].st.scout ~= nil and C.on[l[1].id] == true, "(as long as they have none)")
+    RT.bodies[l[1].id] = b0; edge = 74; l[1].s.x, l[1].s.y = l[1].rec.x, l[1].rec.y; l[1].st.goal = l[1].g; run(40)
+    H.expect(told("scoutone"), "and there again they come and tell")
+
+    -- (seen in game: back, and seven tiles off for two minutes without a word)
+    clean(1); l[1].st.scout = { trip = { seen = {}, ppl = {}, hx = 39000, hy = 39000 }, at = clock }; l[1].st.pd = 6.8; clock = clock + 60000
+    H.expect(P.score(l[1].rec, l[1].st, 0, 0, 0) == P.SCORE, "something to tell: they come to you with it")
+    l[1].st.scout = nil
+    H.expect(P.score(l[1].rec, l[1].st, 0, 0, 0) == 0, "(nothing to tell: their own business)")
+
+    -- talking with them; two who go; nobody hears the end of it
+    clean(1); O.speak(player, "ahead", false); run(25)
+    local say0 = HN.Talk.say
+    HN.Talk.say = function() return false end
+    run(45)
+    H.expect(l[1].st.scout ~= nil, "(you are talking with them: it waits)")
+    HN.Talk.say = say0; run(12)
+    H.expect(told("scoutclear"), "and comes after")
+    local sc0 = HN.Role.SCOUTS
+    HN.Role.SCOUTS = { 1, 3 }
+    clean(4); O.speak(player, "ahead", false); run(4); w9 = away()
+    HN.Role.SCOUTS = sc0
+    H.expect(#w9 == 2 and l[w9[1]].st.ord.trip.mates == l[w9[2]].st.ord.trip.mates and HN.dist2(l[w9[1]].st.ord.x, l[w9[1]].st.ord.y, l[w9[2]].st.ord.x, l[w9[2]].st.ord.y) >= 9, "two who go: one trip, a little apart (" .. #w9 .. ")")
+    run(90)
+    local n9 = 0 for i = 1, #said do if string.find(said[i], "scoutclear", 1, true) then n9 = n9 + 1 end end
+    H.expect(n9 == 1 and l[w9[1]].st.scout == nil and l[w9[2]].st.scout == nil, "and one of them tells (" .. n9 .. ")")
+    -- one is hurt and back early; the other one saw something
+    HN.Role.SCOUTS = { 1, 3 }
+    clean(4); zombie(39060, 39014, nil); O.speak(player, "ahead", false); run(4); w9 = away(); HN.Role.SCOUTS = sc0
+    for _, q in ipairs({ 12, 13, 14 }) do HN.Health.wound(l[w9[1]].rec, q, "dw") end
+    run(16)
+    H.expect(not told("scouthurt"), "one of two is back early: they wait for the other")
+    run(80)
+    H.expect(told("scouthurt") and told("scoutone"), "and what both have to tell is told (" .. table.concat(said, ", ") .. ")")
+    clean(1); O.speak(player, "ahead", false); run(20); P.leave(l[1].rec, "test", true); run(2)
+    H.expect(l[1].st.scout == nil and l[1].st.ord == nil and C.on[l[1].id] == nil, "they part from you: nothing is left over")
+
+    -- no ground for it
+    clean(1); edge = 40; O.speak(player, "ahead", false); run(4)
+    H.expect(l[1].st.ord ~= nil and l[1].st.ord.trip == nil, "no ground that way: a few tiles on, as before")
+    clean(1); edge = 60; O.speak(player, "ahead", false); run(4)
+    H.expect(l[1].st.ord ~= nil and l[1].st.ord.trip ~= nil and l[1].st.ord.trip.far == 35, "less ground: as far as there is (" .. tostring(l[1].st.ord and l[1].st.ord.trip and l[1].st.ord.trip.far) .. ")")
+    H.expect(C.plan(who, 39000, 39000, 1, 1, 0, 1) == nil, "nor from upstairs")
+    H.expect(C.kind({ getRooms = function() return { size = function() return 2 end, get = function(_, i) return { getName = function() return i == 0 and "office" or "PoliceStorage" end } end } end }) == "police", "a building is what its most telling room says")
+
+    local wrong = nil
+    for k in pairs(HN.disabled) do for _, n in ipairs({ "scout", "stand", "ask", "form", "order", "party", "fight" }) do if string.find(k, n, 1, true) then wrong = k end end end
+    H.expect(wrong == nil, "nothing failed along the way (" .. tostring(wrong) .. ")")
+    F.ON = false
+    ArrayList, getText = al0, gt0
+    RT.edgeDist, B.findFreeSquare, getWorld = keep2[1], keep2[2], keep2[3]
+    HN.now, getCell, B.isStandable, Go.go, W.halt, W.go, getSpecificPlayer, ZombRand, HN.Talk.say, B.isAlive, addSound, Fl.zombies, Fl.knows, Fi.weapon, Fi.stands, B.setPace, HN.Way.stepTo, HN.Pressure.carries, HN.Sound.make, W.asDoor = unpack(keep)
+    HN.Stance.testYou = nil
+    for i = 1, 4 do RT.bodies[l[i].id] = nil S.remove(l[i].id) end
+    timeOfDay = nil
+    HN.removeAll()
+end
 local ok98, err98 = pcall(section98)
 playerBump = { vars = {} }
 playerDown = nil
@@ -36291,6 +36611,9 @@ H.expect(ok152, "section 152 ran to the end (" .. tostring(err152) .. ")")
 local ok153, err153 = pcall(section153)
 if HN.Defend ~= nil then HN.Defend.testHostile = nil end
 H.expect(ok153, "section 153 ran to the end (" .. tostring(err153) .. ")")
+local ok154, err154 = pcall(section154)
+if HN.Defend ~= nil then HN.Defend.testHostile = nil end
+H.expect(ok154, "section 154 ran to the end (" .. tostring(err154) .. ")")
 end)()
 
 H.done()

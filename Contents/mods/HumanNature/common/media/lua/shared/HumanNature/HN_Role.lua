@@ -255,6 +255,7 @@ function Role.next(m, now)
     local q = m.others ~= nil and table.remove(m.others, 1) or nil
     if q == nil then return false end
     q.others, q.at, q.miss = m.others, now + 600, nil
+    if m.trip ~= nil then q.trip, q.gx, q.gy, q.door = m.trip, m.gx, m.gy, nil end -- (v0.3.8)
     HN.Order.pending[#HN.Order.pending + 1] = q
     return true
 end

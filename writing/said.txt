@@ -262,6 +262,75 @@ words takeover
   sweet  I know. I know. But we have to go. Stay with me.
   sweet  We'll get through this together. Come with me.
 
+# Back from scouting ahead (v0.3.8). A few of these, one after the other: what made them turn back,
+# the dead, people, the place.
+
+words scoutclear
+  rough  I looked. No zombies. You're welcome.
+  rough  Nothing dead walking around up there.
+  plain  I'm back. I didn't see any zombies.
+  plain  It looks clear up there. No zombies.
+  sweet  Good news. I didn't see a single zombie.
+  sweet  I'm back! It's quiet up there. No zombies.
+
+words scoutone
+  rough  One zombie, {way} of here. That's all.
+  plain  I saw one zombie, {way} of here.
+  sweet  There's just one zombie, {way} of here.
+
+words scoutdead
+  rough  I counted {count} zombies. Most of them {way} of here.
+  rough  There are {count} zombies up there, {way} of here.
+  plain  I saw {count} zombies, most of them {way} of here.
+  plain  I counted {count} zombies, {way} of here.
+  sweet  Be careful. I counted {count} zombies, {way} of here.
+  sweet  Please be careful. There are {count} zombies {way} of here.
+
+words scoutmany
+  rough  Too many zombies to count, {way} of here. Forget it.
+  plain  There's a whole crowd of zombies {way} of here.
+  sweet  There are so many zombies {way} of here. Please, not that way.
+
+words scoutshy
+  rough  I didn't go any closer. I'm not stupid.
+  plain  I looked from a distance and didn't go closer.
+  sweet  I didn't dare go any closer than that.
+
+words scoutearly
+  rough  I had to turn back. It got too hot.
+  plain  I turned back early. There were too many of them.
+  sweet  I'm sorry, I had to turn back. It wasn't safe.
+
+words scouthurt
+  rough  I turned back. I'm in bad shape.
+  plain  I had to turn back. I'm hurt.
+  sweet  I'm sorry, I couldn't go on. I'm hurt.
+
+words scoutnoway
+  rough  There's no way through over there.
+  plain  I couldn't get through that way.
+  sweet  I tried, but there's no way through.
+
+words scoutperson
+  rough  And there's somebody out there, {way} of here.
+  plain  I saw one other person, {way} of here.
+  sweet  And I saw somebody, {way} of here. A living person!
+
+words scoutpeople
+  rough  We've got company. I saw {count} people, {way} of here.
+  plain  There are people too. I saw {count}, {way} of here.
+  sweet  And I saw people! I counted {count}, {way} of here.
+
+words scoutplace
+  rough  I saw {found} up there, if you care.
+  plain  I saw {found} up there.
+  sweet  Oh, and I saw {found} up there.
+
+words scoutempty
+  rough  No buildings up there. Nothing.
+  plain  There aren't any buildings up there.
+  sweet  There's nothing built up there, just open ground.
+
 words reloading
   rough  Reloading! Cover me!
   rough  I'm out! Keep them off me!

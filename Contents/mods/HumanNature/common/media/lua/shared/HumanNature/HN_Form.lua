@@ -363,7 +363,7 @@ function Form.think(w, now)
     local ids = {}
     for i = 1, #l do
         local o, b = Store.get(l[i]), HN.RT.bodies[l[i]]
-        if o ~= nil and b ~= nil and o.party.lost == nil and o.party.stay == nil and not HN.RT.walkState(l[i]).asleep then ids[#ids + 1] = l[i] end
+        if o ~= nil and b ~= nil and o.party.lost == nil and o.party.stay == nil and not HN.RT.walkState(l[i]).asleep and not (HN.Scout ~= nil and HN.Scout.away(HN.RT.walkState(l[i]))) then ids[#ids + 1] = l[i] end
     end
     if #ids == 0 then Form.groups[w] = nil return end
     local g = Form.groups[w]

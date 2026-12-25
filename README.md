@@ -1,4 +1,4 @@
-# Human Nature (v0.3.7)
+# Human Nature (v0.3.8)
 
 Stage 1 (Walkers), first two pieces. Bootstrap 1: spawn, look, walk, doors, save and reload. Bootstrap 2: windows, low fences, stairs, keeping away from zombies. Single player only. Fresh saves only. Built and checked against game 42.23.0.
 
@@ -275,7 +275,9 @@ Who does what (v0.3.6, `tactics-plan.md` T4; `HN_Role.lua`): in a group each per
 
 Standing together (v0.3.7, `tactics-plan.md` T5; `HN_Stand.lua`): with zombies on somebody of a group, those with nothing on them go in for them, each for a different one; whether it can be held is judged for all of them together, and everybody's own nerve still has the last word. Indoors with the dead beyond a door, one stands in the way in and the others behind. The worn out change places with the fresh, somebody reloading or being bound is covered, and guns stay quiet while hand weapons will do. Nobody goes into more than one and a half times what they can carry between them; when you run, they run. Cost: nothing with no zombies near; else twice a second for each group, one pass over the zombies already listed.
 
-Loaded line: `[HumanNature] loaded v0.3.7`.
+Scouting is a trip (v0.3.8; `HN_Scout.lua`): "scout ahead" sends one of them (two from five people on) about 50 tiles the way you face, out of your sight. They look round, come back, go by your tracks if you have moved on, and tell what they saw and nothing else: how many zombies and which way, people, what kind of place it is. They stop at a distance from zombies and creep, turn back when it gets too hot or they are hurt, and do not fight unless they must. Test: "Scout test" on the Routes page.
+
+Loaded line: `[HumanNature] loaded v0.3.8`.
 
 Everything below this line was written for the 0.1 builds (walking, doors, sight, sound) and is kept as it was.
 

@@ -50,6 +50,7 @@ local Party = require "HumanNature/HN_Party"
 local Form = require "HumanNature/HN_Form"
 local Order = require "HumanNature/HN_Order"
 local Ask = require "HumanNature/HN_Ask"
+require "HumanNature/HN_Scout"
 
 local Stand = {}
 HN.Stand = Stand
@@ -123,7 +124,7 @@ local function members(w, g)
     out[1] = { id = fr ~= nil and w or "you", key = w, body = front, rec = fr, st = fr ~= nil and HN.RT.walkState(w) or nil }
     for i = 1, #g.ids do
         local r, b = Store.get(g.ids[i]), HN.RT.bodies[g.ids[i]]
-        if r ~= nil and b ~= nil and r.party ~= nil and r.party.lost == nil then out[#out + 1] = { id = r.id, key = r.id, body = b, rec = r, st = HN.RT.walkState(r.id) } end
+        if r ~= nil and b ~= nil and r.party ~= nil and r.party.lost == nil and not HN.Scout.away(HN.RT.walkState(r.id)) then out[#out + 1] = { id = r.id, key = r.id, body = b, rec = r, st = HN.RT.walkState(r.id) } end
     end
     return out, front
 end
@@ -175,6 +176,7 @@ function Stand.steady(rec, st, now)
     local w = rec.party ~= nil and rec.party.lost == nil and rec.party.w or rec.id
     local g = Stand.groups[w]
     if g == nil or g.till == nil or now > g.till or g.odds == nil or rec.party ~= nil and rec.party.stay ~= nil or rec.party ~= nil and rec.party.why == "fear" then return false end
+    if HN.Scout.away(st) then return false end -- (v0.3.8: out on their own: nobody stands with them)
     if Form.bad(rec) or HN.Panic.level(st) >= 3 or (st.prBand or 0) >= 2 then return false end
     local line = Stand.HOLD + (Traits.personality(rec, "nerve") - 50) * Stand.BRAVE
     return Grey.over(rec, st, "stand.steady", (line - g.odds) * 10, 1.5, now)
