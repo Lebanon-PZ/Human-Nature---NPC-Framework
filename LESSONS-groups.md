@@ -132,3 +132,31 @@ In the checks, a hungry house gave six bandages for eight apples. A house full o
 - I had written a check "a full house will not swap bandages for apples". It failed, and it was the check that was wrong: of course they will, for more apples. I had expected a wall where there is a slope. The check now says "they want a good many more", which is the thing worth checking.
 
 **Try it.** In `HN_Barter.lua`, set `Barter.NEXT = 1` and `Barter.DEAR = 1` and run `lua5.1 tests/test_groups.lua`: look at the line with "apples into their stores" to see how the swap changes when the sixth bandage is worth as much as the first.
+
+## G6. A fight with nobody watching (groups)
+
+**What we built.** Groups can come to blows. Always in the same order: a warning, a demand at the door, and only after a refusal a raid. Each member decides for themselves whether to go. Far away the fight is worked out, with real wounds, and afterwards the losers come back for more, ask for a truce, or pack up and leave. Every wound and every lost fight is added up, so in the end people are tired of it.
+
+**How do you work out a fight nobody sees?** In rounds. Each round, add up each side's strength and give each side some luck:
+
+```lua
+local function power(s)
+    local v = 0
+    for i = 1, #s.all do if not s.all[i].out then v = v + Group.might(s.all[i].r) * s.all[i].f end end
+    return v * (1 + (roll() * 2 - 1) * War.LUCK)
+end
+```
+
+`roll()` is a number from 0 to 1. Times two, less one, it runs from -1 to 1. Times `War.LUCK` (0.4) it is "up to 40 in 100 more or less". Whoever has less that round has somebody wounded, by the same wound rules as a survivor standing next to you. Two wounds and you are out of it. A third of a side out: that side breaks.
+
+In the checks, people with bare hands fought people with knives sixty times and won eighteen. That was Joe's rule in his earlier mod: real upsets for the smaller side, not "stronger wins".
+
+**Nobody decides for the group.** `War.wouldGo` is asked of each person: their own anger, hunger, nerve and loyalty, against their fear and what the quarrel has cost. If nobody says yes, nobody goes, and that evening counts as one more thing the quarrel has cost. There is no line of code that says "the group attacks".
+
+**What went wrong.** The best find of the night, and I did not go looking for it.
+- A check about frightened people kept passing when I took the fear out of the code. So I printed one person's numbers: what they held against the others was about nothing, and their fear was 343. The cause was two rules I had written hours earlier. A group keeps at most sixteen reasons about a side and drops the lightest. And every fright was written down as a reason of its own. Eighteen frights at 36 each pushed out six beatings at 24 each. The group remembered being scared and forgot what for.
+- Two fixes. A fright is now kept **with** the thing that caused it, not next to it. And fear does not add up like deeds do: the worst fright counts whole, the rest a quarter.
+- The lesson is about the breaking-on-purpose check. It did not find a bug in the line I broke. It found one somewhere else, because a number that should have mattered did not.
+- Three people with axes lost to three people with knives. I thought that was a bug too. It was the rule "those who fight for their own house count for more" doing its job. Before you fix a surprising result, work it out by hand once.
+
+**Try it.** In `HN_War.lua`, set `War.HOME = 1` and run `lua5.1 tests/test_groups.lua`: the check "those who fight for their own house hold it" fails, because now nobody has a reason to stay behind their own door.
