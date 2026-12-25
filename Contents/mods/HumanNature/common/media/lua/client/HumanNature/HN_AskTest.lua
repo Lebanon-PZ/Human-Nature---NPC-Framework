@@ -5,12 +5,15 @@
 --   1. A zombie is put on you. You call "Help me!": they come and hit it.
 --      (First, for eight seconds, you do not call, and nobody touches it: that is the old way.)
 --   2. Your arm is cut. "Patch me up": the one with bandages comes and sees to it.
---   3. You are put into a small building with one zombie in another room. "Clear building": they go
+--   3. You are made hungry. "Food, water": the other one brings you bread.
+--   4. You are put into a small building with one zombie in another room. "Clear building": they go
 --      through every room, the zombie is dead, and they say it is clear.
---  * PASS: all three. FAIL: which. NOT RUN: no building of 3 to 14 rooms within 40 tiles; no room.
+--   5. The same building as your base. "Look around": they will not go through your things. As any
+--      other building: they do look, and say what came of it.
+--  * PASS: all five. FAIL: which. NOT RUN: no building of 3 to 14 rooms within 40 tiles; no room.
 -- Your arm, god mode and place are as before at the end.
 --
--- Call rate: on command only; a look every quarter second for at most four minutes.
+-- Call rate: on command only; a look every quarter second for at most seven minutes.
 
 require "HumanNature/HN_Core"
 require "HumanNature/HN_Runtime"
@@ -23,7 +26,7 @@ local PT = HN.PeopleTest
 
 local AT = {}
 HN.AskTest = AT
-AT.MOST_S, AT.R = 240, 40
+AT.MOST_S, AT.R = 420, 40
 
 -- As the wheel does it: as loud as it has to be.
 local function say(p, kind) local w = {} Wheel.read(p, w) Wheel.say(p, kind, w.far) end
@@ -36,6 +39,8 @@ local function done(c, text)
             c.player:getBodyDamage():SetBandaged(c.arm:getIndex(), false, 0, false, nil)
             c.arm:RestoreToFullHealth()
         end
+        if c.hunger ~= nil then c.player:getStats():set(CharacterStat.HUNGER, c.hunger) end
+        HN.Store.houses("yb")[HN.Grudge.key(c.player)] = c.yb
         c.player:setGodMod(c.god)
         c.player:teleportTo(c.x0, c.y0, c.z0)
     end)
@@ -78,7 +83,7 @@ local function step()
     local function again() RT.after(0.25, step) end
     for i = 1, 2 do if RT.bodies[c.made[i]] == nil then return done(c, "ASK TEST NOT RUN: one of them went away") end end
     -- (noted when it happens: the game uses a dead zombie again for a new one)
-    if n >= 7 and c.zed ~= nil and c.zed:isDead() then c.dead = true end
+    if n >= 9 and c.zed ~= nil and c.zed:isDead() then c.dead = true end
     if now - c.start > AT.MOST_S * 1000 then return fail("still at step " .. n .. ", " .. both(c)) end
     if n == 0 then
         if now - c.start < 5000 then return again() end
@@ -123,6 +128,23 @@ local function step()
             return again()
         end
         c.did[#c.did + 1] = "patch me up: done in " .. HN.round((now - c.at) / 1000) .. " s"
+        c.hunger = p:getStats():get(CharacterStat.HUNGER)
+        p:getStats():set(CharacterStat.HUNGER, 0.5)
+        c.at = now
+    elseif n == 6 then
+        if now - c.at < 3000 then return again() end -- (the moodle comes a moment later)
+        if HN.Give.yourNeed(p, "food") <= 0 then return done(c, "ASK TEST NOT RUN: you would not get hungry") end
+        c.bread = p:getInventory():getCountTypeRecurse("Base.Bread")
+        say(p, "feed")
+        c.at, c.asked = now, 1
+    elseif n == 7 then
+        if p:getInventory():getCountTypeRecurse("Base.Bread") <= c.bread then
+            if now - c.at > 9000 * c.asked and c.asked < 4 then c.asked = c.asked + 1 say(p, "feed") end
+            if now - c.at > 45000 then return fail("nobody brought you food: " .. both(c)) end
+            return again()
+        end
+        c.did[#c.did + 1] = "food: bread handed over in " .. HN.round((now - c.at) / 1000) .. " s"
+        p:getStats():set(CharacterStat.HUNGER, c.hunger)
         p:setGodMod(true)
         local def = building(math.floor(p:getX()), math.floor(p:getY()))
         if def == nil then return done(c, "ASK TEST NOT RUN: no small building near for the last part") end
@@ -135,7 +157,7 @@ local function step()
             end
         end
         if a == nil or b == nil then return done(c, "ASK TEST NOT RUN: no room to stand in that building") end
-        c.rooms, c.zsq = rds:size(), b
+        c.rooms, c.zsq, c.def = rds:size(), b, def:getIDString()
         p:teleportTo(a:getX() + 0.5, a:getY() + 0.5, 0)
         for i = 1, 2 do
             local rec, body = Store.get(c.made[i]), RT.bodies[c.made[i]]
@@ -145,15 +167,15 @@ local function step()
             body:setLastX(sq:getX() + 0.5) body:setLastY(sq:getY() + 0.5)
         end
         c.at = now
-    elseif n == 6 then
+    elseif n == 8 then
         if now - c.at < 5000 then return again() end
         c.zed = zombie(c, c.zsq:getX(), c.zsq:getY(), 0)
         c.at = now
-    elseif n == 7 then
+    elseif n == 9 then
         if now - c.at < 1500 then return again() end
         say(p, "clear")
         c.at = now
-    elseif n == 8 then
+    elseif n == 10 then
         if not c.pic3 and now - c.at > 6000 then c.pic3 = true shot("ask3") end
         local cleared = false
         for i = 1, 2 do if string.find(last(c, i), "cleared", 1, true) then cleared = true end end
@@ -164,6 +186,28 @@ local function step()
         shot("ask4")
         if not c.dead then return fail("they were done, with a live zombie in there: " .. both(c) .. " of " .. c.rooms .. " rooms") end
         c.did[#c.did + 1] = "clear building: " .. c.rooms .. " rooms and a zombie in " .. HN.round((now - c.at) / 1000) .. " s"
+        c.at = now
+    elseif n == 11 then
+        if now - c.at < 2500 then return again() end
+        local all, key = HN.Store.houses("yb"), HN.Grudge.key(p)
+        c.yb = all[key]
+        all[key] = { [c.def] = HN.Feud.BASE_HOURS }
+        say(p, "search")
+        c.at = now
+    elseif n == 12 then
+        if now - c.at < 4000 then return again() end
+        for i = 1, 2 do if RT.walkState(c.made[i]).ord ~= nil then return fail("in your own base, and one goes through the cupboards") end end
+        if not string.find(both(c), "base", 1, true) then return fail("in your own base they said nothing of it: " .. both(c)) end
+        c.did[#c.did + 1] = "look around, in your base: no"
+        HN.Store.houses("yb")[HN.Grudge.key(p)] = nil
+        say(p, "search")
+        c.at = now
+    elseif n == 13 then
+        if not string.find(both(c), "searched", 1, true) then
+            if now - c.at > 110000 then return fail("asked to look around, they never came to an end: " .. both(c)) end
+            return again()
+        end
+        c.did[#c.did + 1] = "look around, elsewhere: " .. both(c) .. ", " .. HN.round((now - c.at) / 1000) .. " s"
         return done(c, "ASK TEST PASS")
     end
     c.n = n + 1
@@ -202,13 +246,14 @@ function AT.ask(player)
         Carry.touch(rec)
         Carry.put(rec, Carry.read(instanceItem("Base.BaseballBat")))
         if i == 1 then for _ = 1, 4 do Carry.put(rec, Carry.read(instanceItem("Base.Bandage"))) end end
+        if i == 2 then for _ = 1, 3 do Carry.put(rec, Carry.read(instanceItem("Base.Bread"))) end end
         RT.standBy(rec.id)
         for _ = 1, 4 do HN.Grudge.deed(rec, who, "saved") end
         Party.join(rec, who, "love")
     end
     player:setGodMod(true)
     RT.talkTesting = c
-    RT.say(player, "Ask test: hands off the keys; you call for help, for a bandage, and to clear a building. Up to four minutes")
+    RT.say(player, "Ask test: hands off the keys; you call for help, for a bandage, and to clear a building. Up to seven minutes")
     RT.after(0.5, step)
 end
 

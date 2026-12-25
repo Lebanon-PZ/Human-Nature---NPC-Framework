@@ -1372,6 +1372,7 @@ job("rt.timers", RT.TIMERS_MS, "real", false, jobTimers, "test timers, only whil
 -- queued at the hour mark and worked through under the budget (see HN_Paper.lua)
 job("paper.work", 250, "game", false, function() Paper.workStep() end, "far survivors going through a house, two cupboards at a time") -- (v0.2.103)
 Sched:onClock("hour", "paper.hour", function(id) Paper.onHour(id) end, true)
+Sched:onClock("hour", "feud.base", function() HN.Feud.yourHour(getSpecificPlayer(0)) end, false) -- (v0.3.5: which house is your base; one square, one table)
 
 -- The one OnTick hook in the mod: the scheduler's frame (see HN_Sched.lua for its
 -- cost). If the scheduler itself breaks (not a job: jobs are guarded one by one),

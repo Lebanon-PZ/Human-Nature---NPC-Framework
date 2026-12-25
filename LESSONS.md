@@ -7357,3 +7357,24 @@ end
 The old function is kept in a local and asked first. Only when it says no do we ask our own question: did somebody call for help, and is this zombie one of those? Everything that fights, shoots or weighs the odds already asks `Fight.after`, so all of it learned to help at once.
 
 **Try it.** In `HN_Order.lua`, set the risk of `ahead` from 13 to 60 and tell a friend to go first. Then set it to -20.
+
+## 276. One question, asked in one place (v0.3.5)
+
+**What we built.** Friends no longer go through the cupboards of your own base when you ask them to look around.
+
+**The easy way and the short way.** Friends search houses in several places in the code: a house they remember, the house they stand in, the next one down the street. We could have put a check in each. But all three already asked one question before going in: "is this somebody's home?" It is a *hook*, a function the search calls and somebody else fills in. So the whole change is one more line in the answer:
+
+```lua
+Goals.livedHook = function(rec, st, b)
+    if st ~= nil and st.goal ~= nil and st.goal.name == "stock" and Feud.yourBase(rec, b) then return true end
+    return not Feud.mayTake(rec, st, b)
+end
+```
+
+`"stock"` is the goal of gathering supplies. Eating is another goal, so somebody who lives with you can still have dinner.
+
+**How does the game know which house is yours?** It does not. So once every game hour we look where you are and count: `all[key][b] = (all[key][b] or 0) + 1`. Six hours in one house, and it is your base. That `or 0` is the usual Lua way to count something that is not there yet: `nil` counts as nought.
+
+**What went wrong.** Nothing broke, but silence would have looked like a bug. Ask friends to look around in your own kitchen, and if they just stood there you would think the wheel had failed. So they say it: "This is your place. I'm not going through your things."
+
+**Try it.** In `HN_Feud.lua`, set `Feud.BASE_OFF = false` and ask again at home.

@@ -105,6 +105,10 @@ Feud.LIKE = 0.8                         -- ... easier by each point they think m
 Feud.STEAL_NEED = 3                     -- hunger or thirst from which anybody takes from a home
 Feud.STEAL_KIND = 25                    -- kindness under which they do anyway
 Feud.STOLEN = 6                         -- held against somebody seen taking from a home
+-- (v0.3.5; suggested, for Joe to change) friends do not go through the cupboards of your base,
+-- asked to look around or not. false: they may, as before.
+Feud.BASE_OFF = true
+Feud.BASE_HOURS = 6                      -- so many hours spent in a house: your base, whoever is with you is told
 Feud.LIVES_N, Feud.LIVES_MIN = 4, 180   -- seen in a house so often over so many game minutes: they live there
 Feud.reason = nil
 Feud.testing = nil                      -- a test: only these take part { id = true }
@@ -693,6 +697,27 @@ function Feud.whose(rec, b)
     end
     return nil
 end
+-- (v0.3.5) Your base. Once a game hour (HN_Runtime): the house you are in has one hour more.
+function Feud.yourHour(player)
+    if player == nil or player:isDead() then return end
+    local _, b = Places.buildingOf(player:getCurrentSquare())
+    if b == nil then return end
+    local all, key = Store.houses("yb"), Grudge.key(player)
+    all[key] = all[key] or {}
+    all[key][b] = math.min((all[key][b] or 0) + 1, 1000)
+end
+-- For somebody who goes with you or lives with you: is this house your base? You live there
+-- together, or they have seen you live there, or you have been there for hours (you told them).
+-- Only asked of a house they are about to go through for supplies: eating at home is as it was.
+function Feud.yourBase(rec, b)
+    local player = Feud.BASE_OFF and b ~= nil and getSpecificPlayer(0) or nil
+    if player == nil then return false end
+    local key = Grudge.key(player)
+    if not Feud.together(rec, key) then return false end
+    if HN.House ~= nil and HN.House.yours(b, key) ~= nil or Feud.whose(rec, b) == key then return true end
+    local mine = Store.houses("yb")[key]
+    return mine ~= nil and (mine[b] or 0) >= Feud.BASE_HOURS
+end
 -- Would they take from it?
 function Feud.mayTake(rec, st, b)
     local w = Feud.whose(rec, b)
@@ -789,7 +814,10 @@ function Feud.youTook(player, b, what, back)
 end
 
 -- (HN_Goals asks before a house or a cupboard is gone to, and tells when something was taken)
-Goals.livedHook = function(rec, st, b) return not Feud.mayTake(rec, st, b) end
+Goals.livedHook = function(rec, st, b)
+    if st ~= nil and st.goal ~= nil and st.goal.name == "stock" and Feud.yourBase(rec, b) then return true end
+    return not Feud.mayTake(rec, st, b)
+end
 Goals.tookHook = function(rec, b, what) return Feud.took(rec, b, what) end
 local ate = Goals.ateHook
 Goals.ateHook = function(rec, obj)

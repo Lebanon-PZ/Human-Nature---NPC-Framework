@@ -329,6 +329,11 @@ function Order.take(m, now)
         note(m.id, "busy", "has other things to do")
         return
     end
+    -- (v0.3.5) in your own base: they do not go through your cupboards (HN_Feud.BASE_OFF)
+    if m.k == "search" and HN.Ask.atBase(rec) then
+        note(m.id, "no", "base")
+        return Talk.say(rec.id, body, Talk.wording("askno_base", Talk.manner(rec, st)))
+    end
     if m.k == "clear" and m.job == nil then return Talk.say(rec.id, body, Talk.wording("nohouse", Talk.manner(rec, st))) end
     local v, cost, why = Order.weigh(rec, st, m.who, m.k, m)
     local afraid = rec.party.why == "fear"

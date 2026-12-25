@@ -211,6 +211,14 @@ words askno_short
   plain  I've barely enough for myself.
   sweet  I'm nearly out myself. I'm sorry.
 
+words askno_base
+  rough  This is your place. Go through your own cupboards.
+  rough  I'm not digging around in your stuff.
+  plain  This is your place. I'm not going through your things.
+  plain  That's your stuff in here. Let's look somewhere else.
+  sweet  I don't want to go through your things. This is your home.
+  sweet  These are your cupboards. Somewhere else, all right?
+
 words searchgot
   rough  Found some stuff. Good enough.
   plain  I found a few things we can use.

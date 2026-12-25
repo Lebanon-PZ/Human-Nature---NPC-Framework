@@ -11641,7 +11641,7 @@ local function section50()
     local hourCalls, hourFrames = 0, {}
     S:onClock("hour", "test hour", function(id) hourCalls = hourCalls + 1; hourFrames[frame] = true end, true)
     fire("EveryHours")
-    H.expect(S:queued() == 8 and hourCalls == 0, "the hour mark only fills the queue (4 survivors, two hour listeners: this one and life on paper)")
+    H.expect(S:queued() == 9 and hourCalls == 0, "the hour mark only fills the queue (4 survivors, two hour listeners: this one and life on paper; and one look at which house is your base)")
     frames(3)
     H.expect(hourCalls == 4 and S:queued() == 0, "the queue empties in the next frames")
     S.listeners.hour = {}
@@ -32042,6 +32042,27 @@ local function section133()
     clean(); a.rec.met = { player = { f = 0, l = 0, n = 2 } }
     for i = 0, 4 do F.seenIn(a.rec, "player", "yours", 1000 + i * 20) end
     H.expect(a.rec.met.player.h == nil, "not one you are only going through")
+    -- (v0.3.5) your base: friends do not go through its cupboards
+    clean()
+    local me9, of9 = getSpecificPlayer(0), HN.Places.buildingOf
+    local key9 = G.key(me9)
+    P.join(a.rec, key9, "love")
+    a.st.goal = { name = "stock" }
+    H.expect(Go.livedHook(a.rec, a.st, "base") == false, "any house: there to be searched")
+    HN.Places.buildingOf = function() return {}, "base" end
+    for _ = 1, F.BASE_HOURS - 1 do F.yourHour(me9) end
+    H.expect(Go.livedHook(a.rec, a.st, "base") == false, "(five hours in it: not yet)")
+    F.yourHour(me9)
+    H.expect(Go.livedHook(a.rec, a.st, "base") == true and Go.livedHook(a.rec, a.st, "next door") == false, "six hours in it: your base, off limits; the house next door is not")
+    a.st.goal = { name = "eat" }
+    H.expect(Go.livedHook(a.rec, a.st, "base") == false, "(eating is another matter)")
+    a.st.goal = { name = "stock" }; F.BASE_OFF = false
+    H.expect(Go.livedHook(a.rec, a.st, "base") == false, "(one switch, and they may)")
+    F.BASE_OFF = true
+    a.rec.party = nil; P.touch(); P.join(a.rec, key9, "love"); a.rec.met = { [key9] = { f = 0, l = 0, n = 2, h = "seen" } }
+    H.expect(Go.livedHook(a.rec, a.st, "seen") == true, "nor one they have seen you live in")
+    HN.Places.buildingOf = of9
+    S.houses("yb")[key9] = nil; a.st.goal = nil; a.rec.party = nil; P.touch()
     -- you take from theirs
     clean(); b.rec.home = { b = "bh", x = 1, y = 1, z = 0 }; b.st.seesPlayer = true
     local you = H.java("IsoPlayer", { getX = function() return 29500.5 end, getY = function() return 29500.5 end, getUsername = function() return "" end })
@@ -35299,6 +35320,12 @@ local function section151()
     H.expect(l[1].st.ord == nil and heard("searchgot") ~= nil and P.score(l[1].rec, l[1].st, 0, 0, 0) ~= nil, "through: they say they found something")
     clean(1); O.speak(player, "search", false); run(6); l[1].rec.gNo = { stock = 1e9 }; run(1)
     H.expect(heard("searchnone") ~= nil, "or nothing")
+
+    local base = HN.Feud.yourBase
+    HN.Feud.yourBase = function() return true end
+    clean(1); O.speak(player, "search", false); run(3)
+    H.expect(l[1].st.ord == nil and heard("askno_base") ~= nil and last(l[1]) == "no", "look around, in your own base: not through your things")
+    HN.Feud.yourBase = base
 
     -- help!
     local armed, stands = true, true

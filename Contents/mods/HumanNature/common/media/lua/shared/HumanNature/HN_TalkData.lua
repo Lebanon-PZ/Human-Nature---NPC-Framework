@@ -64,6 +64,7 @@ return {
     ["asking.werelike"] = { blunt = 2, careful = 2, cold = 2, dry = 2, nervous = 2, talkative = 2, terse = 2, warm = 2 },
     ["asking.wouldtry"] = { blunt = 2, careful = 2, cold = 2, dry = 2, nervous = 2, talkative = 2, terse = 2, warm = 2 },
     askless = { blunt = 6, careful = 6, cold = 6, dry = 6, nervous = 6, talkative = 6, terse = 6, warm = 6 },
+    askno_base = { plain = 2, rough = 2, sweet = 2 },
     askno_blood = { plain = 1, rough = 1, sweet = 1 },
     askno_dontknow = { plain = 1, rough = 1, sweet = 1 },
     askno_nokit = { plain = 1, rough = 1, sweet = 1 },

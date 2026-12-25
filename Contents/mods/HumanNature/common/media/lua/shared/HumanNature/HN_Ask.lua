@@ -191,6 +191,13 @@ end
 -- Searching
 ---------------------------------------------------------------------------
 
+-- Do you stand in your own base? (as far as this friend knows)
+function Ask.atBase(rec)
+    local p = getSpecificPlayer(0)
+    if p == nil then return false end
+    local _, b = HN.Places.buildingOf(p:getCurrentSquare())
+    return HN.Feud.yourBase(rec, b)
+end
 function Ask.seeks(st) return st ~= nil and st.ord ~= nil and st.ord.k == "search" end
 function Ask.begin(rec, st, o)
     Ask.on[rec.id] = o
