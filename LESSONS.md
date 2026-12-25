@@ -7512,3 +7512,42 @@ The old function is kept in a local, the name now points at ours, and ours calls
 **What went wrong.** The population test dresses a body that belongs to nobody, just to see it work. It has no `id`, and `shownOn[rec.id] = nil` with a nil id is an error. None of my own checks found it, the old ones did. When you wrap a function you take on ALL its callers, also those you do not know. Look for them first.
 
 **Try it.** In `HN_Dress.lua` set `Dress.FINE = 30`: they dress for winter in July.
+
+## Weather and food 3. Three things that light the same way
+
+**What we built.** Cold survivors with a lighter and something to burn make a fire: in a fireplace, a wood stove or a barbecue, or a campfire when there is no house near.
+
+**The idea: ask through one door.** The game has two kinds of fire. A fireplace is a game object: `obj:isLit()`. A campfire is a Lua table of the game's own: `c.isLit`. We do not want to think about that everywhere, so one small function hides it:
+
+```lua
+function Fire.lit(obj)
+    local c = Fire.camp(obj)
+    if c ~= nil then return c.isLit == true end
+    return obj:isLit()
+end
+```
+
+Everything else says `Fire.lit(obj)` and never needs to know which it is. If the game gets a third kind, one function changes.
+
+**We make nobody warm.** The fire heats the air by the game's own sum, and our body heat sum asks the game how warm the air is. Two parts that know nothing of each other, and it works.
+
+**Try it.** In `HN_Fire.lua` set `Fire.LOW = 200`: they burn everything they have at once.
+
+## Weather and food 4. Who has the steak?
+
+**What we built.** Survivors cook raw meat and eggs in a real oven or on a real fire, stay by it, and take it off before it burns.
+
+**The idea: a thing is always in exactly one place.** The steak is on them, or in the oven, or eaten. The danger is in the moment between, when it is in both (two steaks) or in neither (gone). So the order matters:
+
+```lua
+if item ~= nil and c:isItemAllowed(item) and Carry.drop(rec, r.e) then
+    c:AddItem(item)
+```
+
+Only when taking it off them has worked does it go in. If `drop` says no, nothing happens at all.
+
+**What went wrong.** Dough does not become cooked dough, it disappears and bread lies there instead. Our list still said "dough". Now, when something of theirs is gone, they look for what is new and cooked. And whatever was in the oven before is written down first, so nobody walks off with somebody else's bread.
+
+**When they are called away** the oven stays on, as with real people. They remember it and come back. If they never do, it goes off half an hour after the food was done. A house burning down because of a rule we forgot would not be a story, it would be a bug.
+
+**Try it.** In `HN_Cook.lua` set `Cook.LOOK_MIN = 60`: they look once an hour, and burn dinner.
