@@ -1006,9 +1006,12 @@ return {
     ["groups.joinno"] = { plain = 2, rough = 2, sweet = 2 },
     ["groups.joinsay"] = { plain = 2, rough = 2, sweet = 2 },
     ["groups.joinyes"] = { plain = 2, rough = 2, sweet = 2 },
+    ["groups.moveoutok"] = { plain = 2, rough = 2, sweet = 2 },
     ["groups.newsask"] = { plain = 2, rough = 2, sweet = 2 },
     ["groups.newscame"] = { plain = 2, rough = 2, sweet = 2 },
     ["groups.newsdemand"] = { plain = 2, rough = 2, sweet = 2 },
+    ["groups.newsinvite"] = { plain = 2, rough = 2, sweet = 2 },
+    ["groups.newsjoin"] = { plain = 2, rough = 2, sweet = 2 },
     ["groups.newsok"] = { plain = 2, rough = 2, sweet = 2 },
     ["groups.newsraid"] = { plain = 2, rough = 2, sweet = 2 },
     ["groups.newstrade"] = { plain = 2, rough = 2, sweet = 2 },
@@ -10845,7 +10848,12 @@ return {
         start = {
           does = { { "envoy", "said" } },
           picks = {
-            { cond = { { "-envoy.answered" } }, does = { { "envoy", "yes" } }, key = "IGUI_HNT_you_groups_invite_start_1", to = "yes" },
+            {
+              cond = { { "envoy.house", "-envoy.answered" } },
+              does = { { "envoy", "yes" } },
+              key = "IGUI_HNT_you_groups_invite_start_1",
+              to = "yes"
+            },
             {
               cond = { { "you.have.roof", "-envoy.answered" } },
               does = { { "envoy", "mine" } },
@@ -10886,6 +10894,15 @@ return {
       },
       when = { { "envoy.join" } }
     },
+    ["groups.moveout"] = {
+      again = 0,
+      ask = "IGUI_HNT_you_groups_moveout",
+      id = "groups.moveout",
+      press = { { v = 30 } },
+      start = "start",
+      steps = { start = { does = { { "recruit", "leave" } }, they = { { t = "groups.moveoutok" } } } },
+      when = { { "you.moved.in" } }
+    },
     ["groups.news"] = {
       again = 0,
       ask = "IGUI_HNT_you_groups_news",
@@ -10906,6 +10923,8 @@ return {
             { cond = { { "news.truce" } }, t = "groups.newstruce" },
             { cond = { { "news.trade" } }, t = "groups.newstrade" },
             { cond = { { "news.ask" } }, t = "groups.newsask" },
+            { cond = { { "news.invite" } }, t = "groups.newsinvite" },
+            { cond = { { "news.join" } }, t = "groups.newsjoin" },
             { t = "groups.newscame" }
           }
         }

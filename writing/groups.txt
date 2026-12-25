@@ -177,7 +177,7 @@ thread invite
     do   envoy said
     they invitedone if envoy.answered
     they invitesay
-    pick yes if not envoy.answered do envoy yes : All right. I'll come and live with you.
+    pick yes if envoy.house and not envoy.answered do envoy yes : All right. I'll come and live with you.
     pick mine if you.have.roof and not envoy.answered do envoy mine : Come and live at my place instead.
     pick no if not envoy.answered do envoy no : No. I'm staying where I am.
   step yes
@@ -225,10 +225,23 @@ thread news
     they newstruce if news.truce
     they newstrade if news.trade
     they newsask if news.ask
+    they newsinvite if news.invite
+    they newsjoin if news.join
     they newscame
     pick ok do news told : All right. Thanks for telling me.
   step ok
     they newsok
+
+# --- You have moved in with others, and want to go ---
+
+thread moveout
+  ask   I'm going my own way again.
+  when  you.moved.in
+  press 30
+  again always
+  step start
+    do   recruit leave
+    they moveoutok
 
 # --- You, to one of another group ---
 
@@ -954,3 +967,27 @@ words doorjoin
   plain  Tell them we came asking to live here with you.
   sweet  We came to ask if we might come and live here, please.
   sweet  Please tell them we were hoping to live here with you.
+
+words newsinvite
+  rough  Some people came by. They want you living with them.
+  rough  Visitors. They said you could move in with their lot.
+  plain  People came while you were out. They'd like you to live with them.
+  plain  Somebody was here asking if you'd come and live at their place.
+  sweet  Some kind people came. They said you'd be welcome to live with them.
+  sweet  Visitors came by. They'd love for you to come and live with them.
+
+words newsjoin
+  rough  People were here. They want to move in with us.
+  rough  Some folks came asking for a roof. Ours.
+  plain  People came while you were out, asking to live here with us.
+  plain  Somebody was here. They want to come and live with us.
+  sweet  Some people came by, hoping they could live here with us.
+  sweet  Visitors came. They asked so nicely if they could move in.
+
+words moveoutok
+  rough  Then go. The door was never locked.
+  rough  Your choice. Don't expect a welcome back.
+  plain  All right. I'm sorry to see you leave us.
+  plain  If that's what you want. Take care out there.
+  sweet  Oh. We'll miss having you here with us.
+  sweet  I wish you'd stay, but I understand. Be safe.

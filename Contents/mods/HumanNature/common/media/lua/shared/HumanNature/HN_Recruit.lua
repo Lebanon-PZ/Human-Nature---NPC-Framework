@@ -31,7 +31,8 @@
 -- builds it: such a one has no rec.hh of that household, and so is no member (HN_Group.sync).
 --
 -- Saved: rec.leftGrp = { g, at } (the group they left, until they live somewhere again); in
--- HN_Visit's memo of a group about you: invitedAt, joinAt, youAskedAt; in a group's memory of a
+-- HN_Visit's memo of a group about you: invitedAt, joinAt, askedCome, askedLive; on a household you
+-- moved into: h.joined[your key]; in a group's memory of a
 -- side (Group.slot): askedIn.
 --
 -- All numbers are Joe's to change.
@@ -232,7 +233,9 @@ function Recruit.moveAll(come, hid, with, now)
         local ok = pcall(House.moveIn, r, hid, "need", with)
         if ok and r.hh == hid then
             n = n + 1
-            if HN.RT.bodies[r.id] == nil and r.pp == nil then Store.setPos(r, h.x, h.y, h.z or 0) end
+            -- (far from you they are there by the time anybody looks; near you nobody is put anywhere:
+            -- they walk to their new home as anybody walks home)
+            if HN.RT.bodies[r.id] == nil and r.pp == nil and getCell():getGridSquare(h.x, h.y, 0) == nil then Store.setPos(r, h.x, h.y, h.z or 0) end
         end
     end
     Recruit.merging = nil
@@ -288,8 +291,14 @@ function Recruit.yourRoof(key)
     if home == nil then return nil end
     if home.b ~= nil then return { b = home.b, x = home.x, y = home.y, z = home.z or 0, q = 20 } end
     local base = home.base ~= nil and HN.Base ~= nil and HN.Base.get(home.base) or nil
-    for b in pairs(base ~= nil and base.b or {}) do return { b = b, x = home.x, y = home.y, z = 0, q = 20 } end
-    return nil
+    local best, inside = nil, false
+    for b, r in pairs(base ~= nil and base.b or {}) do
+        local here = type(r) == "table" and r[1] ~= nil and home.x >= r[1] and home.x <= r[3] and home.y >= r[2] and home.y <= r[4]
+        -- (the building the base's own point is in; else always the same one, whatever order the table gives them in)
+        if (here and not inside) or (here == inside and (best == nil or tostring(b) < tostring(best))) then best, inside = b, here end
+    end
+    if best == nil then return nil end
+    return { b = best, x = home.x, y = home.y, z = 0, q = 20 }
 end
 -- The household that is yours there: found when there is none yet.
 local function yourHouse(key)
@@ -308,9 +317,48 @@ function Recruit.theyJoin(gid, key, come, now)
     local hid = yourHouse(key)
     if hid == nil then return 0 end
     local n = Recruit.moveAll(come, hid, key, now)
+    if n > 0 then Recruit.oneHouse(Group.of(key) or gid, key) end
     did("theyjoin", gid, key, n)
     HN.log(n .. " of " .. tostring(gid) .. " come to live with you")
     return n
+end
+-- A household is not yours to live in any more.
+function Recruit.unyou(o, key)
+    if o.you == nil then return end
+    o.you[key] = nil
+    local any = false
+    for _ in pairs(o.you) do any = true end
+    if not any then o.you = nil end
+    if o.joined ~= nil then o.joined[key] = nil end
+end
+-- Two sides have become one house: nobody is on the way to their own door any more, nothing is
+-- in mind, and nobody owes themselves anything.
+function Recruit.oneHouse(gid, key)
+    local v = Visit.from(gid)
+    if v ~= nil then Visit.over(v, "one house now") end
+    local g = Group.get(gid)
+    if g ~= nil then g.intent = nil end
+    Parley.sideCheck(key)
+    for _, p in pairs(Envoy.all()) do
+        if p.from == p.to or (p.from == gid and (p.to == key or p.to == Group.side(key))) or (p.to == gid and (p.from == key or p.from == Group.side(key))) then Envoy.drop(p) end
+    end
+end
+-- You move out of a house you had moved into. Those you brought stay or go by themselves, as anybody.
+function Recruit.youLeave(key)
+    for hid, o in pairs(Store.houses("hh")) do
+        if o.joined ~= nil and o.joined[key] then
+            Recruit.unyou(o, key)
+            House.tidy(hid)
+            House.touch()
+            Group.touch()
+            Group.sync(Group.now())
+            byHouseAt = nil
+            did("youleave", key, hid, 0)
+            HN.log("You have moved out: they are their own people again")
+            return true
+        end
+    end
+    return false
 end
 -- You go and live with them; whoever lives with you and would, comes too.
 function Recruit.youJoin(key, gid, now)
@@ -318,21 +366,28 @@ function Recruit.youJoin(key, gid, now)
     local h = g ~= nil and g.hh ~= nil and Store.houses("hh")[g.hh] or nil
     if h == nil then return false end
     local host = Group.voice(gid, now)
-    local hostRec = Store.get(host or "")
     local mine = {}
     for hid, o in pairs(Store.houses("hh")) do
         if o.you ~= nil and o.you[key] and hid ~= g.hh then
+            -- (those who live with you: would they live there, with you? Those who would not go
+            -- their own way: your old house is not theirs to keep)
             for _, id in ipairs(House.members(hid)) do
                 local r = Store.get(id)
-                if r ~= nil and hostRec ~= nil and House.would(r, { ppl = {} }, host, h, g.hh) then mine[#mine + 1] = r end
+                if r ~= nil then
+                    if House.weigh(r, { ppl = {} }, key, h, g.hh, true) >= House.STAY - (pe(r, "loyalty") - 50) * House.LOYAL then mine[#mine + 1] = r
+                    else House.leave(r, "you went to live with others", false) end
+                end
             end
-            o.you[key] = nil
+            Recruit.unyou(o, key)
             House.tidy(hid)
         end
     end
     h.you = h.you or {}
     h.you[key] = true
-    local n = Recruit.moveAll(mine, g.hh, host, now)
+    h.joined = h.joined or {}
+    h.joined[key] = Group.now() -- (a house you moved into: you can move out of it again)
+    local n = Recruit.moveAll(mine, g.hh, key, now)
+    Recruit.oneHouse(gid, key)
     did("youjoin", key, gid, n)
     HN.log("You live with " .. tostring(gid) .. " now; " .. n .. " of yours come too")
     return true
@@ -350,6 +405,18 @@ Thread.facts["envoy.invite"] = function(c) local m = Parley.matter(c) return m ~
 Thread.facts["envoy.join"] = function(c) local m = Parley.matter(c) return m ~= nil and m.k == "join" end
 Thread.facts["envoy.joined"] = function(c) local m = Parley.matter(c) return m ~= nil and (m.res == "joined" or m.res == "theycome") end
 Thread.facts["you.have.roof"] = function(c) return Recruit.yourRoof(c.who) ~= nil end
+Thread.facts["envoy.house"] = function(c) -- (they have a house to ask you into)
+    local m = Parley.matter(c)
+    local g = m ~= nil and Group.get(m.from) or nil
+    return g ~= nil and g.hh ~= nil and Store.houses("hh")[g.hh] ~= nil
+end
+Thread.facts["you.moved.in"] = function(c) -- (you live in this one's house, and it was theirs first)
+    local h = c.rec.hh ~= nil and Store.houses("hh")[c.rec.hh] or nil
+    return h ~= nil and h.joined ~= nil and h.joined[c.who] ~= nil
+end
+Thread.effects["recruit"] = function(c, word)
+    if word == "leave" and Recruit.youLeave(c.who) and c.rec.grp ~= nil then Parley.mark(c.who, c.rec.grp, "livewith", "left", "out", Group.now()) end
+end
 Thread.facts["parley.theycome"] = function(c) return c.st.talk ~= nil and c.st.talk.pres == "theycome" end
 Thread.facts["parley.youcome"] = function(c) return c.st.talk ~= nil and c.st.talk.pres == "youcome" end
 
@@ -383,8 +450,8 @@ end
 -- You, to one of them: "come and live with us, all of you"; "let me live with you".
 Parley.words.comelive = function(c, gid, key, side, now)
     local m = Visit.memo(gid, key)
-    if m.youAskedAt ~= nil and now - m.youAskedAt < 1440 then return "again" end
-    m.youAskedAt = now
+    if m.askedCome ~= nil and now - m.askedCome < 1440 then return "again" end
+    m.askedCome = now
     if Recruit.yourRoof(key) == nil then return "no" end
     local ok, come = Recruit.wouldJoin(gid, side, now)
     if ok and Recruit.theyJoin(gid, key, come, now) > 0 then return "theycome" end
@@ -392,8 +459,8 @@ Parley.words.comelive = function(c, gid, key, side, now)
 end
 Parley.words.livewith = function(c, gid, key, side, now)
     local m = Visit.memo(gid, key)
-    if m.youAskedAt ~= nil and now - m.youAskedAt < 1440 then return "again" end
-    m.youAskedAt = now
+    if m.askedLive ~= nil and now - m.askedLive < 1440 then return "again" end
+    m.askedLive = now
     if Recruit.welcomeYou(gid, key, now) and Recruit.youJoin(key, gid, now) then return "youcome" end
     return "no"
 end

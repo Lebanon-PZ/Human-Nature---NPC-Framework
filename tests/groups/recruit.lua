@@ -281,8 +281,10 @@ local function groupsRecruit()
     T.effects["parley"](c, "comelive")
     H.expect(c.st.talk.pres == "no" and A[1].hh ~= H2.yours("yours", YOU), "fed and at home, they stay where they are")
     c.st.talk.pres = nil
+    T.effects["parley"](c, "comelive")
+    H.expect(c.st.talk.pres == "again", "and you do not ask the same thing twice in a day")
     T.effects["parley"](c, "livewith")
-    H.expect(c.st.talk.pres == "again", "and you do not ask twice in a day")
+    H.expect(c.st.talk.pres ~= "again", "the other question is another question")
     HN.removeAll()
     yours()
     c = talkWith(A[2])
@@ -301,6 +303,69 @@ local function groupsRecruit()
     HN.removeAll()
 end
 
+---------------------------------------------------------------------------
+-- What two readers who had not written it found
+---------------------------------------------------------------------------
+local function groupsRecruitReview()
+    local R, G, E, H2, S, C, V, P = world()
+    local T = HN.Thread
+    -- you go to live with others: who lives with you weighs living there WITH YOU
+    local A, ga = folk(3, 5000, { kindness = 70 })
+    for _, a in ipairs(A) do HN.Meet.face(a, YOU, HN.Places.now()) end
+    HN.Base.all()["b1"] = { who = YOU, n = "x", at = 1, x = 100, y = 100, areas = { { 90, 90, 110, 110 } }, parts = { { k = "store", x = 101, y = 100, z = 0 } },
+        b = { garage = { 200, 200, 205, 205 }, yours = { 95, 95, 105, 105 }, shed = { 300, 300, 302, 302 } } }
+    H.expect(R.yourRoof(YOU) ~= nil and R.yourRoof(YOU).b == "yours", "a base with three buildings: the roof you offer is the one the base's own point is in")
+    local old = H2.found({ b = "yours", x = 100, y = 100, z = 0, q = 20 }, nil)
+    S.houses("hh")[old].you = { player = true }
+    local fondOne, coolOne = person(nil, false, 100, 100), person({ loyalty = 20 }, false, 100, 100)
+    H2.moveIn(fondOne, old, "love", YOU)
+    H2.moveIn(coolOne, old, "need", YOU)
+    for _ = 1, 10 do HN.Grudge.deed(fondOne, YOU, "saved") end
+    HN.Grudge.add(coolOne, YOU, 30, nil, { k = "struck", what = "a quarrel" })
+    G.sync()
+    H.expect(V.yourStore(YOU) ~= nil and V.yourStore(YOU).x == 101, "(at your base, the store is the base's)")
+    E.pact("debt", YOU, ga, { kind = "food", v = 2, n = 1, due = G.now() + 1440 }, G.now())
+    P.sideCheck(YOU)
+    H.expect(R.youJoin(YOU, ga, G.now()) == true, "you go to live with them")
+    G.sync()
+    H.expect(fondOne.hh == A[1].hh and fondOne.grp == A[1].grp, "the one who is fond of you comes along, whatever they make of the strangers")
+    H.expect(coolOne.hh == nil and coolOne.home == nil, "the one who was only there for want of better goes their own way, and does not keep your house")
+    H.expect(S.houses("hh")[old] == nil or S.houses("hh")[old].you == nil, "the old house is nobody's \"yours\" any more: not an empty mark left behind")
+    H.expect(V.yourHome(YOU).x == 5000 and V.yourStore(YOU) == nil, "where you live is where they live, and your base's cupboard is not the store raiders of that house go to")
+    local owed = 0
+    for _, pc in pairs(E.all()) do if pc.k == "debt" then owed = owed + 1 end end
+    H.expect(owed == 0, "what you owed them is nothing now: you are one house")
+    -- and you can go again
+    local c = talkWith(A[2])
+    H.expect(T.facts["you.moved.in"](c) == true and T.facts["you.moved.in"](talkWith(person())) == false, "to one of the house you moved into, you can say you are going")
+    T.effects["recruit"](c, "leave")
+    H.expect(S.houses("hh")[A[1].hh].you == nil and not G.isYours(A[1].grp) and T.facts["you.moved.in"](c) == false, "you move out: they are their own people again")
+    HN.Base.all()["b1"] = nil
+    nothingFailed({ "recruit", "house", "group", "parley", "visit" })
+    HN.removeAll()
+
+    -- they come to live with you, and your house is where you can see it: nobody is put there
+    R, G, E, H2, S, C, V, P = world()
+    T = HN.Thread
+    A, ga = folk(2, 140, { kindness = 70 })
+    G.note(ga, YOU, { k = "before", v = 60, what = "what went before" })
+    hours(1)
+    V.yourHome = function() return { b = "yours", x = 100, y = 100, z = 0 } end
+    local v = V.start(ga, "ask", YOU, { A[2] }, { kind = "food" }, G.now())
+    G.get(ga).intent = { k = "ask", to = YOU, at = G.now() }
+    local come = { A[1], A[2] }
+    H.expect(R.theyJoin(ga, YOU, come, G.now()) == 2 and A[1].hh == H2.yours("yours", YOU), "(they move in)")
+    H.expect(A[1].x == 140, "they were a street away and your house is in plain view: they are not suddenly standing in it")
+    H.expect(V.all()[v.id] == nil and A[2].vis == nil and (G.get(A[1].grp) or {}).intent == nil, "whoever of them was on the way to your door with something is not any more")
+    -- what one of yours tells you, for the new kinds
+    P.sign(YOU, { k = "told", from = "grp9", by = A[1].id, what = "invite", at = G.now() })
+    H.expect(T.facts["news.invite"](talkWith(A[1])) == true and T.facts["news.join"](talkWith(A[1])) == false, "one of yours can tell you that somebody came to ask you in")
+    nothingFailed({ "recruit", "house", "group", "parley", "visit" })
+    HN.removeAll()
+end
+
 local ok, err = pcall(groupsRecruit)
 H.expect(ok, "recruiting and joining ran to the end (" .. tostring(err) .. ")")
+ok, err = pcall(groupsRecruitReview)
+H.expect(ok, "the readers' checks for recruiting ran to the end (" .. tostring(err) .. ")")
 end

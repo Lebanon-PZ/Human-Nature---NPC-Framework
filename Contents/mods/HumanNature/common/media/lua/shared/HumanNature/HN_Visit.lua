@@ -180,16 +180,18 @@ end
 -- Your food store: { x, y, z }, or nil.
 function Visit.yourStore(key)
     if Visit.testHome ~= nil then return Visit.testStore end
+    local gid = Group.of(key)
+    local h = gid ~= nil and Group.home(gid) or nil
     local ids = Base.of(key)
     for i = 1, #ids do
         local base = Base.get(ids[i])
         local part = base ~= nil and Base.parts(base, "store")[1] or nil
-        if part ~= nil then return { x = part.x, y = part.y, z = part.z or 0 } end
+        -- (a base's store counts when the base is where you live: not when you live with others elsewhere)
+        if part ~= nil and (h == nil or Base.at(h.x, h.y) == ids[i]) then return { x = part.x, y = part.y, z = part.z or 0 } end
     end
-    local gid = Group.of(key)
     for _, id in ipairs(gid ~= nil and Group.members(gid) or {}) do
         local r = Store.get(id)
-        if r ~= nil and r.home ~= nil and r.home.box ~= nil then return { x = r.home.box.x, y = r.home.box.y, z = r.home.box.z or 0 } end
+        if r ~= nil and r.home ~= nil and r.home.box ~= nil and (h == nil or r.home.b == h.b) then return { x = r.home.box.x, y = r.home.box.y, z = r.home.box.z or 0 } end
     end
     return nil
 end

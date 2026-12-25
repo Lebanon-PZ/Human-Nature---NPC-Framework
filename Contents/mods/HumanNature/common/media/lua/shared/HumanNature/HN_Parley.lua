@@ -616,6 +616,8 @@ Thread.facts["news.warn"] = newsIs("warn")
 Thread.facts["news.demand"] = newsIs("demand")
 Thread.facts["news.truce"] = newsIs("truce")
 Thread.facts["news.raid"] = newsIs("raid")
+Thread.facts["news.invite"] = newsIs("invite")
+Thread.facts["news.join"] = newsIs("join")
 Thread.effects["news"] = function(c)
     local s = news(c)
     if s == nil then return end
