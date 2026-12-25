@@ -188,7 +188,7 @@ function LT.pyre(player)
     Pyre.FRESH = 0
     Store.houses("pyres")[c.b], Pyre.seen[c.b], Pyre.watch[c.b], Pyre.lost[c.b] = nil, nil, nil, nil
     local n = 0
-    for _ = 1, 4 do
+    for _ = 1, 6 do
         local sq = outside(c.x, c.y, 12, 18)
         if sq ~= nil and createRandomDeadBody(sq, 0) ~= nil then n = n + 1 end
     end
@@ -201,7 +201,19 @@ function LT.pyre(player)
         for i = 1, 2 do if Store.get(c.made[i]) == nil then return "FAIL: one of them died; " .. c.at end end
         local p, s, wt = Store.houses("pyres")[c.b], Pyre.seen[c.b], Pyre.watch[c.b]
         if s ~= nil and s.at ~= nil and #s.list > 0 and c.at == "the bodies were never seen" then c.at = "the bodies were seen, nobody carried one" end
+        for i = 1, 2 do
+            local r = Store.get(c.made[i])
+            local why = Pyre.wait(r, RT.walkState(r.id), Places.now(), r.x, r.y) or "free to burn it"
+            if c["w" .. i] ~= why then
+                c["w" .. i] = why
+                HN.log("fire test: " .. Store.fullName(r) .. ": " .. why .. " (pile " .. tostring(p ~= nil and p.n) .. ", list " .. tostring(s ~= nil and #s.list) .. ", health " .. math.floor(HN.Health.overall(r)) .. ", limp " .. tostring(HN.Health.walkInjury(r)) .. ", water " .. math.floor(Pyre.water(r) * 10) / 10 .. ")")
+            end
+        end
         if p == nil then return nil end
+        if p.x ~= nil and p.lit == nil then
+            local _, why = Pyre.safe(p.x, p.y)
+            if c.safe ~= (why or "safe") then c.safe = why or "safe" HN.log("fire test: the place " .. p.x .. "," .. p.y .. ": " .. c.safe) end
+        end
         if p.x == nil then
             local n, floors, all = {}, {}, 0
             for dx = -24, 24 do

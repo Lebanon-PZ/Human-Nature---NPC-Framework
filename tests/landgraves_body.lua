@@ -482,6 +482,15 @@ do
     expect(score(pile, c2, c2st) == 0, "two are enough")
     fst.goal = nil
     recs[c2.id], HN.RT.bodies[c2.id] = nil, nil
+    -- the last one, on its way
+    local l0 = Y.seen.h.list
+    Y.seen.h.list, st.goal = {}, { name = "pile", q = { x = 1, y = 1 } }
+    expect(score(pile, r, st) > G.CARRY_ON, "nothing left on the list, but one they are after: they see it through")
+    st.goal, B.drag[r.id] = { name = "pile" }, {}
+    expect(score(pile, r, st) > G.CARRY_ON, "or have hold of")
+    B.drag[r.id] = nil
+    expect(score(pile, r, st) == 0, "neither: it is done")
+    Y.seen.h.list = l0
     -- carrying
     local g = { name = "pile", goal = pile }
     st.goal = g

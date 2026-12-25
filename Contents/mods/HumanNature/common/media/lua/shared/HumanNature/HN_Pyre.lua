@@ -160,7 +160,10 @@ function Pyre.safe(x, y, wide)
             local m = math.max(math.abs(dx), math.abs(dy))
             local what = m <= clear and Pyre.why(sq, m <= (wide or 0)) or nil
             local r = what ~= nil and (RING[what] or Pyre.CLEAR) + (wide or 0) or -1
-            if m <= r then return false, "something near it could catch (" .. what .. ")", x + dx, y + dy, r end
+            if m <= r then
+                local f = what == "floor" and sq:getFloor() or nil
+                return false, "something near it could catch (" .. what .. (f ~= nil and " " .. tostring(f:getTextureName()) or "") .. " at " .. (x + dx) .. "," .. (y + dy) .. ")", x + dx, y + dy, r
+            end
         end
     end
     for _, g in ipairs(Bury.graves()) do if math.abs(g.x - x) <= far and math.abs(g.y - y) <= far then return false, "a grave is too near" end end
@@ -308,7 +311,10 @@ Goals.add({
     score = function(rec, st, nowMin, x, y)
         if not Pyre.ON or not fit(rec, st) or not day() or resting(rec, "pile", nowMin) then return 0 end
         local s, p = Pyre.seen[rec.home.b], all()[rec.home.b]
-        if s == nil or #s.list == 0 or p ~= nil and (p.lit ~= nil or p.dump or (p.n or 0) >= Pyre.MOST or p.no ~= nil and nowMin < p.no) or HN.dist2(x, y, rec.home.x, rec.home.y) > 1600 then return 0 end
+        -- (the one they are after, or have hold of, is on the list no more: they see that one through)
+        local g = st.goal
+        local busy = Bury.drag[rec.id] ~= nil or g ~= nil and g.name == "pile" and g.q ~= nil
+        if s == nil or #s.list == 0 and not busy or p ~= nil and (p.lit ~= nil or p.dump or (p.n or 0) >= Pyre.MOST or p.no ~= nil and nowMin < p.no) or HN.dist2(x, y, rec.home.x, rec.home.y) > 1600 then return 0 end
         if hands(rec.home.b, rec.id) >= Pyre.HANDS then return 0 end
         return math.max(0, Pyre.SCORE.pile + math.min(4, #s.list) - HN.Weather.putOff(rec, st) / 2)
     end,
@@ -472,17 +478,28 @@ function Pyre.light(p, sqs)
     return true
 end
 
+-- Why this person does not go to burn the pile now; nil: they may.
+function Pyre.wait(rec, st, nowMin, x, y)
+    if not Pyre.ON or not fit(rec, st) then return "not fit for it" end
+    if not day() then return "it is dark" end
+    if resting(rec, "burn", nowMin) then return "tried a while ago" end
+    local b = rec.home.b
+    local p, s, w = all()[b], Pyre.seen[b], Pyre.watch[b]
+    if p == nil or p.x == nil then return "no pile" end
+    if p.lit ~= nil then return "it burns" end
+    if HN.dist2(x, y, rec.home.x, rec.home.y) > 1600 then return "too far from home" end
+    if w ~= nil and w.lighter ~= rec.id then return "somebody else is at it" end
+    if not p.dump and (p.n or 0) < Pyre.LEAST then return "too few on it" end
+    if not p.dump and (p.n or 0) < Pyre.MOST and s ~= nil and #s.list > 0 then return "more to fetch" end
+    if hands(b) > 0 then return "somebody still carries" end
+    if Pyre.petrol(rec) == nil then return "no petrol" end
+    if not inReach(p) then return "you are too far off" end
+    if lightFor(rec) == nil then return "no light" end
+    return nil
+end
 Goals.add({
     name = "burn", word = "the pile", keep = 10, restMin = Pyre.REST_MIN,
-    score = function(rec, st, nowMin, x, y)
-        if not Pyre.ON or not fit(rec, st) or not day() or resting(rec, "burn", nowMin) then return 0 end
-        local b = rec.home.b
-        local p, s, w = all()[b], Pyre.seen[b], Pyre.watch[b]
-        if p == nil or p.x == nil or p.lit ~= nil or HN.dist2(x, y, rec.home.x, rec.home.y) > 1600 or w ~= nil and w.lighter ~= rec.id then return 0 end
-        if not p.dump and ((p.n or 0) < Pyre.LEAST or (p.n or 0) < Pyre.MOST and s ~= nil and #s.list > 0) or hands(b) > 0 then return 0 end
-        if Pyre.petrol(rec) == nil or not inReach(p) or lightFor(rec) == nil then return 0 end
-        return Pyre.SCORE.burn
-    end,
+    score = function(rec, st, nowMin, x, y) return Pyre.wait(rec, st, nowMin, x, y) == nil and Pyre.SCORE.burn or 0 end,
     setOut = function() return "goes to burn the pile" end,
     own = function(body, rec, st, g, now)
         local b = rec.home.b
