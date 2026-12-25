@@ -302,6 +302,7 @@ function Cook.watch()
         local done = true
         for _, item in ipairs(p.items) do if p.c:contains(item) and not item:isCooked() and not item:isBurnt() then done = false end end
         if done and p.done == nil then p.done = now end
+        if p.done ~= nil and now - p.done >= 3 and p.on and p.obj:getObjectIndex() >= 0 then off(p) p.on = nil end
         if rec == nil or p.obj:getSquare() == nil or now - p.at > Cook.LONGEST or (p.done ~= nil and now - p.done >= Cook.LEFT_MIN) then
             if p.obj:getSquare() ~= nil then HN.tryOnce("cook.off", off, p) end
             if rec ~= nil then rec.pot = nil end
@@ -440,6 +441,40 @@ Paper.eat = function(rec, now)
         for _, r in ipairs(Cook.raws(rec)) do r.e.rw, r.e.dg, r.e.ck, r.e.ok = nil, nil, true, true Carry.touch(rec) end
     end
     return paperEat(rec, now)
+end
+
+-- Their body goes, or they die: nothing stays on a stove nobody watches.
+function Cook.clear(rec, keep)
+    local st = HN.RT.walk[rec.id]
+    local g = st ~= nil and st.goal or nil
+    if g ~= nil and g.pot ~= nil then Cook.leave(g.pot) g.pot = nil end
+    for i = #Cook.left, 1, -1 do
+        local p = Cook.left[i]
+        if p.id == rec.id then
+            table.remove(Cook.left, i)
+            if p.obj:getObjectIndex() >= 0 then
+                if keep then takeOff(rec, st, p, true, p.got) end
+                off(p)
+            end
+        end
+    end
+    rec.pot = nil
+end
+local leaveBody = Goals.leaveBody
+Goals.leaveBody = function(rec, st, had)
+    HN.tryOnce("cook.clear", Cook.clear, rec, true)
+    return leaveBody(rec, st, had)
+end
+local onDeath = Carry.onDeath
+Carry.onDeath = function(body, rec)
+    HN.tryOnce("cook.clear", Cook.clear, rec, false)
+    return onDeath(body, rec)
+end
+local rotten = Pack.rotten
+Pack.rotten = function(e, now)
+    if e.rw == nil then return rotten(e, now) end
+    local d = Pack.daysLeft(e, now)
+    return d ~= nil and d <= 0
 end
 
 return Cook

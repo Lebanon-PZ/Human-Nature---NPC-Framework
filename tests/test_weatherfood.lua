@@ -73,7 +73,7 @@ function W.box(kind, items)
 end
 function W.stove()
     local s = { on = false, box = W.box("stove") }
-    s.obj = H.java("IsoStove", { isMicrowave = function() return false end, isBroken = function() return false end, getContainer = function() return s.box.c end, Activated = function() return s.on end, Toggle = function() s.on = not s.on end, PlayToggleSound = function() end,
+    s.obj = H.java("IsoStove", { getObjectIndex = function() return 0 end, isMicrowave = function() return false end, isBroken = function() return false end, getContainer = function() return s.box.c end, Activated = function() return s.on end, Toggle = function() s.on = not s.on end, PlayToggleSound = function() end,
         getSquare = function() return true end, getProperties = function() return nil end, getContainerCount = function() return 1 end, getContainerByIndex = function() return s.box.c end, getName = function() return nil end })
     s.cook = function(min)
         if not s.on then return end
@@ -530,7 +530,7 @@ do
     g = pot(s)
     cook.prepare(b, r, st, g, s.obj) cook.use(b, r, st, g, s.obj, Pl.now())
     G.stopUse(g) st.goal = nil
-    for _ = 1, 25 do min(1) s.cook(1) K.watch() end
+    for _ = 1, 22 do min(1) s.cook(1) K.watch() end
     expect(s.on, "nobody there: the oven stays on at first")
     for _ = 1, 40 do min(1) s.cook(1) K.watch() end
     expect(not s.on and #K.left == 0 and r.pot == nil, "half an hour after it was done it goes off")
@@ -545,6 +545,25 @@ do
     min(60) s.cook(60)
     text = cook.use(b, r, st, g, s.obj, Pl.now())
     expect(string.find(tostring(text), "burn", 1, true) ~= nil and #r.inv == 0 and not s.on and r.gNo.cook ~= nil, "left too long it burns, and nobody eats that")
+    -- (joining the night's work) their body is put away, or they die at the stove: nothing stays on
+    r.inv, s.box.list, r.gNo = {}, {}, nil
+    give("Base.Steak")
+    g = pot(s)
+    cook.prepare(b, r, st, g, s.obj) cook.use(b, r, st, g, s.obj, Pl.now())
+    local onBefore = s.on
+    HN.RT.walk[r.id] = st
+    K.clear(r, true)
+    expect(onBefore and not s.on and #K.left == 0 and #r.inv == 1 and #s.box.list == 0, "their body is put away while they cook: the oven goes off, and the steak is with them")
+    g = pot(s)
+    cook.prepare(b, r, st, g, s.obj) cook.use(b, r, st, g, s.obj, Pl.now())
+    onBefore = s.on
+    K.clear(r, false)
+    expect(onBefore and not s.on and #s.box.list == 1, "they die at the stove: it goes off, and the steak lies in it")
+    st.goal = nil
+    local airWas = W.air
+    W.air = 32 HN.Weather.test = { air = 32 }
+    expect(HN.Dress.need(r) == 0, "a hot day asks for nothing warm at all")
+    HN.Weather.test, W.air = nil, airWas
     -- out of a cupboard: ready food first, else the raw
     r.gNo = nil
     local fridge = W.box("fridge", { make("Base.Steak"), make("Base.Apple") })

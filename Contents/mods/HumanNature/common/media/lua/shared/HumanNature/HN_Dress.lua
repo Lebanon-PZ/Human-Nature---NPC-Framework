@@ -106,6 +106,7 @@ end
 -- How warm a day like this asks them to be.
 function Dress.need(rec)
     local air = Weather.outside()
+    if air >= Dress.FINE then return 0 end
     local c = Dress.CARE[1] + (Dress.CARE[2] - Dress.CARE[1]) * Traits.personality(rec, "caution") / 100
     return Weather.BARE.i + math.max(0, Dress.FINE - air) * Dress.DEGREE * c
 end
@@ -256,14 +257,19 @@ function Dress.choose(rec)
         local v = Dress.gain(rec, e.t)
         return v >= Dress.LEAST and v or nil
     end)
-    if best ~= nil then return "on", best end
+    if best ~= nil then
+        if Weather.hotLevel(rec) >= 1 then return nil end
+        return "on", best
+    end
     if rec.wear ~= nil and #rec.wear > 0 and (Weather.hotLevel(rec) >= 1 or (rec.clo or Weather.BARE).i > Dress.need(rec) + Dress.TOO_MUCH) and Weather.outside() > Dress.FINE - 5 then
         local warm = nil
         for _, e in ipairs(rec.wear) do
             local k = Weather.garment(e.t)
-            if k and (warm == nil or k.i > Weather.garment(warm.t).i) then warm = e end
+            local rest = {}
+            for _, t in ipairs(Dress.worn(rec) or {}) do if t ~= e.t then rest[#rest + 1] = Weather.garment(t) end end
+            if k and (Weather.hotLevel(rec) >= 1 or Weather.together(rest).i > Dress.need(rec) - Dress.LEAST) and (warm == nil or k.i > Weather.garment(warm.t).i) then warm = e end
         end
-        return "off", warm
+        if warm ~= nil then return "off", warm end
     end
     return nil
 end
