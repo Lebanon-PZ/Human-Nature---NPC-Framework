@@ -154,6 +154,7 @@ require "HumanNature/HN_Folk" -- (v0.2.120: whom they know)
 require "HumanNature/HN_Moment" -- (v0.2.120: what they have just been through)
 require "HumanNature/HN_FarFolk" -- (v0.2.122: far away, with others)
 require "HumanNature/HN_Social" -- (v0.2.123: two self-tests)
+require "HumanNature/HN_Weather" -- (weather-food-plan.md W1: cold, heat, rain, a cold)
 HumanNature.Thread.load() -- (v0.2.118: every module has said what it knows)
 require "HumanNature/HN_Talk" -- (v0.2.105: being talked to; no local, this file is at the limit)
 
@@ -761,6 +762,7 @@ function RT.die(rec, why)
     Skills.forget(id)
     Needs.forget(id)
     Carry.forget(id)
+    HN.Weather.forget(id)
     Fight.forgetHeld(id)
     Fight.forgetShoes(id)
     RT.retryAt[id] = nil
@@ -1378,6 +1380,8 @@ job("rt.timers", RT.TIMERS_MS, "real", false, jobTimers, "test timers, only whil
 -- queued at the hour mark and worked through under the budget (see HN_Paper.lua)
 job("paper.work", 250, "game", false, function() Paper.workStep() end, "far survivors going through a house, two cupboards at a time") -- (v0.2.103)
 Sched:onClock("hour", "paper.hour", function(id) Paper.onHour(id) end, true)
+job("weather.minute", RT.WATCH_MS, "game", false, function() HN.Weather.minute() end, "cold, heat, rain: work only once a game minute")
+Sched:onClock("hour", "weather.hour", function(id) HN.Weather.paper(id) end, true)
 Sched:onClock("hour", "feud.base", function() HN.Feud.yourHour(getSpecificPlayer(0)) end, false) -- (v0.3.5: which house is your base; one square, one table)
 
 -- The one OnTick hook in the mod: the scheduler's frame (see HN_Sched.lua for its
@@ -1454,6 +1458,7 @@ local function onGameStart()
     RouteMap.reset()
     Skills.reset()
     Needs.reset()
+    HN.Weather.reset()
     Goals.reset()
     Block.reset()
     Bump.reset()
@@ -6185,6 +6190,7 @@ function RT.skillRows(player)
     if needs ~= nil then about[#about + 1] = needs .. ", " .. Panic.describe(RT.walkState(id)) .. ", " .. Panic.nerveText(rec) .. ", " .. Breath.describe(RT.walkState(id)) end
     local health = HN.tryOnce("health.describe", Health.describe, rec)
     if health ~= nil then about[#about + 1] = health end
+    about[#about + 1] = HN.tryOnce("weather.describe", HN.Weather.describe, rec)
     -- (v0.2.14) their pressure now, and their own make-up
     local pres = HN.tryOnce("pressure.describe", Pressure.describe, RT.walkState(id))
     local make = HN.tryOnce("pressure.makeText", Pressure.makeText, rec)

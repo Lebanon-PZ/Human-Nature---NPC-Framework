@@ -7472,3 +7472,22 @@ About a hundred squares are looked at. Each starts with minus points for being t
 - You turned round, "right" became left, and all four ran across the street. Directions that belong to *you* turn with you. Directions that belong to the street do not. Know which one you mean.
 
 **Try it.** In `HN_Flank.lua`, set `Flank.WINDOW = 20` and press "Flank test" in a town: they want to be inside every house.
+
+## Weather and food 1. One body instead of seventeen parts
+
+**What we built.** Rain soaks survivors, frost cools them, and wet and cold together give them a cold. They go indoors and wait it out.
+
+**The idea: do the sum somewhere else first.** The game works out body heat for 17 parts, every frame. For 20 people that is far too much. Before writing the mod I copied the game's sum into a small Lua script outside the game, and ran it next to a version with ONE part: five sets of clothes, ten temperatures, wet, dry, standing, walking. The two agreed nearly everywhere, so one part is enough, once a game minute.
+
+```lua
+local mins = math.min(now - x.at, 24 * 60)
+x.at = now
+```
+
+`x.at` is when we last looked. Whatever time has gone by since is worked through in one go, so somebody far away can be looked at once an hour and it still comes out right. A check in the test file does five hours both ways and compares.
+
+**Average what matters.** A thick coat and bare legs are not "medium warm". Heat leaves where there is least on. So we do not average the thickness, we average how much gets out: `out = out + s / (1 + ins)`.
+
+**What went wrong.** My first check for "frost kills" failed because the person was already dead: six hours was too long, and dying is only told once. The code was right and the test was wrong. When a check fails, ask both.
+
+**Try it.** In `HN_Weather.lua` set `Weather.RAIN = 90` and make it rain: everybody runs indoors at the first drops.
