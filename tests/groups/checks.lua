@@ -536,6 +536,301 @@ local function groupsG2()
     HN.removeAll()
 end
 
+---------------------------------------------------------------------------
+-- G4. Diplomacy (HN_Envoy)
+---------------------------------------------------------------------------
+-- Two households far away, n people each, who know each other's faces and where they live.
+local function twoGroups(xa, xb, n, pa, pb)
+    local G, M = HN.Group, HN.Meet
+    local A, B = {}, {}
+    for i = 1, n or 3 do
+        A[i] = person(pa, i == 1, xa, 40000)
+        B[i] = person(pb, i == 1, xb, 40000)
+    end
+    household(A[1], unpack(A, 2))
+    household(B[1], unpack(B, 2))
+    G.sync()
+    local now = HN.Places.now()
+    for _, a in ipairs(A) do
+        for _, b in ipairs(B) do
+            M.face(a, b.id, now).h = B[1].home.b
+            M.face(b, a.id, now).h = A[1].home.b
+        end
+    end
+    return A, B, A[1].grp, B[1].grp
+end
+-- (what the two think of each other, to start from: 0.6 of this is each one's regard)
+local function regard(ga, gb, pts)
+    HN.Group.note(ga, gb, { k = "before", v = pts, what = "what went before" })
+    HN.Group.note(gb, ga, { k = "before", v = pts, what = "what went before" })
+    hours(1)
+end
+-- Hour by hour, the errands only.
+local function errands(n)
+    for _ = 1, n do
+        hours(1)
+        HN.Envoy.hour(HN.Group.now())
+    end
+end
+
+local function groupsG4()
+    session({ Group = true, Commons = true, Envoy = true })
+    local G, C, E, S, N, Ca, Gr, M = HN.Group, HN.Commons, HN.Envoy, HN.Store, HN.Needs, HN.Carry, HN.Grudge, HN.Meet
+    local A, B, ga, gb = twoGroups(40000, 40100)
+    H.expect(E ~= nil and G.knowsHome(ga, gb) ~= nil and E.busy(ga) == nil, "two households that know where the other lives")
+
+    -- asking: A has nothing, B has plenty, they are on good terms
+    regard(ga, gb, 20)
+    for _ = 1, 60 do C.put(gb, entry("Base.Apple"), true) end
+    hours(1 / 30)
+    H.expect(G.standing(ga, gb).word == "good" and C.short(ga, "food") >= E.ASK and C.short(gb, "food") < E.SPARE, "(one is hungry, the other well off, and they get on)")
+    local v, gift = E.wouldGive(gb, ga, "food")
+    H.expect(v > 0 and gift == false, "the others would give: as a loan, between people on good terms")
+    H.expect(E.think(ga, G.get(ga), G.now()) == "ask", "a hungry group sends somebody to ask")
+    local t = E.busy(ga)
+    H.expect(t ~= nil and t.k == "ask" and t.to == gb and #t.who == 2 and S.get(t.who[1]).pp ~= nil and E.atHome(S.get(t.who[1])) == false, "two of them are on the road: out, not at home")
+    H.expect(E.think(ga, G.get(ga), G.now()) == nil, "one errand at a time")
+    local stayed = 0
+    for _, a in ipairs(A) do if a.pp == nil then stayed = stayed + 1 end end
+    H.expect(stayed == 1, "somebody stays home")
+    local before = #C.of(gb)
+    errands(1)
+    if os.getenv("DBG") then io.stderr:write("walk ", tostring(t.walk), " stage ", tostring(t.stage), " res ", tostring(E.last and E.last.res), " now ", G.now(), " arrive ", t.arrive, " hosts ", #E.hosts(gb), " carriers ", #E.carriers(t), "\n") for k in pairs(HN.disabled) do io.stderr:write("disabled ", k, "\n") end end
+    H.expect(t.stage == "back" and E.last.res == "lent" and #C.of(gb) < before and Ca.count(S.get(t.who[1]), "Base.Apple") + Ca.count(S.get(t.who[2]), "Base.Apple") == before - #C.of(gb), "they are given real things out of the others' stores, into their own pockets")
+    H.expect(S.get(t.who[1]).x == 40100, "(they stand at the others' door)")
+    local debts = E.pacts(ga, gb, "debt")
+    H.expect(#debts == 1 and debts[1].kind == "food" and debts[1].v > 0.5 and debts[1].due > G.now(), "and it is a debt, due in a week")
+    local rs = G.reasons(ga, gb)
+    H.expect(rs[1].r.k == "lent" or rs[2].r.k == "lent", "the askers remember it for them")
+    errands(1)
+    H.expect(E.busy(ga) == nil and A[2].pp == nil and A[3].pp == nil and S.get(t.who[1]).x == 40000, "an hour on they are home again")
+    C.putBy(S.get(t.who[1]), G.get(ga)); C.putBy(S.get(t.who[2]), G.get(ga))
+    H.expect(#C.of(ga) >= 1, "and what they can spare of it goes into their own stores")
+    H.expect(E.think(ga, G.get(ga), G.now()) ~= "ask", "they do not come asking again the next day")
+
+    -- paying back
+    for _ = 1, 60 do C.put(ga, entry("Base.Apple"), true) end
+    hours(1 / 30)
+    H.expect(E.think(ga, G.get(ga), G.now()) == "pay", "with enough of their own, they take back what they owe")
+    t = E.busy(ga)
+    H.expect(t ~= nil and t.d.cargo ~= nil and #t.d.cargo >= 1, "(the things are in the carrier's pockets)")
+    before = #C.of(gb)
+    errands(1)
+    H.expect(E.last.res == "paid" and #C.of(gb) > before and #E.pacts(ga, gb, "debt") == 0 and E.word(gb, ga) == 1, "paid: nothing is owed any more, and their word is worth more")
+    local paid = false
+    for _, r in ipairs(G.reasons(gb, ga)) do if r.r.k == "paid" then paid = true end end
+    H.expect(paid, "the others remember that they paid")
+    errands(1)
+
+    -- a debt that is not paid; and a kind creditor
+    local p = E.pact("debt", ga, gb, { kind = "food", v = 3, n = 4, due = G.now() - 10 })
+    local l0 = G.memory(gb, ga)
+    E.dues(gb, G.now())
+    hours(1)
+    H.expect(G.memory(gb, ga) < l0 - 1 and E.word(gb, ga) == 0 and p.late ~= nil, "a debt past its day is held against them, and their word is worth less")
+    local l1 = G.memory(gb, ga)
+    E.dues(gb, G.now())
+    hours(1)
+    H.expect(near(G.memory(gb, ga), l1, 0.2), "(not again the next hour)")
+    E.drop(p)
+    for _, b in ipairs(B) do b.pe.kindness = 90 end
+    p = E.pact("debt", ga, gb, { kind = "food", v = 0.3, n = 2, due = G.now() - 10 })
+    E.dues(gb, G.now())
+    H.expect(#E.pacts(ga, gb, "debt") == 0, "kind people let a small debt go")
+    for _, b in ipairs(B) do b.pe.kindness = 50 end
+
+    -- nobody would give to people they think little of, or when they are short themselves
+    local s2 = session({ Group = true, Commons = true, Envoy = true })
+    G, C, E, S, N, Ca, Gr, M = HN.Group, HN.Commons, HN.Envoy, HN.Store, HN.Needs, HN.Carry, HN.Grudge, HN.Meet
+    A, B, ga, gb = twoGroups(41000, 41100)
+    regard(ga, gb, 20)
+    for _ = 1, 4 do C.put(gb, entry("Base.Apple"), true) end
+    hours(1 / 30)
+    H.expect(E.wouldGive(gb, ga, "food") < 0, "people short of food themselves do not give it away")
+    H.expect(E.think(ga, G.get(ga), G.now()) == "ask", "(they ask all the same)")
+    errands(1)
+    H.expect(E.last.res == "no" and #E.pacts(ga, gb, "debt") == 0 and #C.of(gb) == 4, "turned away: nothing changes hands")
+    errands(1)
+    hours(1); G.passOn(ga, G.now()); hours(1)
+    local refused = false
+    for _, r in ipairs(G.reasons(ga, gb)) do if r.r.k == "refused" and r.v < -2 then refused = true end end
+    H.expect(refused, "and being turned away in need is remembered")
+
+    -- a warning
+    session({ Group = true, Commons = true, Envoy = true })
+    G, C, E, S, N, Ca, Gr, M = HN.Group, HN.Commons, HN.Envoy, HN.Store, HN.Needs, HN.Carry, HN.Grudge, HN.Meet
+    A, B, ga, gb = twoGroups(42000, 42100, 3, nil, { honesty = 80 })
+    H.expect(E.think(ga, G.get(ga), G.now()) == nil, "nothing between them: nothing to do")
+    Gr.add(A[1], B[1].id, 18, nil, { k = "struck", what = "took their water at the pump" })
+    G.passOn(ga, G.now()); hours(1)
+    H.expect(G.standing(ga, gb).word == "wary" or G.standing(ga, gb).word == "odds", "(one of them was robbed: they think less of the others)")
+    H.expect(E.think(ga, G.get(ga), G.now()) == "warn", "they send somebody to say so")
+    errands(1)
+    H.expect(E.last.res == "promised" and G.get(ga).mem[gb].warned ~= nil and #E.pacts(gb, ga, "promise") == 1, "the others are warned, and say it will not happen again")
+    G.passOn(gb, G.now()); hours(1)
+    local _, fear = G.memory(gb, ga)
+    H.expect(fear > 1, "a warning at the door frightens a little")
+    errands(1)
+    H.expect(E.think(ga, G.get(ga), G.now()) == nil, "said once: not again for days")
+    -- the same again after a warning: double, and against their word
+    hours(2)
+    Gr.add(A[2], B[2].id, 10, nil, { k = "struck", what = "took their bucket" })
+    local worst = G.reasons(ga, gb)[1]
+    H.expect(near(worst.r.v, -(10 * G.SHARE * E.DOUBLE + E.KEPT), 0.01) and string.find(worst.r.what, "after being warned", 1, true) ~= nil and #E.pacts(gb, ga, "promise") == 0 and E.word(ga, gb) == -1, "the same again after a warning counts double, and their word is broken")
+    -- a promise that is kept
+    local pr = E.pact("promise", gb, ga, { til = G.now() - 1 })
+    E.dues(ga, G.now())
+    H.expect(#E.pacts(gb, ga, "promise") == 0 and E.word(ga, gb) == 0, "a promise kept to its day counts for them")
+    -- proud and stronger: they hold the warning against the ones who came
+    session({ Group = true, Commons = true, Envoy = true })
+    G, C, E, S, N, Ca, Gr, M = HN.Group, HN.Commons, HN.Envoy, HN.Store, HN.Needs, HN.Carry, HN.Grudge, HN.Meet
+    A, B, ga, gb = twoGroups(43000, 43100, 3, nil, { pride = 90, honesty = 20 })
+    for _, b in ipairs(B) do give(b, "Base.Axe", 1) end
+    Gr.add(A[1], B[1].id, 18, nil, { k = "struck", what = "took their water" })
+    G.passOn(ga, G.now()); hours(1)
+    H.expect(E.think(ga, G.get(ga), G.now()) == "warn", "(a warning)")
+    errands(1)
+    G.passOn(gb, G.now()); hours(1)
+    H.expect(E.last.res == "warned" and #E.pacts(gb, ga, "promise") == 0 and G.memory(gb, ga) < 0, "proud people who are the stronger promise nothing, and hold it against them")
+    errands(1)
+
+    -- a truce
+    H.expect(E.truce(ga, gb) == nil, "(no truce)")
+    E.makeTruce(ga, gb, G.now())
+    H.expect(E.truce(ga, gb) ~= nil and E.truce(gb, ga) ~= nil, "a truce holds both ways")
+    hours(1)
+    Gr.add(B[1], A[1].id, 12, nil, { k = "struck", what = "a blow" })
+    local wr = G.reasons(gb, ga)[1]
+    H.expect(E.truce(ga, gb) == nil and wr.r.v < -(E.BROKE) and string.find(wr.r.what, "under a truce", 1, true) ~= nil and E.word(gb, ga) == -1, "a blow under a truce breaks it, and is one of the worst things there is")
+    E.makeTruce(ga, gb, G.now())
+    hours(E.TRUCE_MIN / 60 + 1)
+    H.expect(E.truce(ga, gb) == nil, "after its time a truce is just peace")
+    E.dues(ga, G.now())
+    H.expect(#E.pacts(nil, nil, "truce") == 0, "(and is cleared away)")
+    -- asked for by an errand: both must want it
+    E.truceHook = function(gid) return gid == gb and 50 or 0 end
+    local who = E.pick(ga, 1, gb, G.now())
+    H.expect(who ~= nil, "(somebody would go)")
+    H.expect(E.start(ga, "truce", gb, who, {}, G.now()) ~= nil, "(sent)")
+    errands(1)
+    H.expect(E.last.res == "truce" and E.truce(ga, gb) ~= nil, "they ask for peace and the others want it too: a truce")
+    errands(1)
+    E.truceHook = function() return -200 end
+    for _, pp in ipairs(E.pacts(nil, nil, "truce")) do E.drop(pp) end
+    who = E.pick(ga, 1, gb, G.now())
+    E.start(ga, "truce", gb, who, {}, G.now())
+    errands(1)
+    H.expect(E.last.res == "no" and E.truce(ga, gb) == nil, "the others do not want it: none")
+    errands(1)
+    E.truceHook = nil
+
+    -- who goes: the hurt and the frightened stay home; ground you are near; somebody who never comes back
+    session({ Group = true, Commons = true, Envoy = true })
+    G, C, E, S, N, Ca, Gr, M = HN.Group, HN.Commons, HN.Envoy, HN.Store, HN.Needs, HN.Carry, HN.Grudge, HN.Meet
+    A, B, ga, gb = twoGroups(44000, 44100)
+    H.expect(#E.pick(ga, 5, gb, G.now()) == 2, "of three, two go at most")
+    for _, a in ipairs(A) do for _, b in ipairs(B) do Gr.scare(a, b.id, 80) end end
+    H.expect(E.pick(ga, 2, gb, G.now()) == nil, "nobody goes to people they are that afraid of")
+    session({ Group = true, Commons = true, Envoy = true })
+    G, C, E, S, N, Ca, Gr, M = HN.Group, HN.Commons, HN.Envoy, HN.Store, HN.Needs, HN.Carry, HN.Grudge, HN.Meet
+    A, B, ga, gb = twoGroups(44000, 44100)
+    for i = 1, 2 do A[i].pe.nerve = 100 for part = 1, HN.Health.N do HN.Health.setPartHealth(A[i], part, 5) end end
+    local pk = E.pick(ga, 2, gb, G.now())
+    H.expect(HN.Health.overall(A[1]) < E.HP and pk ~= nil and #pk == 1 and pk[1] == A[3], "the badly hurt stay home, however brave (" .. HN.Health.overall(A[1]) .. ")")
+    A[3].nd = A[3].nd or {}
+    local t3, why = E.start(ga, "warn", gb, pk, nil, G.now())
+    H.expect(t3 ~= nil, "(sent)")
+    S.remove(A[3].id)
+    errands(1)
+    H.expect(E.last.res == "lost" and E.busy(ga) == nil and G.get(ga).mem == nil, "the one who went dies on the way: nobody comes back, and nobody learns how it went")
+    -- loaded ground
+    session({ Group = true, Commons = true, Envoy = true })
+    G, C, E, S, N, Ca, Gr, M = HN.Group, HN.Commons, HN.Envoy, HN.Store, HN.Needs, HN.Carry, HN.Grudge, HN.Meet
+    A, B, ga, gb = twoGroups(45000, 45100)
+    local realFar = farLand
+    farLand = function(x, y) return x < 45050 end
+    local _, why2 = E.start(ga, "warn", gb, E.pick(ga, 1, gb, G.now()), nil, G.now())
+    H.expect(why2 == "near", "nobody sets out for a place you are standing at")
+    farLand = realFar
+    local t4 = E.start(ga, "warn", gb, E.pick(ga, 1, gb, G.now()), nil, G.now())
+    farLand = function(x, y) return x < 45050 end
+    errands(2)
+    H.expect(t4.stage == "out" and t4.held ~= nil and S.get(t4.who[1]).x == 45000, "you turn up there while they are on the way: they wait out of your sight")
+    local took = 0
+    E.inPerson = function(tr) took = took + 1 return false end
+    errands(E.HOLD_MIN / 60)
+    H.expect(took > 0 and t4.stage == "back" and t4.res == "held" and G.get(ga).mem == nil, "half a day of that and they give it up; whoever plays arrivals near you was asked each hour")
+    E.inPerson = nil
+    farLand = realFar
+    errands(2)
+    H.expect(E.busy(ga) == nil, "(home)")
+    -- nobody in
+    for _, b in ipairs(B) do b.x = b.x + 30 end
+    local t5 = E.start(ga, "warn", gb, E.pick(ga, 1, gb, G.now()), nil, G.now())
+    errands(1)
+    H.expect(E.last.res == "nobody" and G.get(ga).mem == nil, "nobody in: nothing is said")
+    errands(1)
+
+    -- you: nothing is sent to you or decided for you
+    session({ Group = true, Commons = true, Envoy = true })
+    G, C, E, S, N, Ca, Gr, M = HN.Group, HN.Commons, HN.Envoy, HN.Store, HN.Needs, HN.Carry, HN.Grudge, HN.Meet
+    A, B, ga, gb = twoGroups(46000, 46100)
+    local mine = person()
+    mine.party = { w = "player", at = 1, why = "love" }
+    HN.Party.touch()
+    G.sync()
+    local gy = mine.grp
+    for _, a in ipairs(A) do M.face(a, "player", HN.Places.now()); M.face(a, mine.id, HN.Places.now()) end
+    G.note(ga, gy, { k = "before", v = 30, what = "you helped them once" })
+    hours(1)
+    H.expect(G.standing(ga, gy).word == "good", "(they are on good terms with you and yours)")
+    H.expect(E.think(ga, G.get(ga), G.now()) == "ask" and E.busy(ga) == nil, "hungry, and you are who they would ask: nobody is sent")
+    local ints = E.intents("player")
+    H.expect(#ints == 1 and ints[1].gid == ga and ints[1].k == "ask" and ints[1].d.kind == "food", "it is what they have in mind for the next time they see you")
+    H.expect(E.think(gy, G.get(gy), G.now()) == nil and E.busy(gy) == nil, "your own people set out on nothing by themselves")
+    hours(E.INTENT_MIN / 60 + 1)
+    H.expect(#E.intents("player") == 0, "after three days it is let go")
+    -- you send somebody
+    local hh = HN.House.found({ b = "yours", x = 46400, y = 40000, z = 0, q = 20 }, nil)
+    S.houses("hh")[hh].you = { player = true }
+    mine.party = nil
+    mine.x, mine.y = 46400, 40000
+    HN.House.moveIn(mine, hh, "love", "player")
+    local m2 = person(nil, false, 46400, 40000)
+    HN.House.moveIn(m2, hh, "love", "player")
+    G.sync()
+    gy = mine.grp
+    for _, r in ipairs({ mine, m2 }) do for _, a in ipairs(A) do M.face(r, a.id, HN.Places.now()).h = A[1].home.b end end
+    farLand = function(x, y) return true end
+    G.note(gy, ga, { k = "before", v = 30, what = "old friends" })
+    hours(1)
+    H.expect(G.get(gy).hh ~= nil and C.short(gy, "food") >= E.ASK and G.standing(gy, ga).word == "good" and E.think(gy, G.get(gy), G.now()) == nil and E.busy(gy) == nil and G.get(gy).intent == nil, "your people are hungry and have friends to ask: still nobody goes unless you say so")
+    local ty, whyY = E.send(gy, "warn", ga, { mine }, nil, G.now())
+    H.expect(ty ~= nil and mine.pp ~= nil, "you send one of yours: they go (" .. tostring(whyY) .. ")")
+    errands(6)
+    H.expect(E.busy(gy) == nil and G.get(gy).mem[ga].warned ~= nil and mine.x == 46400, "and it is done: a walk there, a word at the door, a walk back")
+    for _, a in ipairs(A) do Gr.scare(mine, a.id, 90) end
+    H.expect(select(2, E.send(gy, "warn", ga, { mine }, nil, G.now())) == "unwilling", "somebody too afraid of them says no")
+
+    -- a meeting on the road: they tell each other where they live and what they are short of
+    session({ Group = true, Commons = true, Envoy = true })
+    G, C, E, S, N, Ca, Gr, M = HN.Group, HN.Commons, HN.Envoy, HN.Store, HN.Needs, HN.Carry, HN.Grudge, HN.Meet
+    local X, Y = {}, {}
+    for i = 1, 2 do X[i] = person({ kindness = 85, trust = 80 }, i == 1, 48000, 40000); Y[i] = person({ kindness = 85, trust = 80 }, i == 1, 48100, 40000) end
+    household(X[1], X[2]); household(Y[1], Y[2])
+    G.sync()
+    local gx, gy2 = X[1].grp, Y[1].grp
+    for _ = 1, 30 do C.put(gy2, entry("Base.Apple"), true) end
+    H.expect(G.knowsHome(gx, gy2) == nil, "(strangers)")
+    HN.FarFolk.well(X[2], Y[2])
+    local mx = G.get(gx).mem[gy2]
+    H.expect(G.knowsHome(gx, gy2) ~= nil and mx ~= nil and mx.has ~= nil and mx.has.food == true and G.get(gy2).mem[gx].wants == "food", "two of them meet and get on: each group knows where the other lives, what it has and what it is short of")
+
+    nothingFailed({ "group", "commons", "envoy" })
+    farLand = nil
+    HN.removeAll()
+end
+
 do
     local ok, err = pcall(groupsG1)
     H.expect(ok, "groups G1 ran to the end (" .. tostring(err) .. ")")
@@ -543,6 +838,8 @@ do
     H.expect(ok, "groups G1 (splitting and joining) ran to the end (" .. tostring(err) .. ")")
     ok, err = pcall(groupsG2)
     H.expect(ok, "groups G2 (the stores) ran to the end (" .. tostring(err) .. ")")
+    ok, err = pcall(groupsG4)
+    H.expect(ok, "groups G4 (diplomacy) ran to the end (" .. tostring(err) .. ")")
 end
 
 H.done()

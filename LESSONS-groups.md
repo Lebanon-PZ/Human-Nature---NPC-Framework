@@ -73,3 +73,36 @@ food = function(h) return math.exp(-(h.food / h.heads / Pack.FOOD_DAY) / Commons
 - A check passed that should not have. It took all but one thing out of the stores and then looked whether a hungry member got "one thing, because food is tight". With one thing there, they would have got one thing anyway. I only saw it because I broke the rule on purpose and the check stayed green. A check you have never seen fail has not told you anything yet.
 
 **Try it.** In `HN_Commons.lua`, set `Commons.PRICE = 0` and run the checks: somebody from a starving house now sells you their bread as cheaply as somebody who lives alone.
+
+## G4. An errand is a note in the save, not a walk (groups)
+
+**What we built.** Groups deal with each other. A hungry household sends two people to ask friends for food. What they are given is a debt, due in a week. A group whose member was robbed sends somebody to say "stay away". Promises are kept or broken, and a truce can be made and broken. Every one of these is carried by real people who are away from home while it lasts.
+
+**How does somebody walk for an hour when nobody is there to see it?** They do not. Far away nothing moves. An errand is one small table in the save:
+
+```lua
+local t = { id = nextId("t"), k = kind, from = gid, to = to, who = {}, at = now, arrive = now + walk, stage = "out", ... }
+```
+
+`arrive` is just a time: now, plus how long the walk would take. Once a game hour the mod looks at every errand and asks "is it that time yet?". If yes, the people are put at the other house, the talking happens in one go, and the errand is turned round: `stage = "back"`, with a new time. An hour or two later they are put back home. In between, each of them carries a mark (`rec.pp`) that tells the rest of the mod "this one is out, leave them alone".
+
+So a walk of an hour costs one compare an hour. That is why a hundred people can be travelling on a weak PC.
+
+**One list of rules, tried in order.** What does a group do today? Pay a debt, warn somebody, ask for food, bring a gift. They are tried in that order and the first one that fits is the day's one thing:
+
+```lua
+Envoy.thinkers = { Envoy.think }
+for i = 1, #Envoy.thinkers do
+    local did = Envoy.thinkers[i](gid, g, now)
+    if did ~= nil then return end
+end
+```
+
+A list of functions is a list like any other. Later files put their own function in it: war goes in front, trade at the back. Nobody has to edit this file to add a new kind of thing a group can do.
+
+**What went wrong.**
+- My first checks all failed at once: nobody ever arrived. The two test houses were 300 tiles apart, which is an hour and a half of walking, and the check looked after one hour. The code was right and the test was wrong. When everything fails together, suspect the set-up before the code.
+- I wanted to change `40000, 40300` into `40000, 40100` in twenty places with one search pattern, and nothing changed. In the pattern, `\1300` did not mean "the first match, then 300": the tool read the digits together as something else. It said nothing; I only saw it because the same checks failed again. After a search-and-replace, look at what it did.
+- Two checks could not fail. "Badly hurt people stay home" passed with that rule taken out, because another rule (hurt people are less willing) happened to keep the same two at home. I made them very brave, and then only the real rule could keep them in.
+
+**Try it.** In `HN_Envoy.lua`, set `Envoy.DOUBLE = 1` and run `lua5.1 tests/test_groups.lua`: doing the same thing again after a warning is no worse than the first time, and the check for it fails.

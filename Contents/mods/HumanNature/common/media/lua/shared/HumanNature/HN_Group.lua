@@ -84,6 +84,7 @@ Group.FEAR_MIN = 4 * 1440     -- fear fades faster
 Group.SAY = { base = 10, trust = 1, fear = 1.5, ambition = 0.2, nerve = 0.1 }
 Group.LINES = { friends = 25, good = 8, wary = -4, odds = -12, enemies = -30, afraid = 15 }
 Group.GREY, Group.GREY_MIN = 4, 7 * 1440 -- how blurred those lines are, and how long a line stays put
+Group.SMALL = { time = true, word = true, told = true } -- everyday pleasantries and hearsay stay each one's own: a group remembers what happened
 Group.YOU = 70                -- how strong you look, far away (nobody can see what you carry there)
 Group.THINK = { 7, 18 }       -- a group thinks once a day, at an hour of its own between these
 Group.needHook = nil
@@ -250,12 +251,24 @@ function Group.note(gid, side, r, now)
     if math.abs(r.v or 0) < 0.2 and (r.f or 0) < 0.2 then return nil end
     if r.src == nil or not isPerson(r.src) then r.told = true
     elseif #Group.members(gid) <= 1 then r.told = true end -- (the only other one is you: you hear it)
+    if Group.weighHook ~= nil then HN.tryOnce("group.weighHook", Group.weighHook, gid, side, r, now) end
     local out = put(g, side, r, now)
     heard[gid] = nil
     if Group.noteHook ~= nil then HN.tryOnce("group.noteHook", Group.noteHook, gid, side, out, now) end
     return out
 end
 Group.noteHook = nil -- fn(gid, side, reason, now): something was remembered
+Group.weighHook = nil -- fn(gid, side, r, now): before it is: r.v, r.f and r.what may be changed (a warning given, a truce)
+
+-- A place for what else a group keeps about a side (HN_Envoy: when it last asked, warned, what
+-- that side wants). It is kept as long as the group is.
+function Group.slot(gid, side)
+    local g = Group.get(gid)
+    if g == nil then return nil end
+    local m = memOf(g, side, true)
+    m.keep = true
+    return m
+end
 
 -- One of ours holds something for or against "who" (HN_Grudge tells).
 function Group.noted(rec, who, v, f, what, kind, now)
@@ -342,7 +355,7 @@ Grudge.add = function(rec, who, harm, now, how)
 end
 Grudge.deed = function(rec, who, kind, now, m)
     local got, off = deed(rec, who, kind, now, m)
-    if Group.ON and rec.grp ~= nil and (got or 0) + (off or 0) > 0 then
+    if Group.ON and rec.grp ~= nil and (got or 0) + (off or 0) > 0 and not Group.SMALL[kind] then
         local d = Grudge.DEEDS[kind]
         HN.tryOnce("group.noted", Group.noted, rec, who, (got or 0) + (off or 0), 0, m ~= nil and m.words or d ~= nil and d.words or nil, kind, now)
     end
