@@ -4,12 +4,13 @@
 -- Base test. You are put into the nearest house. It is made your base, the base mode is opened, the
 -- drawing tool adds a piece of land, and all of it is given up again.
 --   1. The house is in it, and three tiles round it. 2. The mode opens, and each tab has something in it (pictures).
---   3. The tool shows its areas (a picture) and adds the land. 4. The new land and a name are there.
+--   3. The tool shows its areas (a picture) and adds the land. 4. The new land and a name are there. A yard
+--      round it, one edge of it pulled in, the piece of land taken off again.
 --   5. Three people live there with you. A cupboard is the food store, a spot outside a guard post: within
 --      40 seconds one of them stands there and looks out, and that cupboard is where they keep food.
 --  * PASS: all of it, with nothing failed on the way. FAIL: which. NOT RUN: no house near.
 --
--- Call rate: on command only; ten steps, a second and a half apart, for a minute at most.
+-- Call rate: on command only; fifteen steps, a second and a half apart, for a minute at most.
 
 require "HumanNature/HN_Core"
 require "HumanNature/HN_Runtime"
@@ -78,9 +79,30 @@ local function step()
         Base.rename(c.id, "Test House")
     elseif c.n == 6 then
         if BU.base.n ~= "Test House" then return fail("the new name is not there (" .. tostring(BU.base.n) .. ")") end
+        -- (v0.3.31) a yard round all of it, one edge of it pulled in, the first piece added taken off again
+        local x1, y1, x2, y2 = Base.bounds(BU.base)
+        local why = Base.add(c.id, Base.rect(math.max(x1 - 6, x2 - 57), math.max(y1 - 6, y2 - 57), math.min(x2 + 6, x1 + 57), math.min(y2 + 6, y1 + 57)), "yard")
+        if why ~= nil then return fail("no yard round it: " .. why) end
         BU.go("land")
-        shot("base3")
+        BU.resize()
+        local a = Base.get(c.id).areas[3]
+        BU.padX, BU.padY = a[1], math.floor((a[2] + a[4]) / 2)
+        c.edge = a[1]
     elseif c.n == 7 then
+        BU.world()
+        if BU.tool.grab == nil or BU.tool.grab.i ~= 3 then return fail("the edge of the yard can't be taken hold of") end
+        BU.x1, BU.y1 = BU.padX, BU.padY
+        BU.padX = BU.padX + 2
+        shot("base3")
+    elseif c.n == 8 then
+        BU.finish()
+        if Base.get(c.id).areas[3][1] ~= c.edge + 2 then return fail("the edge did not move") end
+        BU.put()
+        if not Base.drop(c.id, 2) or #Base.get(c.id).areas ~= 2 or Base.get(c.id).areas[2].k ~= "yard" then return fail("the piece does not come off") end
+        BU.go("zones")
+        BU.fill()
+    elseif c.n == 9 then shot("base6")
+    elseif c.n == 10 then
         BU.close()
         for i = 1, 3 do
             local sq = Body.findFreeSquare(math.floor(p:getX()), math.floor(p:getY()), 0, 1, 4)
@@ -107,7 +129,7 @@ local function step()
         end
         if c.post == nil then return done(c, "BASE TEST NOT RUN: no spot for a post") end
         c.at = HN.now()
-    elseif c.n == 8 then
+    elseif c.n == 11 then
         local who = nil
         for i = 1, 3 do
             local st = RT.walkState(c.made[i])
@@ -125,9 +147,9 @@ local function step()
         end
         BU.tab = "people"
         BU.open()
-    elseif c.n == 9 then shot("base4")
-    elseif c.n == 10 then BU.go("stores")
-    elseif c.n == 11 then
+    elseif c.n == 12 then shot("base4")
+    elseif c.n == 13 then BU.go("stores")
+    elseif c.n == 14 then
         if #BU.tiles == 0 then return fail("nothing is in the stores of a furnished house") end
         shot("base5")
     else

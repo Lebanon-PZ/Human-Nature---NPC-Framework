@@ -9,7 +9,9 @@
 --
 -- Saved: Store.houses("base")[id] = {
 --     who = your key, n = name, at = game minute, x, y = where you stood,
---     areas = { { x1, y1, x2, y2 }, ... },              -- corners, both inside
+--     areas = { { x1, y1, x2, y2, k = "yard" or nil }, ... }, -- corners, both inside. No k: the main area,
+--                                                       -- where you live; the yard is what lies round it.
+--                                                       -- Where both are, it is main (v0.3.31)
 --     parts = { { k = "store" (food) | "post" (to stand watch), x, y, z }, ... },   -- (v0.3.10, HN_Watch)
 --     b = { [building id] = { x1, y1, x2, y2, k = kind } } }  -- the houses in it
 -- All numbers are Joe's to change.
@@ -33,7 +35,7 @@ HN.Base = Base
 
 Base.ROUND = 3               -- "this house": the house and so many tiles round it
 Base.SMALL, Base.BIG = 3, 60 -- a rectangle: tiles a side
-Base.AREAS = 6
+Base.AREAS = 8               -- pieces, main and yard together
 Base.NAME = 32               -- letters
 Base.MOST = { store = 1, post = 8 } -- of each kind of part
 Base.n = 0                   -- counts up on every change: the window looks at it
@@ -74,20 +76,50 @@ function Base.house(b, key)
     return nil
 end
 
+-- (v0.3.31) "main" or "yard" (of base id), or nil: not on its land.
+function Base.kindAt(id, x, y)
+    local b, found = Base.get(id), nil
+    x, y = math.floor(x), math.floor(y)
+    for i = 1, b ~= nil and #b.areas or 0 do
+        local a = b.areas[i]
+        if x >= a[1] and x <= a[3] and y >= a[2] and y <= a[4] then
+            if a.k ~= "yard" then return "main" end
+            found = "yard"
+        end
+    end
+    return found
+end
+-- Do these pieces hang together, each touching another? Without number skip; a in place of number at.
+local function whole(areas, skip, at, a)
+    local l, seen, todo = {}, {}, {}
+    for i = 1, #areas do if i ~= skip then l[#l + 1] = i == at and a or areas[i] end end
+    if #l < 2 then return true end
+    todo[1], seen[1] = 1, true
+    local n = 1
+    while #todo > 0 do
+        local c = l[table.remove(todo)]
+        local wide = { c[1] - 1, c[2] - 1, c[3] + 1, c[4] + 1 }
+        for i = 1, #l do if not seen[i] and meets(wide, l[i]) then seen[i], n = true, n + 1 todo[#todo + 1] = i end end
+    end
+    return n == #l
+end
+
 function Base.rect(x1, y1, x2, y2)
     return { math.min(x1, x2), math.min(y1, y2), math.max(x1, x2), math.max(y1, y2) }
 end
 -- May this rectangle be land of base id (nil: of a new one)? nil: yes. Else why not:
 -- "small", "big", "many", "other" (somebody's, or another one of yours), "apart" (not touching it).
-function Base.no(a, id)
+-- at: it takes the place of piece number at (v0.3.31).
+function Base.no(a, id, at)
     local w, h = a[3] - a[1] + 1, a[4] - a[2] + 1
     if w < Base.SMALL or h < Base.SMALL then return "small" end
     if w > Base.BIG or h > Base.BIG then return "big" end
     local b = Base.get(id)
-    if b ~= nil and #b.areas >= Base.AREAS then return "many" end
+    if b ~= nil and at == nil and #b.areas >= Base.AREAS then return "many" end
     for o, e in pairs(Base.all()) do
         if o ~= id then for i = 1, #e.areas do if meets(a, e.areas[i]) then return "other" end end end
     end
+    if b ~= nil and at ~= nil then return not whole(b.areas, nil, at, a) and "apart" or nil end
     if b ~= nil then
         local wide, near = { a[1] - 1, a[2] - 1, a[3] + 1, a[4] + 1 }, false
         for i = 1, #b.areas do if meets(wide, b.areas[i]) then near = true end end
@@ -180,27 +212,81 @@ function Base.here(player)
     return Base.found(Grudge.key(player), Base.round(def), nil, player:getX(), player:getY(), def)
 end
 
-function Base.add(id, a)
+-- k: "yard", or nil (main).
+function Base.add(id, a, k)
     local base = Base.get(id)
     if base == nil then return "gone" end
     local why = Base.no(a, id)
     if why ~= nil then return why end
+    a.k = k == "yard" and k or nil
     base.areas[#base.areas + 1] = a
     Base.lookRound(id)
     touch(id)
     return nil
 end
--- One rectangle less. The last one stays: then it is given up instead.
-function Base.drop(id, i)
-    local base = Base.get(id)
-    if base == nil or base.areas[i] == nil or #base.areas < 2 then return false end
-    table.remove(base.areas, i)
+-- The land is another: the houses on it, and what stood on what is gone.
+local function newLand(id, base)
     Base.lookRound(id)
-    for j = base.parts ~= nil and #base.parts or 0, 1, -1 do -- (what stood on it)
-        if Base.at(base.parts[j].x, base.parts[j].y) ~= id then table.remove(base.parts, j) end
+    for j = base.parts ~= nil and #base.parts or 0, 1, -1 do
+        if not base.parts[j].far and Base.at(base.parts[j].x, base.parts[j].y) ~= id then table.remove(base.parts, j) end
     end
     touch(id)
+end
+-- (v0.3.31) Piece i with other edges. nil: done; else why not.
+function Base.size(id, i, a)
+    local base = Base.get(id)
+    if base == nil or base.areas[i] == nil then return "gone" end
+    local why = Base.no(a, id, i)
+    if why ~= nil then return why end
+    local was = base.areas[i]
+    base.areas[i] = { a[1], a[2], a[3], a[4], k = was.k }
+    newLand(id, base)
+    return nil
+end
+-- May piece i go? nil: yes. "last": the last main piece stays, then it is given up instead;
+-- "apart": what is left would be in two halves.
+function Base.noDrop(id, i)
+    local base = Base.get(id)
+    if base == nil or base.areas[i] == nil then return "gone" end
+    local main = 0
+    for j = 1, #base.areas do if j ~= i and base.areas[j].k ~= "yard" then main = main + 1 end end
+    if main == 0 then return "last" end
+    return not whole(base.areas, i) and "apart" or nil
+end
+function Base.drop(id, i)
+    local base = Base.get(id)
+    if Base.noDrop(id, i) ~= nil then return false end
+    table.remove(base.areas, i)
+    newLand(id, base)
     return true
+end
+-- The piece under this spot: the smallest one there. Its number, or nil.
+function Base.pieceAt(id, x, y)
+    local base, best, bestN = Base.get(id), nil, nil
+    for i = 1, base ~= nil and #base.areas or 0 do
+        local a = base.areas[i]
+        local n = (a[3] - a[1] + 1) * (a[4] - a[2] + 1)
+        if x >= a[1] and x <= a[3] and y >= a[2] and y <= a[4] and (bestN == nil or n < bestN) then best, bestN = i, n end
+    end
+    return best
+end
+-- The edge or corner of the land nearest to this spot, at most r tiles off: { i = piece, x = which of
+-- its x (1, 3 or nil), y = which of its y (2, 4 or nil) }, or nil. A corner before an edge.
+function Base.edgeAt(id, x, y, r)
+    local base, best, bestD = Base.get(id), nil, nil
+    for i = 1, base ~= nil and #base.areas or 0 do
+        local a = base.areas[i]
+        if x >= a[1] - r and x <= a[3] + r and y >= a[2] - r and y <= a[4] + r then
+            local ex, ey = math.abs(x - a[1]) <= math.abs(x - a[3]) and 1 or 3, math.abs(y - a[2]) <= math.abs(y - a[4]) and 2 or 4
+            local dx, dy = math.abs(x - a[ex]), math.abs(y - a[ey])
+            local e, d = nil, nil
+            if dx <= r and dy <= r then e, d = { i = i, x = ex, y = ey }, dx + dy
+            elseif dx <= r then e, d = { i = i, x = ex }, dx + r
+            elseif dy <= r then e, d = { i = i, y = ey }, dy + r end
+            if e ~= nil and (bestD == nil or d < bestD) then best, bestD = e, d end
+        end
+    end
+    return best
 end
 function Base.rename(id, name)
     local base = Base.get(id)
@@ -229,13 +315,14 @@ function Base.bounds(base)
     end
     return x1, y1, x2, y2
 end
--- Its parts of one kind, in the order they were set.
-function Base.parts(base, k)
+-- Its parts of one kind, in the order they were set. s: what a store is for (nil: food).
+function Base.parts(base, k, s)
     local out = {}
-    for i = 1, base.parts ~= nil and #base.parts or 0 do if base.parts[i].k == k then out[#out + 1] = base.parts[i] end end
+    for i = 1, base.parts ~= nil and #base.parts or 0 do if base.parts[i].k == k and base.parts[i].s == s then out[#out + 1] = base.parts[i] end end
     return out
 end
--- Is there one on this square? Its number, or nil.
+function Base.most(k, s) return s ~= nil and Base.MOST[s] or Base.MOST[k] or 8 end
+-- Is there one on this square? Its number, or nil. (A store of any kind: a cupboard is one of them.)
 function Base.partAt(base, k, x, y, z)
     for i = 1, base.parts ~= nil and #base.parts or 0 do
         local p = base.parts[i]
@@ -245,7 +332,7 @@ function Base.partAt(base, k, x, y, z)
 end
 -- May a part of this kind be here? nil: yes (also: there is one, and it would be taken away).
 -- Else "outside", "nocup" (no cupboard for food), "blocked", "enough".
-function Base.noPart(id, k, x, y, z)
+function Base.noPart(id, k, x, y, z, s)
     local base = Base.get(id)
     if base == nil then return "gone" end
     if Base.partAt(base, k, x, y, z) ~= nil then return nil end
@@ -256,23 +343,25 @@ function Base.noPart(id, k, x, y, z)
         return nil -- (another one: it takes the place of the first)
     end
     if sq == nil or not HN.Body.isStandable(sq) then return "blocked" end
-    if #Base.parts(base, k) >= Base.MOST[k] then return "enough" end
+    if #Base.parts(base, k, s) >= Base.most(k, s) then return "enough" end
     return nil
 end
 -- Set it, or take it away when it is there already. True: set; false: taken away; nil and why.
-function Base.set(id, k, x, y, z)
-    local why = Base.noPart(id, k, x, y, z)
+function Base.set(id, k, x, y, z, s)
+    local why = Base.noPart(id, k, x, y, z, s)
     if why ~= nil then return nil, why end
     local base = Base.get(id)
     base.parts = base.parts or {}
     local i = Base.partAt(base, k, x, y, z)
     if i ~= nil then
-        table.remove(base.parts, i)
-        touch(id)
-        return false
+        local was = table.remove(base.parts, i)
+        if was.s == s then
+            touch(id)
+            return false
+        end -- (another kind of store: that is what it is now)
     end
-    if Base.MOST[k] == 1 then for j = #base.parts, 1, -1 do if base.parts[j].k == k then table.remove(base.parts, j) end end end
-    base.parts[#base.parts + 1] = { k = k, x = x, y = y, z = z }
+    if Base.most(k, s) == 1 then for j = #base.parts, 1, -1 do if base.parts[j].k == k and base.parts[j].s == s then table.remove(base.parts, j) end end end
+    base.parts[#base.parts + 1] = { k = k, s = s, x = x, y = y, z = z }
     touch(id)
     return true
 end

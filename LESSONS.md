@@ -7555,3 +7555,22 @@ end
 **What went wrong.** My first rule was: they face each other. It looked right and never fired in the game. Two people who push are shoved round a little by each bump, so after a second they face anywhere. The question that works is: is neither getting anywhere, with the other one more or less in front? Ask for what is wrong (nobody moves), not for what you think it looks like.
 
 **Try it.** In `HN_Pass.lua`, set `Pass.ON = false`, and run the Pass test.
+
+## 285. A small map out of rectangles (v0.3.31)
+
+**What we built.** The base mode's new look: a floor plan of your base that is always there, a main area and a yard, and land you can pull to another size.
+
+**The idea: one scale, one corner.** A map looks hard. It is two numbers. `k` is how many pixels a tile gets, and `x1, y1` is the tile in its top left corner. Then every tile has its place, and every pixel its tile:
+
+```lua
+local x = n.ox + math.floor((a[1] - x1) * k)                    -- tile to pixel
+return math.floor((x - n.ox) / n.k + n.x1)                      -- pixel to tile
+```
+
+The second line is the first one backwards. That is all that is needed to point at the plan and light up the spot in the world.
+
+**Do the slow part once.** Asking the game for the rooms of every house takes a while. They do not move. So the plan is worked out once, kept in a table, and only made again when the base, the floor or the size changes (`n.n == Base.n`). Each frame only draws the list. The mode takes 0.8 thousandths of a second a frame with the map in it.
+
+**What went wrong.** The new words on the screen vanished. I had typed them into the game's file, but that file is *built* from `writing/ui.txt`, and the next build wiped them out. When a file is made by a tool, change what it is made from.
+
+**Try it.** In `HN_BasePlan.lua`, change `Plan.YARD` to `{ 0.4, 0.6, 1 }` and open the base mode.

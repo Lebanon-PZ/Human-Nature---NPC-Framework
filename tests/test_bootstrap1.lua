@@ -36784,7 +36784,7 @@ local function section156()
     -- houses on the map: { x1, y1, x2, y2 (one past), id, room names }
     local houses = {}
     local function def(h) return { getX = function() return h[1] end, getY = function() return h[2] end, getX2 = function() return h[3] end, getY2 = function() return h[4] end, getIDString = function() return h[5] end, isUserDefined = function() return h.own == true end,
-        getRooms = function() return { size = function() return 1 end, get = function() return { getName = function() return h[6] or "bedroom" end } end } end } end
+        getRooms = function() return { size = function() return 1 end, get = function() return { getName = function() return h[6] or "bedroom" end, getZ = function() return 0 end, getIDString = function() return h[5] end, getRects = function() return { size = function() return 1 end, get = function() return { getX = function() return h[1] end, getY = function() return h[2] end, getW = function() return h[3] - h[1] end, getH = function() return h[4] - h[2] end } end } end } end } end } end
     local function house(x, y, w, h, id, room) houses[#houses + 1] = { x, y, x + w, y + h, id, room } houses[#houses].def = def(houses[#houses]) return houses[#houses] end
     ArrayList = { new = function() local o = {} return { put = function(v) o[#o + 1] = v end, size = function() return #o end, get = function(_, i) return o[i + 1] end } end }
     getWorld = function() return H.java("IsoWorld", { getMetaGrid = function() return H.java("IsoMetaGrid", { getBuildingsIntersecting = function(_, x, y, w, h, out)
@@ -36821,7 +36821,7 @@ local function section156()
     you.x = 39032
     local id2 = B.here(player)
     H.expect(id2 ~= nil and B.get(id2).b.B.k == "gas" and B.of(key)[1] == id and #B.of(key) == 2, "a second one, down the road")
-    for i = 1, 4 do B.add(id, { 38992, 39008 + (i - 1) * 3, 39009, 39010 + (i - 1) * 3 }) end
+    for i = 1, 6 do B.add(id, { 38992, 39008 + (i - 1) * 3, 39009, 39010 + (i - 1) * 3 }) end
     H.expect(#b.areas == B.AREAS and B.no({ 38980, 38993, 38991, 39007 }, id) == "many", "that is all the land it can have")
     H.expect(B.drop(id, 2) and b.b.shed == nil and #b.areas == B.AREAS - 1, "a piece left out, and the shed with it")
     -- half a house is not in it
@@ -36850,7 +36850,7 @@ local function section156()
     getTexture = function(n) return setmetatable({ getOffsetX = function() return 0 end, getOffsetY = function() return 0 end, getWidth = function() return 60 end, getHeight = function() return 120 end }, { __tostring = function() return n end }) end
     ScriptManager = { instance = { getItem = function(_, t) return { isItemType = function() return false end, getDisplayName = function() return "the " .. t end, getNormalTexture = function() return "pic " .. t end, getDisplayCategory = function() return t == "Base.Apple" and "Food" or "Material" end } end } }
     Perks, PerkFactory = {}, { getPerkName = function() return "Carpentry" end }
-    getTextManager = function() return { getFontHeight = function(_, f) return f == "l" and 28 or f == "m" and 20 or 15 end, MeasureStringX = function(_, f, t) return #t * 8 end } end
+    getTextManager = function() return { getFontHeight = function(_, f) return f == "l" and 28 or f == "m" and 20 or 15 end, MeasureStringX = function(_, f, t) return string.find(t, "IGUI", 1, true) and 60 or #t * 8 end } end
     local sw, sh = 1920, 1080
     getCore = function() return { getScreenWidth = function() return sw end, getScreenHeight = function() return sh end } end
     local ms = 100000
@@ -36925,8 +36925,8 @@ local function section156()
     H.expect(has("card_of<2>") and has("card_tool") and has("card_you"), "point at one: what it takes, what there is of it, who can (" .. table.concat(drew, "|"):sub(-160) .. ")")
     -- by the mouse: tabs, kinds, pictures
     U.dock.mx, U.dock.my = U.tabAt[2][1] + 4, 5; U.dock:onMouseDown() U.dock:onMouseUp(U.dock.mx, U.dock.my); draw()
-    H.expect(U.tab == "zones" and names() == "store post land", "a click on a tab (" .. U.tab .. ": " .. names() .. ")")
-    U.go("build"); draw(); U.dock:onMouseDown() U.dock:onMouseUp(L.pad + 3, L.tabH + L.pad + (L.f + 6) * 4 + 3); draw()
+    H.expect(U.tab == "zones" and names() == "store post more yard", "a click on a tab (" .. U.tab .. ": " .. names() .. ")")
+    U.go("build"); draw(); U.dock:onMouseDown() U.dock:onMouseUp(L.kindX + 3, L.tabH + L.pad + L.kindH * 4 + 3); draw()
     H.expect(U.kind == "floor" and names() == "Floor", "a click on a kind (" .. U.kind .. ")")
     U.dock.over = false
     U.kind = "wall"; U.fill()
@@ -36995,13 +36995,38 @@ local function section156()
     HN.Store.houses("hh").h9 = nil; S.remove(r2.id)
 
     -- the land
-    U.go("land"); H.expect(names() == "name more?! draw leave", "the land (" .. names() .. ")")
+    U.go("land"); H.expect(names() == "more?! yard?! size off name draw leave", "the land (" .. names() .. ")")
     pick("name"); boxes[#boxes].fn(nil, { internal = "OK", parent = { entry = { getText = function() return "Mill Road" end } } }); U.fill(); draw()
     H.expect(b.n == "Mill Road" and has("Mill Road"), "a new name")
-    pick("draw"); drag(39200, 39200, 39201, 39201); H.expect(#B.of(key) == 1 and U.tool ~= nil, "two tiles are no base"); 
+    -- the yard, pulling the land about, taking a piece off
+    while #b.areas > 1 do table.remove(b.areas) end; B.touch(id); U.fill()
+    H.expect(B.kindAt(id, 39000, 39000) == "main" and B.kindAt(id, 38985, 39000) == nil, "the house is the main area")
+    pick("yard"); H.expect(U.tool ~= nil and U.tool.pic == "yard", "a yard in the hand"); drag(38980, 38985, 39030, 39020)
+    H.expect(#b.areas == 2 and b.areas[2].k == "yard" and B.kindAt(id, 38985, 39000) == "yard" and B.kindAt(id, 39000.5, 39000.5) == "main", "drawn right round the house: yard outside, main inside")
+    b.areas[1], b.areas[2] = b.areas[2], b.areas[1]; H.expect(B.pieceAt(id, 39000, 39000) == 2 and B.pieceAt(id, 38981, 38986) == 1, "pointed at the house: the main piece, not the yard round it"); b.areas[1], b.areas[2] = b.areas[2], b.areas[1]
+    draw(); local green, pale = 0, 0 for _, q in ipairs(areas) do if q.r == U.YARD[1] then green = green + 1 elseif q.r == U.LAND[1] then pale = pale + 1 end end
+    H.expect(green == 1 and pale >= 1, "each in its own colour on the ground (" .. green .. ", " .. pale .. ")")
+    U.fill(); pick("size"); mouse = { 39005, 39000 }; draw(); H.expect(has("no_noedge"), "resizing: in the middle of it there is nothing to take hold of")
+    drag(39009, 39000, 39012, 39004); H.expect(b.areas[1][3] == 39012 and b.areas[1][4] == 39007 and b.areas[1][1] == 38992 and U.tool ~= nil, "an edge pulled out: that edge and no other (" .. table.concat(b.areas[1], " ") .. "), and it stays in the hand")
+    drag(39030, 39020, 39038, 39035); H.expect(b.areas[2][3] == 39038 and b.areas[2][4] == 39035 and b.areas[2].k == "yard", "a corner pulled: both its edges, and it is still the yard")
+    drag(39038, 39000, 39100, 39000); H.expect(b.areas[2][3] == 39038, "too far: it stays as it was")
+    local st9, gc9 = HN.Body.isStandable, getCell; HN.Body.isStandable = function() return true end getCell = function() return { getGridSquare = function() return {} end } end
+    H.expect(B.set(id, "post", 39037, 39034, 0) == true, "(a post at its corner)"); HN.Body.isStandable, getCell = st9, gc9
+    drag(39038, 39035, 39020, 39020); H.expect(b.areas[2][3] == 39020 and #B.parts(b, "post") == 1 and B.parts(b, "post")[1].x == 39000, "pulled in: the post that stood out there is gone")
+    local far = { 39050, 39050, 39060, 39060, k = "yard" }; H.expect(B.no({ 39013, 39000, 39020, 39010 }, id, 2) == nil and B.no(far, id, 2) == "apart", "it has to go on touching the rest")
+    U.fill(); pick("off"); mouse = { 38985, 38990 }; draw(); H.expect(areas[#areas].r == U.NO[1] and areas[#areas][1] == 38980 and areas[#areas][3] == 39021, "taking off: the whole piece lights up red")
+    mouse = { 39000, 39000 }; U.down(); H.expect(#b.areas == 2 and U.tool ~= nil, "the last main piece can't go"); mouse = { 38985, 38990 }; U.down(); H.expect(#b.areas == 1 and b.areas[1].k == nil and U.tool == nil, "the yard can")
+    B.add(id, { 39013, 38993, 39016, 39007 }, "yard"); B.add(id, { 39017, 38993, 39020, 39007 }, "yard"); H.expect(B.noDrop(id, 2) == "apart" and not B.drop(id, 2) and #b.areas == 3 and B.drop(id, 3), "not the piece in the middle: the rest would fall in two")
+    B.size(id, 1, { 38992, 38993, 39009, 39007 })
+    -- the floor plan
+    U.fill(); draw(); local pl = HN.BasePlan.now; H.expect(pl ~= nil and #pl.land == 2 and #pl.rooms >= 1 and pl.land[1].c == U.YARD, "the plan: the land, the yard first, and the rooms")
+    local tx, ty = HN.BasePlan.tile(pl, pl.ox + (39000.5 - pl.x1) * pl.k, pl.oy + (39001.5 - pl.y1) * pl.k); H.expect(tx == 39000 and ty == 39001, "a spot on it is a spot on the ground (" .. tx .. "," .. ty .. ")")
+    U.dock.over = true; U.dock.mx, U.dock.my = U.planAt[1] + pl.ox + (39000.5 - pl.x1) * pl.k, U.planAt[2] + pl.oy + (39001.5 - pl.y1) * pl.k; draw(); draw(); local lit = false for _, q in ipairs(areas) do if q[1] == 39000 and q[2] == 39001 and q[3] == 39001 then lit = true end end; H.expect(lit, "pointed at: it lights up in the world")
+    U.dock.mx, U.dock.my = U.floorAt[1] + 2, U.floorAt[2] + 2; U.dock:onMouseDown() U.dock:onMouseUp(U.dock.mx, U.dock.my); H.expect(U.floor == 0, "the floor button (one floor: the same again)"); U.dock.over = false; U.floor = nil
+    U.fill(); pick("draw"); drag(39200, 39200, 39201, 39201); H.expect(#B.of(key) == 1 and U.tool ~= nil, "two tiles are no base"); 
     mouse = { 39210, 39215 }; U.down(); mouse = { 39200, 39200 }; draw(); H.expect(areas[#areas].r == U.LAND[1] and areas[#areas][1] == 39200 and areas[#areas][3] == 39211, "dragged the other way round: the same"); U.dock:onMouseUpOutside()
     H.expect(#B.of(key) == 2 and U.base.areas[1][4] == 39215 and U.tab == "build", "let go: a new base, and on to building")
-    U.go("land"); H.expect(names() == "name more draw " .. id .. " leave", "both of them (" .. names() .. ")")
+    U.go("land"); H.expect(names() == "more yard size off?! name draw " .. id .. " leave", "both of them (" .. names() .. ")")
     pick("leave"); boxes[#boxes].fn(nil, { internal = "NO" }); H.expect(#B.of(key) == 2, "give it up: asked first, and no is no")
     boxes[#boxes].fn(nil, { internal = "YES" }); U.fill(); H.expect(#B.of(key) == 1 and U.id == id, "yes: gone, and it shows the other one")
     B.giveUp(id); U.fill(); draw()
@@ -37195,6 +37220,7 @@ local function section158()
     worldHours, timeOfDay = 12, 12
     placePlayer(39000.5, 39000.5)
     HN = startSession()
+    local bed158 = HN.Places.TEST.bed; HN.Places.TEST.bed = function() return false end
     HN.Grey.exact = true
     local RT, S, G, Ba, Pl, Go, Bu, Gh, Wo, C, Sk, Hl = HN.RT, HN.Store, HN.Grudge, HN.Base, HN.Places, HN.Goals, HN.Build, HN.Ghost, HN.Work, HN.Carry, HN.Skills, HN.Health
     local clock, hour = HN.now() + 1000, 12
@@ -37488,6 +37514,7 @@ local function onGround(t) local n9 = 0 for _, l9 in pairs(lying) do for _, w9 i
     RT.bodies[rec.id] = nil S.remove(rec.id)
     Bu.things = nil
     timeOfDay = nil
+    HN.Places.TEST.bed = bed158
     HN.removeAll()
 end
 ---------------------------------------------------------------------------

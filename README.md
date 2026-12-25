@@ -1,4 +1,4 @@
-# Human Nature (v0.3.12)
+# Human Nature (v0.3.31)
 
 Stage 1 (Walkers), first two pieces. Bootstrap 1: spawn, look, walk, doors, save and reload. Bootstrap 2: windows, low fences, stairs, keeping away from zombies. Single player only. Fresh saves only. Built and checked against game 42.23.0.
 
@@ -285,7 +285,9 @@ Other people's homes (v0.3.11; `HN_Settle.lua`): whoever has lived somewhere for
 
 Letting each other by (v0.3.12; `HN_Pass.lua`): two who walk into each other head-on no longer push. The one with room beside them steps off the line; in a hallway one goes back to the first place with room. Then both walk on. Cost: with every step of a walk, one compare for each survivor near. Test: "Pass test" on the Routes page.
 
-Loaded line: `[HumanNature] loaded v0.3.12`.
+The base mode anew (v0.3.31; `HN_BaseMode.lua`, `HN_BasePlan.lua`, `HN_Base.lua`): the floor plan of your base stands at the left whatever tab is open: land, rooms, marks, your people, you, floor by floor. Point at a spot on it and it lights up in the world. A base has a main area and a yard now, each in its own colour. Pull an edge or a corner to another size, or take a piece off again. Cost: the mode while it is open, under a thousandth of a second a frame. Test: "Base test".
+
+Loaded line: `[HumanNature] loaded v0.3.31`.
 
 Everything below this line was written for the 0.1 builds (walking, doors, sight, sound) and is kept as it was.
 

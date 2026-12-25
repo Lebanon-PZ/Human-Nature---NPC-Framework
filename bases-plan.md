@@ -24,16 +24,29 @@ The first version was a window: a list, a small map, numbered lines. Joe, the sa
 
 - **One key** (semicolon at first, in the options) in, the same key or Esc out. The world stays in sight and you walk about in it.
 - **Along the foot:** tabs (Build, Zones, People, Stores, Plans, Land); in each, pictures in a grid; for building, its kinds down the side. At the right a card about the one you point at: what it takes, how much of that there is, who can do it.
-- **Top left:** the base and what there is to build with. Everything that lies or is stored in the base counts, and what you carry.
+- **At the left of the dock:** the base, its numbers and its floor plan. **Over the dock at the right:** what there is to build with. Everything that lies or is stored in the base counts, and what you carry.
 - **Top right:** what is wrong or missing. Point at a line and the place lights up.
 - **On the ground:** you place things where they go. Drag a wall both ways: all four sides of a room. R turns, X takes plans away, the right button puts down what is in your hand.
 - **People to things:** pick a person, click a guard post: it is theirs.
 - Colours as in `ui-plan.md`: ember only on what is in your hand. No right-click menus. With a controller: shoulder buttons for the tabs, the pad for the pictures and the mark on the ground.
 
+## More like Jeem's (2026-12-25, v0.3.31 on)
+
+Joe: "I want it more like jeems, but don't remove features. Needs to be pretty and sleek". So the mode stays (the world is the screen), and it gets what his extension has and ours lacked:
+
+| | Stage | What you can do then |
+|---|---|---|
+| B6 | **Land and look** (v0.3.31) | A main area and a yard; resize, take land off; the floor plan always at the left; the new look |
+| B7 | **Stores and rooms** (v0.3.32) | A store for each kind of thing, a drop box that is sorted; the crew's beds, a sick bay, rooms that are only yours; posts with names, a patrol; the alarm |
+| B8 | **Work** (v0.3.33) | A dump for the dead, a woodlot, and work to give people |
+
+- The base's name, numbers and plan are at the left of the dock now, and what there is to build with is a strip over it. The box at the top left is gone.
+- Where main area and yard overlap it is main. The land has to hang together; one main piece always stays.
+
 ## My choices (Joe's to change, at the top of `HN_Base.lua`)
 
 - No signs to be crafted, no cost: claiming is saying "this is mine". (Signs were his earlier idea; they can come on top.)
-- Grounds from 3 to 60 tiles a side, together no more than 6 rectangles; bases may not overlap; no limit on how many bases.
+- Grounds from 3 to 60 tiles a side, together no more than 8 rectangles; bases may not overlap; no limit on how many bases.
 - "This house": the building and three tiles round it.
 - A base is not on a floor: it is the ground and everything over it.
 - **Prefabs are built realistically** (Joe, 2026-12-25: "When I do incorporate prefabs, it's built realistically"): a prefab is a list of plans in order. People build it one object at a time, from real stock, with the skill and the time the game asks. It can stop anywhere and stay half built.

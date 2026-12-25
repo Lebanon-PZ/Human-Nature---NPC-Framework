@@ -142,14 +142,22 @@ function Work.scan(id, base, now, fresh)
     local g, left, cell = s.go, Work.SQUARES, getCell()
     while left > 0 do
         local a = base.areas[g.a]
-        if a == nil then s.done, s.at, s.list, s.go = true, now, g.list, nil return true end
+        if a == nil then s.done, s.at, s.list, s.beds, s.go = true, now, g.list, g.beds or 0, nil return true end
         local w, h = a[3] - a[1] + 1, a[4] - a[2] + 1
         if g.i >= w * h then g.a, g.i = g.a + 1, 0 else
             local x, y = a[1] + HN.mod(g.i, w), a[2] + math.floor(g.i / w)
             g.i, left = g.i + 1, left - 1
             for z = 0, 1 do
                 local sq = cell:getGridSquare(x, y, z)
-                if sq ~= nil then look(sq, x, y, z, g.list) end
+                if sq ~= nil then
+                    look(sq, x, y, z, g.list)
+                    local bed = Places.onSquare(sq, "bed")
+                    if bed ~= nil and Places.restRank(bed) == Places.REAL_BED then -- (a bed for each two squares of one)
+                        g.half = g.half or {}
+                        if g.half[x - 1 .. "," .. y .. "," .. z] or g.half[x .. "," .. y - 1 .. "," .. z] then g.half[x - 1 .. "," .. y .. "," .. z], g.half[x .. "," .. y - 1 .. "," .. z] = nil, nil
+                        else g.half[x .. "," .. y .. "," .. z], g.beds = true, (g.beds or 0) + 1 end
+                    end
+                end
             end
         end
     end
