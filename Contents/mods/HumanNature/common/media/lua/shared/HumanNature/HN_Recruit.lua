@@ -63,16 +63,18 @@ Recruit.ON = true
 Recruit.SIZE = 5             -- so many, and a group has hands enough
 Recruit.WANT = { few = 0.6, foes = 0.3, food = 0.5, loner = 0.006 }
 Recruit.LINE = 0.25          -- they go looking when they want hands more than this (two or three people do; four with enemies)
-Recruit.LIKE = 6             -- somebody they think this well of is asked in
+Recruit.LIKE = 6             -- somebody they think this well of is asked in ...
+Recruit.ASKED = 12           -- ... and being asked by a whole house counts for something with the one asked
+Recruit.ASK_LIKE = 10        -- a group asks to live only with people it thinks this well of
 Recruit.AGAIN = 5 * 1440     -- the same one not more often than this
-Recruit.PULL = { fed = 5, hungry = 6, many = 1, most = 4, losing = 0.5 } -- (hungry 10: in a made-up month three walked out of starving houses and two died alone)
+Recruit.PULL = { fed = 5, many = 1, most = 4, losing = 0.5 } -- (no push from hunger: alone they would eat no better. A long made-up run with one: three times the walk-outs, more than twice the dead)
 Recruit.POACH = 5            -- held against whoever takes one of theirs in
 Recruit.POACH_MIN = 2 * 1440 -- ... when it is within this of their leaving
 Recruit.SMALL = 3            -- a group no bigger than this thinks of joining another
 Recruit.PLIGHT = 0.35        -- ... when it is this badly off
 Recruit.JOIN = { like = 1, plight = 30, home = 0.3, loner = 0.2, pride = 0.3, ambition = 0.2, base = -14 }
 Recruit.STAY = -15           -- one of them this much against it stays behind
-Recruit.LET = { like = 8, each = 2, food = 15 } -- the hosts: they must think this well of them; each newcomer and their own hunger speak against
+Recruit.LET = { like = 6, each = 1.5, food = 10 } -- the hosts: they must think this well of them; each newcomer and their own hunger speak against
 Recruit.YOU = { like = 10, pride = 0.3 } -- you asking to live with them: the same, and what their voice makes of you having the say
 Recruit.last = nil           -- for tests: { what, a, b, n }
 
@@ -84,16 +86,32 @@ local function did(what, a, b, n) Recruit.last = { what = what, a = a, b = b, n 
 -- Wanting hands, and being worth joining
 ---------------------------------------------------------------------------
 
+-- Is there somebody they fear, or are at odds with? One pass over the sides they remember (the
+-- dead are nobody's enemy), kept for the game minute: it is asked for by several weighings.
+local foesOf, foesMin = {}, nil
+local function foes(gid, now)
+    local min = math.floor(now)
+    if foesMin ~= min then foesOf, foesMin = {}, min end
+    local f = foesOf[gid]
+    if f ~= nil then return f end
+    f = { fear = false, odds = false }
+    local g = Group.get(gid)
+    for side in pairs(g ~= nil and g.mem or {}) do
+        local gone = not Group.isId(side) and string.find(side, "^n%d+$") ~= nil and Store.get(side) == nil
+        if not gone and not (Group.isId(side) and Group.get(side) == nil) then
+            local w = Group.standing(gid, side, now).word
+            if w == "afraid" or w == "enemies" then f.fear, f.odds = true, true elseif w == "odds" then f.odds = true end
+        end
+    end
+    foesOf[gid] = f
+    return f
+end
 -- How badly off a group is, 0 to 1: hunger, few of them, somebody they fear.
 function Recruit.plight(gid, now)
-    local g = Group.get(gid)
-    if g == nil then return 0 end
+    if Group.get(gid) == nil then return 0 end
     local v = Commons.short(gid, "food", now) * 0.5
     if Group.size(gid) <= 2 then v = v + 0.2 end
-    for side in pairs(g.mem or {}) do
-        local w = Group.standing(gid, side, now).word
-        if w == "afraid" or w == "enemies" then v = v + 0.3 break end
-    end
+    if foes(gid, now).fear then v = v + 0.3 end
     return math.min(1, v)
 end
 -- How much a group wants more people. Over Recruit.LINE: they look for some.
@@ -102,10 +120,7 @@ function Recruit.wants(gid, now)
     if g == nil then return 0 end
     local W = Recruit.WANT
     local v = math.max(0, (Recruit.SIZE - Group.size(gid)) / (Recruit.SIZE - 1)) * W.few
-    for side in pairs(g.mem or {}) do
-        local w = Group.standing(gid, side, now).word
-        if w == "afraid" or w == "enemies" or w == "odds" then v = v + W.foes break end
-    end
+    if foes(gid, now).odds then v = v + W.foes end
     v = v - Commons.short(gid, "food", now) * W.food
     v = v - (pe(Store.get(Group.voice(gid, now) or ""), "loner") - 50) * W.loner
     return v
@@ -126,8 +141,9 @@ Recruit.groupOf = groupOf
 function Recruit.pull(rec, gid, now)
     local P = Recruit.PULL
     local food = Commons.short(gid, "food", now)
-    local v = food > 0.5 and -(food - 0.5) * 2 * P.hungry or (0.5 - food) * 2 * P.fed
+    local v = food < 0.5 and (0.5 - food) * 2 * P.fed or 0
     v = v + math.min(P.most, math.max(0, Group.size(gid) - 2) * P.many)
+    if Recruit.asking == rec.id then v = v + Recruit.ASKED end -- (they came to ask this one in)
     -- (a quarrel that is going badly: what it has cost them; the brave mind it less)
     local cost = 0
     for side, m in pairs((Group.get(gid) or {}).mem or {}) do
@@ -188,10 +204,10 @@ function Recruit.keepsSay(a, b, now)
     return va * Group.size(a) > vb * Group.size(b)
 end
 -- What one of a makes of living with b (a group, or your side).
-function Recruit.weighJoin(r, a, b, now)
+function Recruit.weighJoin(r, a, b, now, plight)
     local J = Recruit.JOIN
     local like = Group.view(r, b, now)
-    return like * J.like + Recruit.plight(a, now) * J.plight - ((r.home ~= nil and r.home.q) or 0) * J.home - (pe(r, "loner") - 50) * J.loner + J.base
+    return like * J.like + (plight or Recruit.plight(a, now)) * J.plight - ((r.home ~= nil and r.home.q) or 0) * J.home - (pe(r, "loner") - 50) * J.loner + J.base
 end
 -- Would group a go and live with b? Returns yes or no, those who would come, those who would
 -- stay behind, and the sum over the line.
@@ -200,16 +216,28 @@ function Recruit.wouldJoin(a, b, now)
     local says = Group.says(a, now)
     local voice = Group.voice(a, now)
     local sum, w, come, stay = 0, 0, {}, {}
+    local plight = Recruit.plight(a, now)
     for _, id in ipairs(Group.members(a)) do
         local r = Store.get(id)
         if r ~= nil then
-            local x = Recruit.weighJoin(r, a, b, now)
+            local x = Recruit.weighJoin(r, a, b, now, plight)
             if id == voice and not Recruit.keepsSay(a, b, now) then
                 x = x - math.max(0, pe(r, "pride") - 50) * J.pride - math.max(0, pe(r, "ambition") - 50) * J.ambition
             end
             local say = says.v[id] or 1
             sum, w = sum + x * say, w + say
             if x > Recruit.STAY then come[#come + 1] = r else stay[#stay + 1] = r end
+        end
+    end
+    -- (whoever travels with somebody who stays, stays with them: else the two houses would be one
+    -- group by that tie, whatever anybody wanted)
+    local staying = {}
+    for _, r in ipairs(stay) do staying[r.id] = true end
+    for i = #come, 1, -1 do
+        local r = come[i]
+        if r.party ~= nil and staying[r.party.w] then
+            table.remove(come, i)
+            stay[#stay + 1] = r
         end
     end
     local x = w > 0 and sum / w or -99
@@ -229,10 +257,31 @@ function Recruit.moveAll(come, hid, with, now)
     if h == nil then return 0 end
     local n = 0
     Recruit.merging = true
+    -- (some stay behind: those who go take their share of what the house had put by. When all go,
+    -- HN_Commons moves the stores with them)
+    local from = come[1] ~= nil and come[1].grp or nil
+    local share = {}
+    if from ~= nil and Group.get(from) ~= nil and #come < #Group.members(from) then
+        local stock = Commons.of(from) or {}
+        local take = math.floor(#stock * #come / math.max(1, #Group.members(from)))
+        for _ = 1, take do share[#share + 1] = table.remove(stock) end
+    end
     for _, r in ipairs(come) do
+        -- (what this one kept at the old house is theirs: it comes along, and is nowhere else)
+        local kept = r.home ~= nil and r.home.store or nil
+        if kept ~= nil then r.home.store = {} end
         local ok = pcall(House.moveIn, r, hid, "need", with)
+        if kept ~= nil and r.home ~= nil then
+            r.home.store = r.home.store or {}
+            for i = 1, #kept do r.home.store[#r.home.store + 1] = kept[i] end
+        end
         if ok and r.hh == hid then
             n = n + 1
+            -- (a long way, and they are where you can see them, or their new home is: they walk it)
+            if (HN.RT.bodies[r.id] ~= nil or getCell():getGridSquare(h.x, h.y, 0) ~= nil) and HN.Travel ~= nil and r.party == nil
+                and HN.dist2(r.x or h.x, r.y or h.y, h.x, h.y) > 60 * 60 then
+                HN.tryOnce("recruit.travel", HN.Travel.start, r, "home", h.x, h.y, nil, Places.now())
+            end
             -- (far from you they are there by the time anybody looks; near you nobody is put anywhere:
             -- they walk to their new home as anybody walks home)
             if HN.RT.bodies[r.id] == nil and r.pp == nil and getCell():getGridSquare(h.x, h.y, 0) == nil then Store.setPos(r, h.x, h.y, h.z or 0) end
@@ -243,6 +292,11 @@ function Recruit.moveAll(come, hid, with, now)
     Group.touch()
     Group.sync(now)
     byHouseAt = nil
+    -- (their share: into the stores of the house they live in now; what finds no room there, into a pack)
+    local to = come[1] ~= nil and come[1].grp or nil
+    for i = 1, #share do
+        if to == nil or not Commons.put(to, share[i], true) then HN.Carry.put(come[1], share[i]) end
+    end
     return n
 end
 
@@ -250,7 +304,9 @@ Envoy.acts.invite = { arrive = function(t, who, hosts, now)
     local guest, host = hosts[1], who[1]
     local home = Group.home(t.from)
     if guest == nil or home == nil or host.hh == nil or Group.of(guest) ~= nil then return "gone" end
+    Recruit.asking = guest.id
     local ok, why = House.would(guest, { ppl = {} }, host.id, host.home or home, host.hh)
+    Recruit.asking = nil
     if not ok then
         HN.log(Store.fullName(guest) .. " will not come and live with " .. Group.name(t.from) .. " (" .. tostring(why) .. ")")
         return "no"
@@ -481,28 +537,34 @@ function Recruit.think(gid, g, now)
         for s in pairs(Envoy.known(gid)) do sides[#sides + 1] = s end
         table.sort(sides)
         for _, s in ipairs(sides) do
-            local m = Group.slot(gid, s)
-            if (Group.isId(s) or s == side) and (m.askedIn == nil or now - m.askedIn >= Recruit.AGAIN) then
+            local m = g.mem ~= nil and g.mem[s] or nil
+            if (Group.isId(s) or s == side) and (m == nil or m.askedIn == nil or now - m.askedIn >= Recruit.AGAIN)
+                and Group.standing(gid, s, now).like >= Recruit.ASK_LIKE then -- (only people they are sure think well of them too)
                 local ok, _, _, x = Recruit.wouldJoin(gid, s, now)
                 if ok and x > bv then best, bv = s, x end
             end
         end
         if best ~= nil then
-            Group.slot(gid, best).askedIn = now
             if side ~= nil and best == side then
                 local memo = Visit.memo(gid, key)
                 if Recruit.yourRoof(key) ~= nil and (memo.joinAt == nil or now - memo.joinAt >= Recruit.AGAIN) and Envoy.intend(gid, "join", side, nil, now) then
                     memo.joinAt = now
+                    Group.slot(gid, best).askedIn = now
                     return "join"
                 end
             elseif not Group.isYours(best) and Group.knowsHome(gid, best) ~= nil then
                 local who = Envoy.pick(gid, 2, best, now)
-                if who ~= nil and Envoy.start(gid, "join", best, who, {}, now) ~= nil then return "join" end
+                if who ~= nil and Envoy.start(gid, "join", best, who, {}, now) ~= nil then
+                    Group.slot(gid, best).askedIn = now -- (asked: not again for a while, whatever they say)
+                    return "join"
+                end
             end
         end
     end
     -- wanting hands: somebody alone they know and think well of
-    if not Group.over(gid, "recruit.want", "hands", Recruit.wants(gid, now) - Recruit.LINE, now) then return nil end
+    -- (in points, as every blurred line is: a tenth more or less of wanting is four points)
+    if not Group.over(gid, "recruit.want", "hands", (Recruit.wants(gid, now) - Recruit.LINE) * 40, now) then return nil end
+    local host = Store.get(Group.voice(gid, now) or "")
     local best, bv = nil, Recruit.LIKE
     local seen = {}
     for _, id in ipairs(Group.members(gid)) do
@@ -514,11 +576,12 @@ function Recruit.think(gid, g, now)
     table.sort(list)
     for _, who in ipairs(list) do
         local o = Store.get(who)
-        local m = Group.slot(gid, who)
+        local m = g.mem ~= nil and g.mem[who] or nil
         if o ~= nil and o.grp == nil and o.hh == nil and o.party == nil and o.home ~= nil and Group.knowsHome(gid, who) ~= nil
-            and (m.askedIn == nil or now - m.askedIn >= Recruit.AGAIN) then
+            and (m == nil or m.askedIn == nil or now - m.askedIn >= Recruit.AGAIN) then
             local like = Group.standing(gid, who, now).like
-            if like > bv then best, bv = who, like end
+            -- (nobody sets out to ask somebody in whom one of the house would not have)
+            if like > bv and host ~= nil and House.welcome(g.hh, host, o) then best, bv = who, like end
         end
     end
     if best ~= nil then

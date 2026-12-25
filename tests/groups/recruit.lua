@@ -51,8 +51,11 @@ local function groupsRecruit()
     C.SHORT.food = function() return 0 end
     hours(1 / 30)
     local fed = R.pull(A[1], ga, G.now())
-    H.expect(fed > 0 and hungry < 0 and fed - hungry >= 10, "a fed house pulls, a hungry one pushes (" .. HN.round(fed) .. ", " .. HN.round(hungry) .. ")")
+    H.expect(fed > 0 and hungry == 0, "a fed house pulls; a hungry one does not push: alone they would eat no better (" .. HN.round(fed) .. ", " .. HN.round(hungry) .. ")")
     H.expect(R.pull(B[1], gb, G.now()) > fed, "more people are more safety")
+    R.asking = A[1].id
+    H.expect(R.pull(A[1], gb, G.now()) - R.pull(A[2], gb, G.now()) == R.ASKED, "and to the one a house has come to ask in, that counts for something")
+    R.asking = nil
     HN.War.addCost(ga, "somebody", 20, G.now())
     G.slot(ga, "somebody").war = G.slot(ga, "somebody").war or { cost = 20, costAt = G.now(), n = 0 }
     local losing = R.pull(A[1], ga, G.now())
@@ -63,7 +66,7 @@ local function groupsRecruit()
     C.SHORT.food = function() return 1 end
     hours(1 / 30)
     local v2 = H2.weigh(A[2], {}, A[1].id, A[1].home, A[1].hh, true)
-    H.expect(v1 - v2 >= 10, "and so it counts when they decide whether to stay (" .. HN.round(v1) .. " against " .. HN.round(v2) .. ")")
+    H.expect(v1 - v2 >= 4, "and so it counts when they decide whether to stay (" .. HN.round(v1) .. " against " .. HN.round(v2) .. ")")
     nothingFailed({ "recruit", "house", "group" })
     HN.removeAll()
 
@@ -86,9 +89,13 @@ local function groupsRecruit()
     local guest = S.get(to)
     H.expect(to == L[1].id and guest.hh == A[1].hh and guest.grp == ga and G.size(ga) == 4 and guest.x == A[1].home.x and guest.pp == nil, "fond of them, the loner goes along: one of the house now, and there")
     H.expect(guest.leftGrp == nil and #G.reasons(ga, L[1].id) >= 0, "(and nothing of the asking is left over)")
-    -- somebody who does not know them well enough says no, and is not asked again soon
+    -- somebody one of the house does not know is not asked at all
     R.SIZE = 9
-    H.expect(R.think(ga, G.get(ga), G.now()) == "invite" and E.busy(ga).to == cold[1].id, "they ask the next one")
+    H.expect(R.think(ga, G.get(ga), G.now()) ~= "invite" and E.busy(ga) == nil, "the newcomer has never met the next one: nobody sets out to ask in somebody one of the house would not have")
+    -- somebody who does not know them well enough says no, and is not asked again soon
+    fond({ guest }, cold)
+    know({ guest }, cold)
+    H.expect(R.think(ga, G.get(ga), G.now()) == "invite" and E.busy(ga).to == cold[1].id, "now they all would: they ask")
     trips(12)
     G.sync()
     H.expect(cold[1].hh == nil and E.last.res == "no" and G.size(ga) == 4, "who hardly knows them, and stays where they are")
@@ -361,6 +368,57 @@ local function groupsRecruitReview()
     P.sign(YOU, { k = "told", from = "grp9", by = A[1].id, what = "invite", at = G.now() })
     H.expect(T.facts["news.invite"](talkWith(A[1])) == true and T.facts["news.join"](talkWith(A[1])) == false, "one of yours can tell you that somebody came to ask you in")
     nothingFailed({ "recruit", "house", "group", "parley", "visit" })
+    HN.removeAll()
+
+    -- some go, one stays: those who go take their share, and what each had put by; nothing is lost
+    R, G, E, H2, S, C, V, P = world()
+    A, ga = folk(3, 5000)
+    local B, gb = folk(3, 5400)
+    for i = 1, 6 do C.put(ga, entry("Base.Apple"), true) end
+    A[1].home.store = { entry("Base.TinnedBeans") }
+    A[2].home.store = { entry("Base.TinnedBeans"), entry("Base.TinnedBeans") }
+    local function tins(list) local n = 0 for _, r in ipairs(list) do for _, e in ipairs(r.home ~= nil and r.home.store or {}) do if e.t == "Base.TinnedBeans" then n = n + 1 end end end return n end
+    H.expect(R.moveAll({ A[1], A[2] }, B[1].hh, B[1].id, G.now()) == 2 and A[1].grp == gb and A[3].grp ~= gb, "(two of three go and live with the others)")
+    H.expect(tins({ A[1], A[2] }) == 3, "what each of them had put by at the old house is theirs at the new one: three tins, none lost")
+    local there, left = C.count(gb, { "Base.Apple" }), 0
+    for _, e in ipairs(A[3].home ~= nil and A[3].home.store or {}) do if e.t == "Base.Apple" then left = left + 1 end end
+    left = left + (G.get(ga) ~= nil and C.count(ga, { "Base.Apple" }) or 0)
+    H.expect(there == 4 and there + left == 6, "of six apples the house had put by, the two who go take four, and the one who stays keeps two (" .. there .. " and " .. left .. ")")
+    HN.removeAll()
+
+    -- who travels with somebody who stays, stays; the dead are nobody's enemy; thinking makes no memories
+    R, G, E, H2, S, C, V, P = world()
+    A, ga = folk(2, 5000)
+    B, gb = folk(4, 5300, { kindness = 70 })
+    local tag = person(nil, false, 5000, 100)
+    tag.party = { w = A[2].id, at = 1, why = "love" }
+    HN.Party.touch()
+    G.sync()
+    know(A, B); know({ tag }, B)
+    G.note(ga, gb, { k = "before", v = 40, what = "what went before" })
+    hours(1)
+    for _, b in ipairs(B) do HN.Grudge.add(A[2], b.id, 90, nil, { k = "struck", what = "an old matter" }) end
+    HN.Commons.SHORT.food = function(h) return h.heads <= 3 and 1 or 0 end
+    hours(1 / 30)
+    local _, come, stay = R.wouldJoin(tag.grp, gb, G.now())
+    local tagStays = false
+    for _, r in ipairs(stay) do if r == tag then tagStays = true end end
+    H.expect(tag.grp == A[1].grp and tagStays, "one of them will not go, and somebody travels with that one: they stay too")
+    local ghost = person(nil, true, 7000, 100)
+    HN.Meet.face(A[1], ghost.id, HN.Places.now())
+    G.note(ga, ghost.id, { k = "before", v = -90, f = 60, what = "what went before" })
+    hours(1)
+    local afraid = R.plight(ga, G.now())
+    S.remove(ghost.id)
+    hours(1 / 30)
+    H.expect(afraid > R.plight(ga, G.now()), "somebody they feared is dead: nobody is afraid of the dead")
+    local function slots() local n = 0 for _ in pairs(G.get(ga).mem or {}) do n = n + 1 end return n end
+    local n0 = slots()
+    HN.Commons.SHORT.food = function() return 0 end
+    hours(1 / 30)
+    R.think(ga, G.get(ga), G.now())
+    H.expect(slots() == n0, "a day's thinking about whom to ask writes nothing down about anybody who is not asked")
+    nothingFailed({ "recruit", "house", "group", "envoy" })
     HN.removeAll()
 end
 

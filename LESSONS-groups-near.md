@@ -40,3 +40,31 @@ Store.markHouse("grpVisit", v.id, v)     -- adds it AND tells the count
 **The lesson in that.** Checks written by the one who wrote the code test what that one thought of. Somebody else thinks of other things: loading a save, a full backpack, a zombie walking in on a talk.
 
 **Try it yourself.** In `HN_Visit.lua` change `Visit.UPS = 3` to `1`. That is how often a caller tries to speak to you before giving up. Run `lua5.1 tests/test_groups.lua` and read which check notices.
+
+## Recruiting and groups joining: a rule that fires and a rule that works are two things
+
+**What we built.** Groups that want more hands ask somebody in. A small group in trouble can ask to live with friends, or with you. You can ask them, too.
+
+**The idea: add a motive, not a new rule.** Every survivor already weighs "would I live in this house?" (`House.weigh`). That function leaves a door open for other files: `House.more`. We put the group's pull through that door, so people join good groups and stay in them by the rule they always used:
+
+```lua
+local more = House.more
+House.more = function(rec, id)
+    local v = more ~= nil and (more(rec, id) or 0) or 0   -- whoever was there before us
+    local gid = groupOf(id)                                 -- which group is this household?
+    if gid == nil then return v end
+    return v + Recruit.pull(rec, gid, Group.now())          -- fed and many: plus points
+end
+```
+
+**Why it works.** One number, one place where it is decided. Asking somebody in, and deciding whether to stay, both go through it.
+
+**What went wrong.**
+- **It fired, and never worked.** A reader ran a long made-up world: 253 times a group walked over to ask "may we live with you?", and 253 times the answer was no. The askers went when they liked the others a little. The hosts said yes only when they liked the askers a lot. Each rule passed its own check. Nobody had checked the two against each other. Now a group only asks people it is sure of, and the hosts' line is lower.
+- **A push with nowhere to go.** A hungry house pushed people out. Alone they ate no better, so more of them died. The push is gone: hunger does not make anybody leave. A fed house still pulls.
+- **Two scales mixed.** "How much do they want hands" runs from about minus one to plus one. The blurred line it was put against is in points, and blurs by four. So the answer was mostly chance. Now it is turned into points first.
+- **Things that vanished.** When people moved house, what they had put by at the old one was lost. Now it goes with them, and when some stay behind, those who go take their share.
+
+**The lesson.** Count how often a thing ends well, not only whether it can. A check that says "they ask" is not a check that says "it works".
+
+**Try it yourself.** Run `DBG=1 lua5.1 tests/test_groups.lua 2>&1 | grep -A3 MONTH`. It prints what thirty made-up days brought: how many set out for what, and how it went.
