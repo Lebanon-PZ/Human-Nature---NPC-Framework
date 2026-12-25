@@ -87,6 +87,7 @@ thread pay
     they paybring
     pick take if not envoy.answered do envoy take : Good. Then we're square.
   step take
+    they paypart if envoy.part
     they payglad
     leave
 
@@ -175,7 +176,6 @@ thread news
   press 70
   again always
   step start
-    do   news told
     they newsraid if news.raid
     they newsdemand if news.demand
     they newswarn if news.warn
@@ -183,6 +183,9 @@ thread news
     they newstrade if news.trade
     they newsask if news.ask
     they newscame
+    pick ok do news told : All right. Thanks for telling me.
+  step ok
+    they newsok
 
 # --- You, to one of another group ---
 
@@ -202,6 +205,7 @@ thread call
     pick asked do parley askwater : Water.
     pick asked do parley askcare : Bandages. Somebody's hurt.
   step asked
+    they callagain if parley.again
     they callgave if parley.gave
     they calllent if parley.lent
     they callnone if parley.none
@@ -737,3 +741,27 @@ words doornotmine
   plain  I can't hand that over. You'll have to ask them yourself.
   sweet  It's not mine to give. Please come back when they're home.
   sweet  I can't decide that. Please, come back another time.
+
+words paypart
+  rough  That's part of it. You get the rest later.
+  rough  It's not all of it yet. I know that.
+  plain  That's part of what we owe. The rest comes when we can.
+  plain  It's not everything yet. We'll bring the rest.
+  sweet  I'm sorry it's only part. We'll bring the rest soon.
+  sweet  It's not all of it yet, but we haven't forgotten.
+
+words newsok
+  rough  Thought you'd want to hear it from me.
+  rough  That's all I know about it.
+  plain  I thought you should know right away.
+  plain  That's everything they said to me.
+  sweet  I didn't want you to hear it from anybody else.
+  sweet  I wanted to tell you as soon as you got back.
+
+words callagain
+  rough  You asked us today already. Don't push it.
+  rough  Once a day is plenty. Come back tomorrow.
+  plain  You already asked us today. Try again tomorrow.
+  plain  We talked about this today. Give it a day.
+  sweet  You asked earlier today. Let's talk again tomorrow.
+  sweet  We just went over that today. Maybe tomorrow?

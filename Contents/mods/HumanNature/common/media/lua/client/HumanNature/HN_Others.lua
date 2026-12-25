@@ -175,7 +175,7 @@ end
 function Others.about(q, p, now)
     local out = {}
     local function say(text, dim) out[#out + 1] = { text = text, dim = dim == true } end
-    if q.n == 1 then say(T("met_one")) else say(T("met", tostring(q.n))) end
+    if q.n == 1 then say(T("met_one")) elseif q.n > 1 then say(T("met", tostring(q.n))) end -- (0: you know them only by what was said or left)
     say(Others.where(q, p))
     if q.w ~= nil and WORDS[q.w] then say(T("took_" .. q.w, Others.when(q.wAt, now, false))) else say(T("took_none")) end
     if q.owe ~= nil then say(T("owe", T("kind_" .. (KINDS[q.owe] and q.owe or "stuff")))) end

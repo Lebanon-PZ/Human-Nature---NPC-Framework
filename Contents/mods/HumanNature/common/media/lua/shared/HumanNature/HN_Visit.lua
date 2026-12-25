@@ -93,11 +93,16 @@ Visit.AGAIN = 2 * 1440       -- a group does not send to you again within this
 Visit.DEMAND = 3             -- so many go with a demand, at most (HN_War: never more than half)
 Visit.POLITE = { ask = true, trade = true, gift = true, pay = true, warn = true, truce = true }
 Visit.CARGO = { trade = true, gift = true, pay = true }
+Visit.ASKS = { food = true, water = true, care = true } -- what they ask you for, or come to trade for
+Visit.TOLL = { food = true, water = true }   -- what they demand of you (anything else: food)
 Visit.LINE = { ask = "groups.doorask", trade = "grouptrade", gift = "groups.doorgift", pay = "groups.doorpay", warn = "groups.doorwarn", truce = "grouppeace", demand = "groups.doordemand" }
 Visit.doneHook = nil
 Visit.testHome, Visit.testStore = nil, nil -- (the one-press tests say where you live)
 Visit.takeHook = nil         -- fn(v) -> true: a demand was turned down and they take it now (HN_Parley)
+Visit.STOP = 12              -- on paper they stop this far before your home: outside it
+Visit.WORSE = 3              -- hunger or thirst of this level on the road: they see to it first
 Visit.last = nil             -- for tests: { id, k, from, res }
+Paper.WORD.visit = "luck"    -- (should a walk be lost: HN_Paper has a word for it)
 local live = {}              -- visit id -> what is going on at the door just now (this session)
 Visit.live = live
 
@@ -137,7 +142,8 @@ end
 -- The visit a group has under way, or nil.
 function Visit.from(gid)
     if Store.houseCount("grpVisit") == 0 then return nil end
-    for _, v in pairs(all()) do if v.from == gid then return v end end
+    local now = Group.now()
+    for _, v in pairs(all()) do if v.from == gid and now - v.at <= Visit.LONG * 1.5 then return v end end
     return nil
 end
 -- The visit this one is on, and whether they are the one who speaks.
@@ -189,22 +195,34 @@ function Visit.yourStore(key)
 end
 -- What this group knows of where you live: { x, y, z, at }, or nil. It is no good to them any
 -- more when you have moved.
+-- What a group keeps about you as a caller: where you live, when it last sent somebody. Kept
+-- by your key: your side changes when somebody moves in with you, and this must not be lost then.
+function Visit.memo(gid, key)
+    local t = Store.houses("grpYouMemo")
+    if t[key] == nil then t[key] = {} end
+    if t[key][gid] == nil then t[key][gid] = {} end
+    return t[key][gid]
+end
 function Visit.knowsYou(gid, key)
-    local g = Group.get(gid)
-    if g == nil then return nil end
+    if Group.get(gid) == nil then return nil end
     local home = Visit.yourHome(key)
     if home == nil then return nil end
-    for _, side in ipairs({ Group.side(key), key }) do
-        local m = g.mem ~= nil and g.mem[side] or nil
-        if m ~= nil and m.yh ~= nil and m.yh.x == home.x and m.yh.y == home.y then return home end
-    end
+    local m = Visit.memo(gid, key)
+    if m.yh ~= nil and m.yh.x == home.x and m.yh.y == home.y then return home end
     return nil
 end
 function Visit.know(gid, key, home, now)
-    local m = Group.slot(gid, Group.side(key))
-    if m == nil or home == nil then return end
-    m.yh = { x = home.x, y = home.y, z = home.z or 0, at = now or Group.now() }
+    if Group.get(gid) == nil or home == nil then return end
+    Visit.memo(gid, key).yh = { x = home.x, y = home.y, z = home.z or 0, at = now or Group.now() }
 end
+Group.onChange(function(what, gid, other)
+    for _, t in pairs(Store.houses("grpYouMemo")) do
+        if what == "merged" and other ~= nil and t[other] ~= nil then
+            if t[gid] == nil then t[gid] = t[other] end
+            t[other] = nil
+        elseif what == "gone" then t[gid] = nil end
+    end
+end)
 -- Once a game minute: whoever of a group sees you at home knows where you live from then on.
 function Visit.learn()
     local p = player()
@@ -279,9 +297,8 @@ function Visit.start(gid, kind, key, who, data, now)
             r.pp = { k = "visit", til = now + Visit.LONG * 2 }
         else Goals.news(r.id) end
     end
-    all()[v.id] = v
-    local m = Group.slot(gid, Group.side(key))
-    if m ~= nil then m.calledAt = now end
+    Store.markHouse("grpVisit", v.id, v) -- (the store keeps count of them: it has to be told)
+    Visit.memo(gid, key).calledAt = now
     local names = {}
     for i = 1, #who do names[i] = name(who[i]) end
     HN.log(table.concat(names, " and ") .. " of " .. Group.name(gid) .. " set out for your place (" .. kind .. ", " .. HN.round(d) .. " tiles)")
@@ -314,14 +331,21 @@ function Visit.plan(gid, now)
     local key = Grudge.key(p)
     if i.to ~= key and i.to ~= Group.side(key) then return nil, "you" end
     if Visit.knowsYou(gid, key) == nil then return nil, "where" end
-    local m = Group.slot(gid, Group.side(key))
+    local m = Visit.memo(gid, key)
     if m.calledAt ~= nil and now - m.calledAt < Visit.AGAIN then return nil, "again" end
     local hard = i.k == "demand" and "demand" or nil
-    local need = hard and i.d ~= nil and i.d.why == "need" and Commons.short(gid, i.d.kind or "food", now) or 0
+    local data = {}
+    for k2, x in pairs(i.d or {}) do data[k2] = x end
+    data.kind = data.kind or "food"
+    if i.k == "ask" and not Visit.ASKS[data.kind] then return nil, "kind" end -- (weapons and such they do not come asking you for)
+    if hard and not Visit.TOLL[data.kind] then data.kind = "food" end
+    -- (they said they would keep away from you: nobody comes calling in peace while that stands)
+    if not hard and i.k ~= "truce" and i.k ~= "warn" and #Envoy.pacts(gid, Group.side(key), "promise") > 0 then return nil, "promised" end
+    local need = hard and data.why == "need" and Commons.short(gid, data.kind, now) or 0
     local who = Visit.pick(gid, hard and Visit.DEMAND or 1, key, now, hard, need)
     if who == nil then return nil, "nobody" end
     if hard and #who < 2 and Group.size(gid) >= 4 then return nil, "few" end -- (a demand is a show of strength)
-    local v, why = Visit.start(gid, i.k, key, who, i.d, now)
+    local v, why = Visit.start(gid, i.k, key, who, data, now)
     if v == nil then return nil, why end
     -- (an offer of peace is easier to take with something in hand)
     if i.k == "truce" and Commons.short(gid, "food", now) < Envoy.ASK then
@@ -349,7 +373,7 @@ function Visit.think(gid, g, now)
         return Visit.plan(gid, now) ~= nil and g.intent.k or nil
     end
     if Visit.knowsYou(gid, key) == nil then return nil end
-    local m = Group.slot(gid, side)
+    local m = Visit.memo(gid, key)
     if m.calledAt ~= nil and now - m.calledAt < Visit.AGAIN then return nil end
     for _, pc in ipairs(Envoy.pacts(gid, nil, "debt")) do
         if (pc.to == side or pc.to == key) and Commons.short(gid, pc.kind, now) < Envoy.SPARE then
@@ -379,7 +403,7 @@ function Visit.think(gid, g, now)
         end
     end
     local have, want = Barter.wares(gid, now)
-    if have ~= nil and not Barter.shut(gid, side, now) and (m.tried == nil or now - m.tried >= Barter.AGAIN) then
+    if have ~= nil and Visit.ASKS[want] and #Envoy.pacts(gid, side, "promise") == 0 and not Barter.shut(gid, side, now) and (m.tried == nil or now - m.tried >= Barter.AGAIN) then
         local s = Group.standing(gid, side, now)
         if s.word == "friends" or s.word == "good" or s.word == "nothing" then
             local who = Visit.pick(gid, 2, key, now)
@@ -425,7 +449,8 @@ function Visit.over(v, res)
         end
     end
     unmark(v)
-    all()[v.id], live[v.id] = nil, nil
+    Store.markHouse("grpVisit", v.id, nil)
+    live[v.id] = nil
     Visit.last = { id = v.id, k = v.k, from = v.from, res = res or v.res }
     HN.log("The visit of " .. Group.name(v.from) .. " is over (" .. v.k .. ": " .. tostring(res or v.res) .. ")")
     if Visit.doneHook ~= nil then HN.tryOnce("visit.done", Visit.doneHook, v, res or v.res) end
@@ -464,9 +489,12 @@ local function walkPaper(v, rec, nowMin)
     c.fx, c.fy = c.fx or rec.x, c.fy or rec.y
     local dx, dy = tx - c.fx, ty - c.fy
     local d = math.sqrt(dx * dx + dy * dy)
-    if d <= Visit.THERE then
+    if d <= (v.leg == "out" and Visit.THERE or Visit.STOP) then
         if v.leg == "out" then Store.setPos(rec, tx, ty, tz) end
         return "there"
+    end
+    if Needs.level(rec, "hunger") >= Visit.WORSE or Needs.level(rec, "thirst") >= Visit.WORSE then
+        HN.tryOnce("visit.eat", function() Paper.drink(rec, nowMin) Paper.eat(rec, nowMin) end)
     end
     if dt <= 0 then return nil end
     local step = math.min(d, dt / math.max(0.0001, Paper.walkMinutes(1)))
@@ -505,7 +533,7 @@ function Visit.absent(v, now)
         if #hosts > 0 then
             local res = War.fight(who, hosts, true, Group.voice(v.from, now), mine ~= nil and Group.voice(mine, now) or hosts[1].id, now)
             won, hurt = res.won == "att", res.hurtD
-            War.addCost(v.from, Group.side(v.to), War.COST.raid + War.COST.wound * res.hurtA + (won and 0 or War.COST.lost), now)
+            War.addCost(v.from, Group.side(v.to), War.COST.wound * res.hurtA + (won and 0 or War.COST.lost), now) -- (setting out was booked by HN_War)
         end
         local n = 0
         if won then for _, r in ipairs(who) do if Health.overall(r) >= 50 then n = n + Visit.BAGS end end end
@@ -535,7 +563,7 @@ local function one(v, nowMin, now)
             bodies = bodies + 1
             r.vis.t, r.vis.fx, r.vis.fy = nil, nil, nil
         elseif v.leg == "door" or v.leg == "loot" then
-            atDoor = atDoor + 1 -- (their body was put away where it stood: you have gone)
+            atDoor = atDoor + 1 -- (their body was put away where it stood: you have gone, or the game was loaded)
         else
             local how = walkPaper(v, r, nowMin)
             if how == "there" then if v.leg == "out" then home = home + 1 else atDoor = atDoor + 1 end end
@@ -550,13 +578,28 @@ local function one(v, nowMin, now)
     end
     if bodies > 0 then
         v.waitAt = nil
-        if (v.leg == "door" or v.leg == "loot") and live[v.id] ~= nil and live[v.id].fight ~= nil then HN.tryOnce("visit.watch", Visit.watch, v, live[v.id], now) end
+        local L = live[v.id]
+        if v.leg == "door" and L ~= nil and L.fight ~= nil then HN.tryOnce("visit.watch", Visit.watch, v, L, now) end
+        if v.leg == "loot" then HN.tryOnce("visit.looted", Visit.looted, v, now) end
         return
     end
     if atDoor == 0 then return end
+    if v.leg == "loot" then -- (the house was theirs, and you are far away now: what they could carry is owed to them)
+        local n = 0
+        for _, r in ipairs(l) do if Health.overall(r) >= 50 then n = n + Visit.BAGS end end
+        if HN.Parley ~= nil then HN.Parley.sign(v.to, { k = "raid", from = v.from, owe = n, who = v.who, at = nowMin }) end
+        return leave(v, v.res or "won")
+    end
+    if v.leg == "door" then -- (they were before your house in person, and are not any more: they begin again, as after a load)
+        if v.said then return leave(v, v.res or "said") end
+        v.leg, v.waitAt = "in", nil
+        live[v.id] = nil
+        for _, r in ipairs(l) do r.vis.fx, r.vis.fy, r.vis.t = nil, nil, nil end
+        return
+    end
     -- (they stand at your door, and nobody is to be seen)
     v.waitAt = v.waitAt or nowMin
-    if nowMin - v.waitAt >= Visit.WAIT or v.leg ~= "in" then Visit.absent(v, nowMin) end
+    if nowMin - v.waitAt >= Visit.WAIT then Visit.absent(v, nowMin) end
 end
 Visit.one = one
 
@@ -680,13 +723,17 @@ local function door(v, L, body, rec, st, g, now)
     local P = HN.Parley
     local hard = v.k == "demand"
     -- (a talk with you has been held, or they tried to get one)
-    if L.up ~= nil and st.toYou == nil and st.talk == nil then
-        L.up = nil
-        if v.said and v.ans == nil and P ~= nil then HN.tryOnce("parley.unanswered", P.unanswered, v, rec, now) end
-    end
+    if L.up ~= nil and st.toYou == nil and st.talk == nil then L.up = nil end
     if v.k == "raid" then return end -- (they have had their answer, and take it now)
-    if v.said then
+    if v.ans ~= nil then
         if Visit.takeHook ~= nil and Visit.takeHook(v) then return Visit.attack(v, now) end
+        return leave(v, v.res or "said")
+    end
+    -- (said, and the talk ended with no answer, whoever ended it: a demand is put to you again for
+    -- as often as they try, and only then is it a no; anything else is left there)
+    if v.said and (v.k ~= "demand" or (L.ups or 0) >= Visit.UPS) then
+        if P ~= nil then HN.tryOnce("parley.unanswered", P.unanswered, v, rec, now) end
+        if v.k == "raid" then return end
         return leave(v, v.res or "said")
     end
     local p = youIn(v)
@@ -715,6 +762,7 @@ local function door(v, L, body, rec, st, g, now)
         L.upAt, L.up, L.ups = now, true, (L.ups or 0) + 1
         if rec.goalX ~= nil then Walk.halt(body, rec) end
         st.toYou = { thread = "groups." .. v.k, at = now, player = p } -- (HN_WalkUp walks them over and says so)
+        if HN.WalkUp ~= nil then HN.WalkUp.last = { id = rec.id, thread = "groups." .. v.k, how = "comes" } end -- (it writes to this as they arrive)
         HN.log(name(rec) .. " of " .. Group.name(v.from) .. " has come to see you (" .. v.k .. ")")
         return
     end
@@ -812,6 +860,7 @@ function Visit.watch(v, L, now)
     if v.leg ~= "door" then return end
     local as, house = able(v), yours(v, v.x, v.y, Visit.R)
     local p = youIn(v)
+    if p ~= nil then L.you = true end -- (you came home in the middle of it: you are of the house)
     local a, b = (L.n or #as) - #as, 0 -- (whoever of them is not there any more is out of it)
     for i = 1, #as do if down(as[i]) then a = a + 1 end end
     local up = 0
@@ -839,7 +888,9 @@ function Visit.watch(v, L, now)
             if q.st.feud == nil and q.st.foe == nil and not down(q) then HN.tryOnce("visit.goFor", goFor, v, q, house, now, nil) end
         end
         if now - L.fight < Visit.FIGHT_MS then return end
-        lost = true
+        -- (a raid is no siege. Hurt, they give it up; with nobody of theirs out of it and nobody to
+        -- be found to fight, the house is theirs)
+        if a > 0 then lost = true else won = true end
     end
     -- it is over: everybody lets go
     for _, q in ipairs(as) do
@@ -854,7 +905,7 @@ function Visit.watch(v, L, now)
     end
     local nowMin = Group.now()
     local side = Group.side(v.to)
-    War.addCost(v.from, side, War.COST.raid + War.COST.wound * a + (lost and War.COST.lost or 0), nowMin)
+    War.addCost(v.from, side, War.COST.wound * a + (lost and War.COST.lost or 0), nowMin) -- (setting out was booked by HN_War)
     local w = War.of(v.from, side, true)
     w.raidAt, w.at = nowMin, nowMin
     if not lost then
@@ -869,9 +920,22 @@ function Visit.watch(v, L, now)
     for _, q in ipairs(as) do Goals.news(q.rec.id) end
 end
 
+-- At the store, once a second: is everybody who can be done? Then home.
+function Visit.looted(v, now)
+    local L = now_(v)
+    L.lootAt, L.did, L.got = L.lootAt or now, L.did or {}, L.got or {}
+    local left = 0
+    for _, q in ipairs(able(v)) do if not L.did[q.rec.id] and not down(q) then left = left + 1 end end
+    if left > 0 and now - L.lootAt <= Visit.LOOT_MS then return end
+    local took = 0
+    for _, n in pairs(L.got) do took = took + n end
+    -- (you did not see it: the gap in the store is what you find)
+    if took > 0 and v.res == "empty" and HN.Parley ~= nil then HN.Parley.sign(v.to, { k = "raid", from = v.from, owe = 0, took = took, at = Group.now() }) end
+    leave(v, v.res or "won")
+end
+
 -- Your food store: each takes what they can carry of it. True when this one is done.
 local function loot(v, body, rec, st, g, now)
-    if g.got == nil then g.got = 0 end
     local box = Visit.yourStore(v.to)
     local sq = box ~= nil and getCell():getGridSquare(box.x, box.y, box.z) or nil
     local obj = sq ~= nil and Places.onSquare(sq, "larder", rec) or nil
@@ -961,20 +1025,15 @@ function Visit.own(body, rec, st, g, now)
         return nil
     end
     if v.leg == "loot" then
-        if g.looted or down({ rec = rec, st = st }) then return nil end
+        L.did = L.did or {}
+        if L.did[rec.id] or down({ rec = rec, st = st }) then return nil end
+        g.got = g.got or L.got and L.got[rec.id] or 0
         if loot(v, body, rec, st, g, now) then
-            g.looted = true
-            L.looted = (L.looted or 0) + 1
-            if (g.got or 0) > 0 then
-                HN.log(name(rec) .. " takes " .. g.got .. " things out of your food store")
-                L.took = (L.took or 0) + g.got
-            end
+            L.did[rec.id] = true
+            if (g.got or 0) > 0 then HN.log(name(rec) .. " takes " .. g.got .. " things out of your food store") end
         end
-        if (L.looted or 0) >= #able(v) or now - (L.lootAt or now) > Visit.LOOT_MS then
-            -- (you did not see it: the gap in the store is what you find)
-            if (L.took or 0) > 0 and v.res == "empty" and HN.Parley ~= nil then HN.Parley.sign(v.to, { k = "raid", from = v.from, owe = 0, took = L.took, at = Group.now() }) end
-            leave(v, v.res or "won")
-        end
+        L.got = L.got or {}
+        L.got[rec.id] = g.got
         return nil
     end
     -- home again
@@ -982,11 +1041,7 @@ function Visit.own(body, rec, st, g, now)
     local tx, ty, tz = v.hx, v.hy, v.hz
     if h ~= nil then tx, ty, tz = h.x, h.y, h.z or 0 end
     local how = to(body, rec, st, g, tx, ty, tz, 4, now)
-    if how == "way" then return nil end
-    if how == "no" then
-        g.noWay = (g.noWay or 0) + 1
-        if g.noWay < 3 then return nil end
-    end
+    if how ~= "there" then return nil end -- (no way just now: again; after two days they are let go where they stand)
     -- (they are home, in person)
     rec.vis = nil
     if #members(v) == 0 then Visit.over(v, v.res) end

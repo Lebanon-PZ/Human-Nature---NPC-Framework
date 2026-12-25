@@ -28,7 +28,8 @@
 -- their packs).
 --
 -- Saved: Store.houses("grpKnow")[your key] = { [group] = { log = { { k, res, how, at } }, at =
--- { x, y }, w = word, wAt } }; Store.houses("grpSign")[your key] = { { k = "told" | "note" |
+-- { x, y }, w = word, wAt } }; Store.houses("grpMet")[your key] = { [their id] = the group they
+-- were of when you saw them }; Store.houses("grpYou")[your key] = your side; Store.houses("grpSign")[your key] = { { k = "told" | "note" |
 -- "raid", from, by, what, d, x, y, z, owe, who, at, put } }.
 --
 -- All numbers are Joe's to change.
@@ -67,6 +68,7 @@ Parley.FEAR = 8              -- ... and one that works frightens them this much
 Parley.SENT_OFF = 2          -- peace offered and turned down
 Parley.LOG = 4               -- things kept about each group
 Parley.NOTE_R, Parley.STORE_R = 3, 6
+Parley.SEE_R = 20            -- somebody of another group this near, in your sight: you have seen them
 Parley.SEEN_R = 15           -- one of them seen this near their house: you know where they live
 Parley.last = nil            -- for tests: { k, word, res, from }
 
@@ -95,14 +97,22 @@ function Parley.mark(key, gid, k, res, how, at)
     table.insert(e.log, 1, { k = k, res = res, how = how or "in", at = at or Group.now() })
     while #e.log > Parley.LOG do table.remove(e.log) end
 end
--- How they take you, as they show it now: kept with its date.
-function Parley.look(key, gid, now)
+-- You have seen this one, as one of the people they are with now (or alone).
+function Parley.met(key, rec)
+    local t = Store.houses("grpMet")
+    if t[key] == nil then t[key] = {} end
+    t[key][rec.id] = rec.grp or false
+end
+-- How they take you, as they show it now: kept with its date. rec: the one you spoke with.
+function Parley.look(key, gid, now, rec)
     if Group.get(gid) == nil then return end
     local e = know(key, gid, true)
     e.w, e.wAt = Group.standing(gid, Group.side(key), now).word, now
+    if rec ~= nil and rec.grp == gid then Parley.met(key, rec) end
 end
--- The groups you know: those whose people you have met, the ones you have had most to do with
--- first. { { gid, n, voice = record or nil (whoever speaks for them, if you have met them), first =
+-- The groups you know: those of whose people you have seen somebody (as one of them: somebody
+-- you met alone who has joined others since, you do not know to be with them), and those you
+-- have had dealings with. The ones you have had most to do with first. { { gid, n, voice = record or nil (whoever speaks for them, if you have met them), first =
 -- record (somebody of them you have met), at, w, wAt, log, owe, owed, truce, promise, intent } }
 function Parley.known(key, now)
     now = now or Group.now()
@@ -111,16 +121,17 @@ function Parley.known(key, now)
         if gid ~= side then
             local n, first, voice = 0, nil, nil
             local vid = Group.voice(gid, now)
+            local met = Store.houses("grpMet")[key] or {}
             for _, id in ipairs(Group.members(gid)) do
                 local r = Store.get(id)
-                if r ~= nil and Meet.met(r, key) ~= nil then
+                if r ~= nil and met[id] == gid then
                     n = n + 1
                     first = first or r
                     if id == vid then voice = r end
                 end
             end
             local e = know(key, gid, false)
-            if n > 0 then
+            if n > 0 or (e ~= nil and #e.log > 0) then
                 local q = { gid = gid, n = n, first = first, voice = voice, at = e ~= nil and e.at or nil, w = e ~= nil and e.w or nil, wAt = e ~= nil and e.wAt or nil, log = e ~= nil and e.log or {} }
                 for _, p in pairs(Envoy.all()) do
                     if p.k == "debt" and p.from == gid and (p.to == side or p.to == key) then q.owed = p.kind
@@ -138,10 +149,43 @@ end
 -- (a group that joins another takes what you know of it along; one that is gone is forgotten)
 Group.onChange(function(what, gid, other)
     for _, t in pairs(Store.houses("grpKnow")) do
-        if what == "merged" and t[gid] ~= nil and other ~= nil then
-            if t[other] == nil then t[other] = t[gid] end
-            t[gid] = nil
+        -- ("merged": gid is the one that is left, other the one that is no more)
+        if what == "merged" and other ~= nil and t[other] ~= nil then
+            if t[gid] == nil then t[gid] = t[other]
+            else for i = 1, #t[other].log do if #t[gid].log < Parley.LOG then t[gid].log[#t[gid].log + 1] = t[other].log[i] end end end
+            t[other] = nil
         elseif what == "gone" then t[gid] = nil end
+    end
+end)
+
+-- You alone are a side of one (your key); with somebody living or going with you, your side is
+-- that group. Debts, promises and truces are kept by side: when yours changes, they go with you.
+-- gone: the group that is no more, when it was yours. Returns true when something was moved.
+function Parley.sideCheck(key, gone)
+    local t = Store.houses("grpYou")
+    local side = Group.side(key)
+    if gone ~= nil and side == gone then side = key end
+    local old = t[key]
+    t[key] = side
+    if old == nil or old == side then return false end
+    for _, p in pairs(Envoy.all()) do
+        if p.from == old then p.from = side end
+        if p.to == old then p.to = side end
+    end
+    -- (and what the far-away code keeps about your side, as far as it is still there)
+    for gid, g in pairs(Group.all()) do
+        local m = gid ~= side and g.mem ~= nil and g.mem[old] or nil
+        if m ~= nil then
+            local n = Group.slot(gid, side)
+            for _, f in ipairs({ "warned", "kept", "broke", "has", "hasAt", "war" }) do if n[f] == nil then n[f] = m[f] end end
+        end
+    end
+    HN.log("Your side is " .. tostring(side) .. " now: what stood between you and others stands")
+    return true
+end
+Group.onChange(function(what, gid)
+    for key, side in pairs(Store.houses("grpYou")) do
+        if what == "gone" and side == gid then Parley.sideCheck(key, gid) elseif what ~= "gone" then Parley.sideCheck(key) end
     end
 end)
 
@@ -302,17 +346,22 @@ function Parley.goods(p, kind, now)
     table.sort(out, function(a, b) return a.v < b.v end)
     return out
 end
--- Up to n of them into this one's pack. Returns how many, and how much.
-local function hand(p, rec, st, kind, n, now)
+-- Up to n of them into their packs: whoever of those who came can carry it; with full hands
+-- whoever speaks takes it all the same. Returns how many, and how much.
+local function hand(p, m, rec, st, kind, n, now)
     local l = Parley.goods(p, kind, now)
+    local who = { rec }
+    if not m.chance then
+        for _, r in ipairs(Visit.members(m)) do if r ~= rec and HN.RT.bodies[r.id] ~= nil then who[#who + 1] = r end end
+    end
     local got, sum = 0, 0
     for i = 1, #l do
         if got >= n then break end
-        if Carry.fits(rec, l[i].e) then
-            l[i].c:Remove(l[i].it)
-            Carry.put(rec, l[i].e)
-            got, sum = got + 1, sum + l[i].v
-        end
+        local to = nil
+        for j = 1, #who do if to == nil and Carry.fits(who[j], l[i].e) then to = who[j] end end
+        l[i].c:Remove(l[i].it)
+        Carry.put(to or rec, l[i].e)
+        got, sum = got + 1, sum + l[i].v
     end
     if got > 0 then Carry.mood(rec, st) end
     return got, sum
@@ -349,6 +398,7 @@ local function matter(c)
     local g = gid ~= nil and Group.get(gid) or nil
     local i = g ~= nil and g.intent or nil
     if i == nil or not Parley.CHANCE[i.k] or Group.isYours(gid) then return nil end
+    if i.k == "ask" and not Visit.ASKS[(i.d or {}).kind or "food"] then return nil end -- (as at the door: HN_Visit.plan)
     if i.to ~= c.who and i.to ~= Group.side(c.who) then return nil end
     if Visit.from(gid) ~= nil then return nil end
     return { k = i.k, from = gid, to = c.who, d = i.d or {}, chance = true, who = { c.rec.id } }
@@ -376,6 +426,7 @@ Thread.facts["envoy.wants.food"] = function(c) local m = matter(c) return m ~= n
 Thread.facts["envoy.cargo"] = function(c) local m = matter(c) return m ~= nil and not m.chance and #Visit.cargo(m) > 0 end
 Thread.facts["envoy.cowed"] = function(c) local m = matter(c) return m ~= nil and m.res == "cowed" end
 Thread.facts["envoy.settled"] = function(c) local m = matter(c) return m ~= nil and (m.res == "gave" or m.res == "given" or m.res == "lent") end
+Thread.facts["envoy.part"] = function(c) local m = matter(c) return m ~= nil and m.res == "part" end
 Thread.facts["envoy.takes"] = function(c) local m = matter(c) return m ~= nil and m.take == true end
 Thread.facts["you.have.asked"] = function(c)
     local m = matter(c)
@@ -409,7 +460,7 @@ function Parley.answer(m, word, c)
     end
     if m.k == "ask" then
         if word == "give" or word == "lend" then
-            local n, sum = hand(p, rec, st, kind, Parley.GIVE, now)
+            local n, sum = hand(p, m, rec, st, kind, Parley.GIVE, now)
             if n == 0 then res = "none"
             elseif word == "give" then
                 note({ k = "gift", v = Envoy.THANKS[1] + Envoy.THANKS[2] * short, what = "gave them " .. Envoy.KIND_WORD[kind] .. " when they asked" })
@@ -470,10 +521,10 @@ function Parley.answer(m, word, c)
             if takesNow(m, rec, p, now, more) then m.take = true end
         end
         if word == "pay" then
-            if hand(p, rec, st, kind, Parley.PAY, now) > 0 then settled() else refused(0) end
+            if hand(p, m, rec, st, kind, Parley.PAY, now) > 0 then settled() else refused(0) end
         elseif word == "less" then
             local L = Parley.LESS
-            local n = hand(p, rec, st, kind, 1, now)
+            local n = hand(p, m, rec, st, kind, 1, now)
             if n > 0 and Group.over(gid, "parley.less", side, L.base - short * L.need + (pe(rec, "kindness") - 50) * L.kind, now) then settled() else refused(0) end
         elseif word == "threat" then
             if Parley.cowed(m, rec, p, now) then
@@ -505,7 +556,7 @@ end
 function Parley.unanswered(m, rec, now)
     if m.ans ~= nil then return end
     local p = player()
-    if m.k == "demand" and p ~= nil then
+    if m.k == "demand" and p ~= nil and m.said then -- (said to your face, and you walked off: a no. Never said: nothing)
         Parley.answer(m, "no", { player = p, rec = rec, st = HN.RT.walkState(rec.id) })
         if m.take and not m.chance then
             m.take = nil
@@ -532,7 +583,7 @@ Thread.effects["envoy"] = function(c, word)
         end
         local g = Group.get(m.from)
         if g ~= nil and g.intent ~= nil and g.intent.k == m.k then g.intent = nil end
-        Parley.look(m.to, m.from, Group.now())
+        Parley.look(m.to, m.from, Group.now(), c.rec)
         return
     end
     if m.ans ~= nil then return end
@@ -601,6 +652,7 @@ local function got(k) return function(c) return c.st.talk ~= nil and c.st.talk.p
 Thread.facts["parley.gave"] = got("gave")
 Thread.facts["parley.lent"] = got("lent")
 Thread.facts["parley.none"] = got("none")
+Thread.facts["parley.again"] = got("again")
 Thread.facts["parley.promised"] = got("promised")
 Thread.facts["parley.cowed"] = got("cowed")
 Thread.facts["parley.truce"] = got("truce")
@@ -618,11 +670,26 @@ local function giveYou(c, gid, kind, now)
     if e ~= nil then take(e, function(x) return Carry.drop(c.rec, x) end) end
     local list = {}
     for _, x in ipairs(Commons.of(gid) or {}) do if Commons.kind(x) == kind and Commons.amount(x, kind, now) > 0 then list[#list + 1] = x end end
+    -- (near you their things are in the real cupboard: one of those is as good, and is owed out of it)
+    local g = Group.get(gid)
+    local real = g ~= nil and g.real or {}
+    for _, x in ipairs(real) do if Commons.kind(x) == kind and Commons.amount(x, kind, now) > 0 then list[#list + 1] = x end end
     table.sort(list, function(a, b) return Commons.amount(a, kind, now) > Commons.amount(b, kind, now) end)
     local most = math.min(Parley.GIVE, math.max(1, math.ceil(#list / 3)))
     for i = 1, #list do
         if n >= most then break end
-        take(list[i], function(x) return Commons.take(gid, x) end)
+        take(list[i], function(x)
+            if Commons.take(gid, x) then return true end
+            for j = #real, 1, -1 do
+                if real[j] == x then
+                    table.remove(real, j)
+                    g.owe = g.owe or {}
+                    g.owe[x.t] = (g.owe[x.t] or 0) + 1
+                    return true
+                end
+            end
+            return false
+        end)
     end
     return n, sum
 end
@@ -636,8 +703,8 @@ Thread.effects["parley"] = function(c, word)
     local res = "no"
     if word == "askfood" or word == "askwater" or word == "askcare" then
         local kind = word == "askfood" and "food" or word == "askwater" and "water" or "care"
-        local ms = Group.slot(gid, side)
-        if ms.askedAt ~= nil and now - ms.askedAt < 1440 then res = "no" -- (not twice in a day)
+        local ms = Visit.memo(gid, key)
+        if ms.askedAt ~= nil and now - ms.askedAt < 1440 then res = "again" -- (not twice in a day)
         else
             ms.askedAt = now
             local x, gift = Envoy.wouldGive(gid, side, kind, now)
@@ -653,7 +720,7 @@ Thread.effects["parley"] = function(c, word)
         end
         Parley.mark(key, gid, "ask", res, "out", now)
     elseif word == "warn" then
-        local ms = Group.slot(gid, side)
+        local ms = Visit.memo(gid, key)
         local mine, seen = Parley.yourMight(c.player), Group.strength(gid)
         local ratio = seen > 0 and mine / seen or 1
         local voice = Store.get(Group.voice(gid, now) or "") or c.rec
@@ -663,12 +730,12 @@ Thread.effects["parley"] = function(c, word)
         ms.youWarned = now
         local s = Group.standing(gid, side, now)
         if s.word == "afraid" or s.word == "good" or s.word == "friends" or (pe(voice, "honesty") >= 55 and ratio >= 0.8 and r.v == 0) then
-            Envoy.pact("promise", gid, side, { til = now + Envoy.WARNED_MIN }, now)
+            if #Envoy.pacts(gid, side, "promise") == 0 then Envoy.pact("promise", gid, side, { til = now + Envoy.WARNED_MIN }, now) end
             res = "promised"
         elseif r.v == 0 and ratio >= 1.5 then res = "cowed" end
         Parley.mark(key, gid, "warn", res, "out", now)
     elseif word == "truce" then
-        local ms = Group.slot(gid, side)
+        local ms = Visit.memo(gid, key)
         if (ms.youSued == nil or now - ms.youSued >= 1440) and Group.over(gid, "envoy.truce", side, Envoy.wantsTruce(gid, side, now), now) then
             Envoy.makeTruce(side, gid, now)
             res = "truce"
@@ -677,7 +744,7 @@ Thread.effects["parley"] = function(c, word)
         Parley.mark(key, gid, "truce", res, "out", now)
     end
     t.pres = res
-    Parley.look(key, gid, now)
+    Parley.look(key, gid, now, c.rec)
     Parley.last = { k = "you", word = word, res = res, from = gid }
     HN.log("You, to " .. Group.name(gid) .. " (" .. word .. "): " .. res)
 end
@@ -715,16 +782,20 @@ Give.fromYou = function(id, p, item)
     return ok, why, need
 end
 
--- Once a game minute: one of them seen at their own house: you know where they live.
+-- Once a game minute: whom of other groups you can see near you, you have seen; one of them
+-- seen at their own house: you know where they live. And your side is looked at.
 function Parley.learn()
     local p = player()
     if p == nil then return end
     local key = Grudge.key(p)
+    Parley.sideCheck(key)
     local mine = Group.of(key)
+    local px, py = p:getX(), p:getY()
     for id, b in pairs(HN.RT.bodies) do
-        local st = HN.RT.walk[id]
-        local r = st ~= nil and st.seesPlayer and Store.get(id) or nil
-        if r ~= nil and r.grp ~= nil and r.grp ~= mine and r.home ~= nil and Meet.met(r, key) ~= nil then
+        local r = Store.get(id)
+        if r ~= nil and r.grp ~= nil and r.grp ~= mine and HN.dist2(b:getX(), b:getY(), px, py) <= Parley.SEE_R * Parley.SEE_R
+            and HN.tryOnce("parley.see", function() return p:CanSee(b) end) == true then
+            Parley.met(key, r)
             local h = Group.home(r.grp)
             if h ~= nil and HN.dist2(b:getX(), b:getY(), h.x, h.y) <= Parley.SEEN_R * Parley.SEEN_R then
                 local e = know(key, r.grp, true)

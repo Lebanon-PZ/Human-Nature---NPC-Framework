@@ -960,6 +960,7 @@ return {
     ["groups.askoh"] = { plain = 2, rough = 2, sweet = 2 },
     ["groups.askthanks"] = { plain = 2, rough = 2, sweet = 2 },
     ["groups.askwater"] = { plain = 2, rough = 2, sweet = 2 },
+    ["groups.callagain"] = { plain = 2, rough = 2, sweet = 2 },
     ["groups.callcowed"] = { plain = 2, rough = 2, sweet = 2 },
     ["groups.calldefy"] = { plain = 2, rough = 2, sweet = 2 },
     ["groups.callgave"] = { plain = 2, rough = 2, sweet = 2 },
@@ -992,6 +993,7 @@ return {
     ["groups.newsask"] = { plain = 2, rough = 2, sweet = 2 },
     ["groups.newscame"] = { plain = 2, rough = 2, sweet = 2 },
     ["groups.newsdemand"] = { plain = 2, rough = 2, sweet = 2 },
+    ["groups.newsok"] = { plain = 2, rough = 2, sweet = 2 },
     ["groups.newsraid"] = { plain = 2, rough = 2, sweet = 2 },
     ["groups.newstrade"] = { plain = 2, rough = 2, sweet = 2 },
     ["groups.newstruce"] = { plain = 2, rough = 2, sweet = 2 },
@@ -999,6 +1001,7 @@ return {
     ["groups.paybring"] = { plain = 2, rough = 2, sweet = 2 },
     ["groups.paydone"] = { plain = 2, rough = 2, sweet = 2 },
     ["groups.payglad"] = { plain = 2, rough = 2, sweet = 2 },
+    ["groups.paypart"] = { plain = 2, rough = 2, sweet = 2 },
     ["groups.tradecare"] = { plain = 2, rough = 2, sweet = 2 },
     ["groups.tradedone"] = { plain = 2, rough = 2, sweet = 2 },
     ["groups.tradefood"] = { plain = 2, rough = 2, sweet = 2 },
@@ -10689,6 +10692,7 @@ return {
       steps = {
         asked = {
           they = {
+            { cond = { { "parley.again" } }, t = "groups.callagain" },
             { cond = { { "parley.gave" } }, t = "groups.callgave" },
             { cond = { { "parley.lent" } }, t = "groups.calllent" },
             { cond = { { "parley.none" } }, t = "groups.callnone" },
@@ -10804,8 +10808,11 @@ return {
       raise = { { "news.callers" } },
       start = "start",
       steps = {
+        ok = { they = { { t = "groups.newsok" } } },
         start = {
-          does = { { "news", "told" } },
+          picks = {
+            { does = { { "news", "told" } }, key = "IGUI_HNT_you_groups_news_start_1", to = "ok" }
+          },
           they = {
             { cond = { { "news.raid" } }, t = "groups.newsraid" },
             { cond = { { "news.demand" } }, t = "groups.newsdemand" },
@@ -10834,7 +10841,7 @@ return {
           },
           they = { { cond = { { "envoy.answered" } }, t = "groups.paydone" }, { t = "groups.paybring" } }
         },
-        take = { leave = true, they = { { t = "groups.payglad" } } }
+        take = { leave = true, they = { { cond = { { "envoy.part" } }, t = "groups.paypart" }, { t = "groups.payglad" } } }
       },
       when = { { "envoy.pay" } }
     },
