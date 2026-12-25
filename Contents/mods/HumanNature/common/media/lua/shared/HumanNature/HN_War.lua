@@ -307,6 +307,7 @@ end
 
 Envoy.acts.demand = { arrive = function(t, who, hosts, now)
     local a, b, kind = t.from, t.to, t.d.kind or "food"
+    if Group.isId(b) and (Group.get(b) == nil or isYou(b)) then return "nobody" end
     local w = War.of(a, b, true)
     local hostVoice = hosts[1]
     if War.folds(b, a, who, hosts, now) then
@@ -418,6 +419,7 @@ end
 
 Envoy.acts.raid = { empty = true, arrive = function(t, who, hosts, now)
     local a, b, kind = t.from, t.to, t.d.kind or "food"
+    if Group.isId(b) and (Group.get(b) == nil or isYou(b)) then return "nobody" end
     local w = War.of(a, b, true)
     w.n = (w.n or 0) + 1
     -- those asleep at home are there as well
@@ -630,12 +632,12 @@ function War.think(gid, g, now)
     if not Group.over(gid, "war.raid", best, bv - War.RAID, now) then return nil end
     local who = War.pick(gid, best, now, need, 0)
     if isYou(best) then
-        w.at = now
+        w.at, w.raidAt = now, now
         local ids = {}
         for i = 1, who ~= nil and #who or 0 do ids[i] = who[i].id end
         did("you", gid, best, ids)
         if who ~= nil and War.onRaid ~= nil then HN.tryOnce("war.onRaid", War.onRaid, gid, best, ids) end
-        return who ~= nil and "raid" or nil
+        return who ~= nil and War.onRaid ~= nil and "raid" or nil
     end
     if who == nil then
         War.addCost(gid, best, War.COST.nobody, now)

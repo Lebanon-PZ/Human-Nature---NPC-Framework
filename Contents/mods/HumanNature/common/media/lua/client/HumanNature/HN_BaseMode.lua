@@ -871,7 +871,7 @@ end
 function BM.takeAway()
     BM.take({ pic = "away", tint = BM.NO, done = function(a)
         local l = {}
-        for pid, p in pairs(Ghost.all()) do if p.x >= a[1] and p.x <= a[3] + 1 and p.y >= a[2] and p.y <= a[4] + 1 and p.z == a[5] then l[#l + 1] = pid end end
+        for pid, p in pairs(Ghost.all()) do if p.who == key() and p.x >= a[1] and p.x <= a[3] + 1 and p.y >= a[2] and p.y <= a[4] + 1 and p.z == a[5] then l[#l + 1] = pid end end
         for i = 1, #l do Ghost.drop(l[i]) end
         return true
     end })
@@ -903,7 +903,7 @@ function BM.next(p)
     local cs = ISInventoryPaneContextMenu.getContainers(p)
     for id, q in pairs(Ghost.all()) do
         local d = HN.dist2(p:getX(), p:getY(), q.x, q.y)
-        if q.z == math.floor(p:getZ()) and d <= BM.R * BM.R and (bestD == nil or d < bestD) and Ghost.ready(q) then
+        if q.who == key() and q.z == math.floor(p:getZ()) and d <= BM.R * BM.R and (bestD == nil or d < bestD) and Ghost.ready(q) then
             local thing = Build.get(q.e)
             local sq = getCell():getGridSquare(q.x, q.y, q.z)
             local f, n = q.f, nil

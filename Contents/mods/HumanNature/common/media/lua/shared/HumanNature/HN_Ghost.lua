@@ -118,6 +118,7 @@ function Ghost.no(thing, f, x, y, z)
         if q.z == 0 then
             local sq = cell:getGridSquare(x + q.x, y + q.y, z)
             if sq == nil then return "ground" end
+            if not Build.EDGE[thing.kind] and SFarmingSystem ~= nil and SFarmingSystem.instance ~= nil and SFarmingSystem.instance:getLuaObjectOnSquare(sq) ~= nil then return "full" end
             if thing.board ~= nil then
                 if Build.opening(sq, f) == nil then return "window" end
             elseif thing.kind == "floor" then
@@ -253,7 +254,8 @@ function Ghost.bad(p, thing)
     local keep = Ghost.all()
     local why = nil
     -- (not itself: a plan of the same on the same spot is this one)
-    for id, q in pairs(keep) do if q == p then keep[id] = nil why = Ghost.no(thing, p.f, p.x, p.y, p.z) keep[id] = q break end end
+    local id, q = same(p.e, p.f, p.x, p.y, p.z)
+    if q == p then keep[id] = nil why = Ghost.no(thing, p.f, p.x, p.y, p.z) keep[id] = q end
     if why == "planned" or why == "there" and Build.stands(p.e, p.f, p.x, p.y, p.z) ~= nil then return nil end
     if why == "frame" or why == "doorway" then return nil end -- (it waits for something: Ghost.ready, Ghost.lost)
     return why

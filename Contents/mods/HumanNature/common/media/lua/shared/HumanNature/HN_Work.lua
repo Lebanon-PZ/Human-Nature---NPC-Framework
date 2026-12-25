@@ -57,6 +57,7 @@ Work.SOUND_MS = 6000
 Work.ROOM = 160              -- a closed space bigger than this is no trap
 Work.REST_MIN = 30           -- game minutes: nothing they could do, looked at again after
 Work.supply = {}
+Work.missed = {}
 Work.why = {}                -- plan id -> why nobody can do it just now: "skill", "stuff"
 
 local function name(rec) return Store.fullName(rec) end
@@ -225,7 +226,7 @@ function Work.choose(rec, id, x, y, known)
         if why == nil then
             local bad = Ghost.bad(q.p, q.thing) ~= nil or not Ghost.ready(q.p) and Ghost.lost(q.p, q.thing)
             Work.why[q.id] = bad and "blocked" or nil
-            local d = HN.dist2(x, y, q.p.x, q.p.y) + q.p.z * 200
+            local d = HN.dist2(x, y, q.p.x, q.p.y) + q.p.z * 200 + ((Work.missed[q.id] or -720) > Places.now() - 720 and 1000000 or 0)
             if not bad and (bestD == nil or d < bestD) and Ghost.ready(q.p) and Ghost.first(q.p) then best, bestD = q, d end
         elseif why == "stuff" or Work.why[q.id] == nil then Work.why[q.id] = why end
     end
@@ -501,6 +502,7 @@ function Work.doing(body, rec, st, g, now)
         end
         local sx, sy = Work.site(q.p, q.thing, x, y, nil, body)
         if sx == nil then
+            Work.missed[q.id] = Places.now()
             free(g)
             rest(rec, Work.REST_MIN)
             return "can't get at it"
@@ -565,7 +567,7 @@ function Work.doing(body, rec, st, g, now)
             -- (something or somebody is in the way there: from another side)
             g.no[g.sx .. " " .. g.sy] = true
             local sx, sy = Work.site(p, thing, x, y, g.no, body)
-            if sx == nil then free(g) rest(rec, Work.REST_MIN) return "can't get there" end
+            if sx == nil then Work.missed[g.plan] = Places.now() free(g) rest(rec, Work.REST_MIN) return "can't get there" end
             g.sx, g.sy = sx, sy
             return nil
         end
@@ -631,6 +633,6 @@ function Work.step(now)
         end
     end
 end
-function Work.reset() Work.supply, Work.why, n0 = {}, {}, nil end
+function Work.reset() Work.supply, Work.why, Work.missed, n0 = {}, {}, {}, nil end
 
 return Work

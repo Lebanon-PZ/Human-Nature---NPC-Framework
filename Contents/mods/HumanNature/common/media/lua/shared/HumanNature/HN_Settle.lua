@@ -382,8 +382,9 @@ local function lay(base, q, tools)
     for i = 1, #q.thing.needs do
         local e = q.thing.needs[i]
         for _ = 1, e.keep and 1 or e.n do
-            if not e.keep or tools ~= nil then sq:AddWorldInventoryItem(instanceItem(e.types[1]), ZombRandFloat(0.2, 0.8), ZombRandFloat(0.2, 0.8), 0) end
+            if not e.keep or (base.tl or {})[e.types[1]] ~= "out" then sq:AddWorldInventoryItem(instanceItem(e.types[1]), ZombRandFloat(0.2, 0.8), ZombRandFloat(0.2, 0.8), 0) end
         end
+        if e.keep then base.tl = base.tl or {} base.tl[e.types[1]] = "out" end
     end
     return true
 end
@@ -405,6 +406,7 @@ function Settle.look(id, base, player)
             s.idle = now + 60
             return
         end
+        if q.p.laid ~= nil and now - q.p.laid < 3 * 1440 then s.idle = now + 60 return end
         if Settle.hidden(q.p, player) then
             local made = HN.tryOnce("settle.put", Build.put, q.p.e, q.p.f, q.p.x, q.p.y, q.p.z, lv, nil)
             Ghost.drop(q.id)
@@ -412,14 +414,14 @@ function Settle.look(id, base, player)
             for i = 1, #q.thing.xp do Skills.gain(who, q.thing.xp[i].id, q.thing.xp[i].n, "building") end
         else
             -- (you are there: they do it by hand, and what it takes is at hand)
-            if s.laid == q.id or not lay(base, q, tools) then s.idle = now + 60 return end
-            s.laid = q.id
+            if not lay(base, q, tools) then s.idle = now + 60 return end
+            q.p.laid = now
             Work.supply[id] = nil
             for i = 1, #people do if people[i].gNo ~= nil then people[i].gNo.build = nil end HN.Goals.news(people[i].id) end
         end
         base.h = base.h - cost
         for i = 1, store ~= nil and #uses or 0 do HN.tryOnce("settle.store.use", store.use, base.who, uses[i][1], uses[i][2]) end
-        for i = 1, tools ~= nil and #tools or 0 do base.tl = base.tl or {} base.tl[tools[i]] = true end
+        for i = 1, tools ~= nil and #tools or 0 do base.tl = base.tl or {} base.tl[tools[i]] = base.tl[tools[i]] or true end
         s.house = nil
         return true
     end
@@ -468,7 +470,7 @@ end
 -- Nobody lives there any more: the land is free, what they built stays.
 function Settle.tidy()
     local gone = {}
-    for id, base in pairs(Base.all()) do if base.h ~= nil and #Settle.people(base) == 0 then gone[#gone + 1] = id end end
+    for id, base in pairs(Base.all()) do local l = base.h ~= nil and Settle.people(base) or nil if l ~= nil and (#l == 0 or you(l[1])) then gone[#gone + 1] = id end end
     for i = 1, #gone do
         for _, q in ipairs(Work.open(gone[i], nil)) do Ghost.drop(q.id) end
         Base.giveUp(gone[i])
