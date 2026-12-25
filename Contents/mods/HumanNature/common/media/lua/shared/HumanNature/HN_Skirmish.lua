@@ -380,7 +380,7 @@ local function fighter(body, rec, st, f, target, key, d, sees, now, ex, ey, thei
             local c = st.cov
             if c ~= nil and c.f ~= f then drop(st, now) c = nil end
             if c == nil or c.phase == "in" and now - c.inAt > 2200 + Skirmish.shaken(st, now) * 60 and (st.covAt == nil or now - st.covAt >= Skirmish.COVER_MS) then
-                if st.covAt ~= nil and now - st.covAt < 1200 then return true end
+                if st.covAt ~= nil and now - st.covAt < 1200 then return f.rush ~= true end
                 st.covAt = now
                 local foes = { { x = ex, y = ey } }
                 for i = 1, #r.foes do foes[#foes + 1] = r.foes[i] end
@@ -590,7 +590,7 @@ function Skirmish.look(body, rec, st, target, f, key, d, sees, now)
     local i = S.ids[rec.id]
     if i == nil then i = {} S.ids[rec.id] = i end
     i.at, i.gun = now, gun
-    if sees then S.spot = { x = ex, y = ey } end
+    if sees then S.spot = { x = ex, y = ey } f.eyeAt = now end
     think(S, key, target, now)
     -- (T8, HN_Read: what are they up to? And what was shouted a moment ago)
     if HN.Read ~= nil then
@@ -599,7 +599,8 @@ function Skirmish.look(body, rec, st, target, f, key, d, sees, now)
         if st.feud ~= f and st.foe ~= f then return true end
     end
     if st.goRound ~= nil and round(body, rec, st, f, d, now) then return true end
-    local theirs = shows(key, target)
+    if sees then f.theirs = shows(key, target) end -- (what they last saw in that hand)
+    local theirs = f.theirs == true
     if gun then return shooter(body, rec, st, f, target, key, d, sees, now, ex, ey, theirs, r) end
     return fighter(body, rec, st, f, target, key, d, sees, now, ex, ey, theirs, r, S)
 end
@@ -666,7 +667,7 @@ function Skirmish.stillOn(st, f, now)
     if Skirmish.underFire(st, now) then return true end
     local c = st.cov
     if st.goRound ~= nil and st.goRound.f == f then return true end
-    return c ~= nil and c.f == f and now - c.at < 40000 and (c.phase ~= "out" or c.outAt == nil)
+    return c ~= nil and c.f == f and now - (f.eyeAt or f.at or c.at) < 40000 and (c.phase ~= "out" or c.outAt == nil)
 end
 
 function Skirmish.clear(st) if HN.Read ~= nil then HN.Read.clear(st) end st.cov, st.kite, st.ring, st.goRound, st.sk, st.skAt, st.under, st.skRead, st.covBad, st.covAt, st.covWant, st.skLoud, st.skSaid, st.brokeAt = nil end

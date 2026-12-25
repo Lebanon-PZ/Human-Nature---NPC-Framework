@@ -277,7 +277,7 @@ Envoy.acts.trade = { arrive = function(t, who, hosts, now)
         for j = 1, #who do
             if Carry.drop(who[j], give[i]) then
                 give[i].cg = nil
-                Commons.put(b, give[i])
+                if not Commons.put(b, give[i]) then local l = Commons.of(b) l[#l + 1] = give[i] end -- (no room left: theirs all the same)
                 break
             end
         end
