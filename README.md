@@ -1,4 +1,4 @@
-# Human Nature (v0.3.12)
+# Human Nature (v0.3.30)
 
 Stage 1 (Walkers), first two pieces. Bootstrap 1: spawn, look, walk, doors, save and reload. Bootstrap 2: windows, low fences, stairs, keeping away from zombies. Single player only. Fresh saves only. Built and checked against game 42.23.0.
 
@@ -285,7 +285,17 @@ Other people's homes (v0.3.11; `HN_Settle.lua`): whoever has lived somewhere for
 
 Letting each other by (v0.3.12; `HN_Pass.lua`): two who walk into each other head-on no longer push. The one with room beside them steps off the line; in a hallway one goes back to the first place with room. Then both walk on. Cost: with every step of a walk, one compare for each survivor near. Test: "Pass test" on the Routes page.
 
-Loaded line: `[HumanNature] loaded v0.3.12`.
+Weather and food (v0.3.30, `weather-food-plan.md`; `HN_Weather`, `HN_Dress`, `HN_Fire`, `HN_Cook`, `HN_Forage`, `HN_Farm`): rain, frost and heat by the game's own sums, warm clothes, fires, cooking, looking for food outside, a few garden beds. Test: page Needs, "Weather and food self-test" first.
+
+Radio (v0.3.30, `radio-plan.md`; `HN_Radio`, `HN_Air`, `HN_Come`, `HN_RadioUI`, `HN_Fame`, `HN_LastWords`): walkie-talkies survivors carry and use, a window to talk with (comma key), names people have for you, last words. Test: page Radio.
+
+Groups (v0.3.30, `groups-plan.md`; `HN_Group`, `HN_Commons`, `HN_Envoy`, `HN_Barter`, `HN_War`): people who live or travel together share stores, remember what others did, ask, trade, warn, make peace and raid. All of it far away so far. Test: "Groups self-test".
+
+Life far away (v0.3.30, `living-world-plan.md`; `HN_Roads`, `HN_Travel`, `HN_Happen`, `HN_Trace`, `HN_News`, `HN_World`): real routes along real roads, trouble on the way, traces where something happened, news that passes from mouth to mouth.
+
+Squads (v0.3.30, `tactics-plan.md` T6 to T8; `HN_Back`, `HN_Rally`, `HN_Lure`, `HN_Cover`, `HN_Skirmish`, `HN_Read`): backing off in turns, helping each other up, a place to meet, drawing the dead off, cover and tactics against people. Test: page Routes.
+
+Loaded line: `[HumanNature] loaded v0.3.30`.
 
 Everything below this line was written for the 0.1 builds (walking, doors, sight, sound) and is kept as it was.
 
