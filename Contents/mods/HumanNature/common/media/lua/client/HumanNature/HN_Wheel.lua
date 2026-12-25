@@ -159,6 +159,7 @@ end
 function Win:turn(kind)
     self:page(kind == "more" and Wheel.NICHE or Wheel.MAIN)
     self:centre()
+    self.turned = true
 end
 function Win:readNow(p)
     self.readAt = ms()
@@ -226,7 +227,7 @@ function Wheel.watch(w)
     if ISChat ~= nil and ISChat.instance ~= nil and ISChat.focused then return Wheel.hide() end -- (typing now: not let go)
     Wheel.key = nil
     if w.hot == nil and ms() - Wheel.at < Wheel.TAP_MS then return end -- (a tap: it stays, for a click)
-    if w.hot == nil and Wheel.LIST == Wheel.NICHE and w.mx ~= nil then return end -- (let go right after "More": so does this)
+    if w.hot == nil and w.turned then return end -- (let go after "More": it stays, for a click)
     Wheel.pick(w.hot)
 end
 function Win:prerender()
@@ -234,8 +235,12 @@ function Win:prerender()
     HN.tryOnce("wheel.watch", Wheel.watch, self)
 end
 function Win:render() end
+-- (seen by Joe: "I click more in the radial and nothing happens but the wheel disappearing". The
+-- second wheel had come up by itself under the resting mouse, and the click landed in its middle.)
+-- A click in the middle, or on one that is of no use now, does nothing: the wheel stays.
 function Win:onMouseDown(x, y)
-    Wheel.pick(self:toward(x, y))
+    local i = self.mx == nil and self:toward(x, y) or nil
+    if i ~= nil and self.no[Wheel.LIST[i]] == nil then Wheel.pick(i) end
     return true
 end
 function Win:onMouseUp() return true end
@@ -259,7 +264,7 @@ function Wheel.show(key)
         Wheel.win:initialise()
     end
     Wheel.up, Wheel.key, Wheel.at = true, key, ms()
-    Wheel.win.forced = nil
+    Wheel.win.forced, Wheel.win.turned = nil, nil
     Wheel.win:fill(p)
     Wheel.win:addToUIManager()
     Wheel.win:setVisible(true)

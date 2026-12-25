@@ -7342,6 +7342,7 @@ Four times a second we look through the letters. When the time in one has come, 
 - Because `Fight.after` had learned to say yes to more, two others who ask it got a wrong answer: zombies that were after *you* could bite your helper, and killing them counted as saving your helper's life. When you widen an answer, look up everybody who asks the question. Those two now ask `Fight.onto`, the old narrow one.
 - Sent to clear a house, two friends heard a zombie inside, and stopped outside to wait till it was quiet. That is what a careful person does on any other day. An order has to say which habits it puts aside.
 - "All clear" was said about rooms nobody had been in, when the door was locked. Now they say what they really did.
+- The first thing Joe did with the wheel was click "More", and it vanished. Rest the mouse there for a moment and the second wheel comes up by itself, with its empty middle right under the mouse; the click landed in the middle, and that closed it. Our check had "clicked" without ever moving the mouse there first. Let a test do what a hand does: move, wait, then click.
 
 **"Useful commands too, not just RTS fluff."** That sentence found the best thing in this version. Before offering "Help me!" we looked at what a friend does when a zombie has hold of you. Nothing: they only ever fought what was after *them*. One function decides that, so one function had to change:
 
