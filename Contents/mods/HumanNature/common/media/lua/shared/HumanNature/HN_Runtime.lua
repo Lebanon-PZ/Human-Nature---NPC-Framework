@@ -156,6 +156,8 @@ require "HumanNature/HN_FarFolk" -- (v0.2.122: far away, with others)
 require "HumanNature/HN_Social" -- (v0.2.123: two self-tests)
 require "HumanNature/HN_Weather" -- (weather-food-plan.md W1: cold, heat, rain, a cold)
 require "HumanNature/HN_Dress" -- (weather-food-plan.md W2: clothes for the weather)
+require "HumanNature/HN_Fire" -- (weather-food-plan.md W3: a fire to sit by)
+require "HumanNature/HN_Cook" -- (weather-food-plan.md F1: cooking)
 HumanNature.Thread.load() -- (v0.2.118: every module has said what it knows)
 require "HumanNature/HN_Talk" -- (v0.2.105: being talked to; no local, this file is at the limit)
 

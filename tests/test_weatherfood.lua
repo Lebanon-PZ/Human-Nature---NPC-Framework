@@ -38,9 +38,60 @@ W.items = {
     ["Base.Beanie"] = { i = 0.6, w = 0.3, on = { "Head" }, loc = "base:hat", kg = 0.1 },
     ["Base.Poncho"] = { i = 0.1, w = 0.75, r = 1, on = { "Head", "Neck", unpack(ALL) } },
 }
+W.items["Base.Lighter"] = { class = "Thing", tag = "START_FIRE", uses = 2, kg = 0.1 }
+W.items["Base.Newspaper"] = { class = "Thing", fuel = 10, tinder = true, kg = 0.2 }
+W.items["Base.Plank"] = { class = "Thing", fuel = 120, kg = 3 }
+ISCampingMenu = { isValidFuel = function(i) return (W.items[i:getFullType()] or {}).fuel ~= nil end, isValidTinder = function(i) return (W.items[i:getFullType()] or {}).tinder == true end,
+    getFuelDurationForItem = function(i) return W.items[i:getFullType()].fuel end }
 W.order = { "base:tshirt", "base:sweater", "base:jacket", "base:jackethat_bulky", "base:hat" }
 BodyLocations = { getGroup = function() return { isExclusive = function(_, a, b) return a == "base:jacket" and b == "base:jackethat_bulky" end,
     indexOf = function(_, l) for i, x in ipairs(W.order) do if x == l then return i end end return 0 end } end }
+-- food, cooking the way the game does it: W.cook(minutes) moves it on
+W.items["Base.Steak"] = { hung = -0.3, raw = true, cook = 20, burn = 50, kg = 0.5, om = 4 }
+W.items["Base.Apple"] = { hung = -0.15, kg = 0.2, om = 8 }
+W.items["Base.Dough"] = { hung = -0.15, raw = true, cook = 10, burn = 30, kg = 0.3, om = 4, into = "Base.Bread" }
+W.items["Base.Bread"] = { hung = -0.4, kg = 0.3, om = 6 }
+function W.food(t, d)
+    local f = { age = 0, hung = d.hung, cooked = d.done == true, burnt = false, t = 0 }
+    local it
+    it = H.java("Food", { getCategory = function() return "Food" end, isIsCookable = function() return d.cook ~= nil end, getMinutesToCook = function() return d.cook or 0 end, isCooked = function() return f.cooked end, setCooked = function(_, v) f.cooked = v end,
+        isBurnt = function() return f.burnt end, isbDangerousUncooked = function() return d.raw == true end, isFrozen = function() return d.frozen == true end, isRotten = function() return f.age >= d.om end, isPoison = function() return false end, isSpice = function() return false end, isAlcoholic = function() return false end,
+        getHungChange = function() return f.hung end, getHungerChange = function() return f.hung end, setHungChange = function(_, v) f.hung = v end, getAge = function() return f.age end, setAge = function(_, v) f.age = v end, getOffAge = function() return d.om / 2 end, getOffAgeMax = function() return d.om end,
+        getThirstChange = function() return 0 end, getUnhappyChange = function() return 0 end, getCustomEatSound = function() return nil end, getScriptItem = function() return nil end, getEatType = function() return nil end, getCustomMenuOption = function() return nil end,
+        getFullType = function() return t end, getType = function() return (string.gsub(t, "^Base.", "")) end, getDisplayName = function() return (string.gsub(t, "^Base.", "")) end, getActualWeight = function() return d.kg end, getCondition = function() return 10 end, getConditionMax = function() return 10 end,
+        isCanBandage = function() return false end, IsDrainable = function() return false end, getMaxAmmo = function() return 0 end, getWorldItem = function() return nil end, getFluidContainer = function() return nil end, hasTag = function() return false end, getCurrentUses = function() return 1 end })
+    rawset(it, "f", f) rawset(it, "d", d)
+    return it
+end
+function W.box(kind, items)
+    local c = { list = items or {}, power = true }
+    c.c = H.java("ItemContainer", { getType = function() return kind end, getItems = function() return list(c.list) end, contains = function(_, i) for _, x in ipairs(c.list) do if x == i then return true end end return false end,
+        AddItem = function(_, i) c.list[#c.list + 1] = i end, DoRemoveItem = function(_, i) for k = #c.list, 1, -1 do if c.list[k] == i then table.remove(c.list, k) end end end, setDrawDirty = function() end, isPowered = function() return c.power end, isExplored = function() return true end,
+        getCapacity = function() return 15 end, getCapacityWeight = function() return 0 end, isItemAllowed = function() return true end, getContainerPosition = function() return nil end,
+        getItemsFromCategory = function() local o = {} for _, x in ipairs(c.list) do if x.__class == "Food" then o[#o + 1] = x end end return list(o) end })
+    return c
+end
+function W.stove()
+    local s = { on = false, box = W.box("stove") }
+    s.obj = H.java("IsoStove", { isMicrowave = function() return false end, isBroken = function() return false end, getContainer = function() return s.box.c end, Activated = function() return s.on end, Toggle = function() s.on = not s.on end, PlayToggleSound = function() end,
+        getSquare = function() return true end, getProperties = function() return nil end, getContainerCount = function() return 1 end, getContainerByIndex = function() return s.box.c end, getName = function() return nil end })
+    s.cook = function(min)
+        if not s.on then return end
+        for k = #s.box.list, 1, -1 do
+            local x = s.box.list[k]
+            x.f.t = x.f.t + min
+            if x.f.t > x.d.cook then
+                if x.d.into ~= nil then table.remove(s.box.list, k) local n = W.food(x.d.into, W.items[x.d.into]) n.f.cooked = true n.f.t = 0 rawset(n, "d", { cook = 999, burn = 999, om = 6 }) s.box.list[#s.box.list + 1] = n
+                else x.f.cooked = true end
+            end
+            if x.d.burn ~= nil and x.f.t > x.d.burn then x.f.burnt, x.f.cooked = true, false end
+        end
+    end
+    return s
+end
+W.power = true
+function getWorld() return { isHydroPowerOn = function() return W.power end, getMetaGrid = function() return nil end } end
+ItemPicker = { updateOverlaySprite = function() end }
 function instanceItem(t)
     local d = W.items[t]
     if d == nil then return nil end
@@ -48,9 +99,10 @@ function instanceItem(t)
 end
 function W.make(t, d)
     local it
+    if d.hung ~= nil then return W.food(t, d) end
     it = H.java(d.class or "Clothing", { getInsulation = function() return d.i end, getWindresistance = function() return d.w end, getWaterResistance = function() return d.r or 0 end,
         getCoveredParts = function() return list(d.on or {}) end, getBodyLocation = function() return d.loc or "base:tshirt" end, getActualWeight = function() return d.kg or 1 end, getCondition = function() return 10 end, getConditionMax = function() return 10 end,
-        isCanBandage = function() return false end, getMaxAmmo = function() return 0 end, getWorldItem = function() return d.wio end, getItemType = function() return t end, getFluidContainer = function() return nil end, hasTag = function() return false end,
+        isCanBandage = function() return false end, IsDrainable = function() return false end, setCurrentUses = function() end, getType = function() return (string.gsub(t, "^Base.", "")) end, getCurrentUses = function() return d.uses or 1 end, getMaxAmmo = function() return 0 end, getWorldItem = function() return d.wio end, getItemType = function() return t end, getFluidContainer = function() return nil end, hasTag = function(_, k) return d.tag == k end,
         getVisual = function() return { getItemType = function() return t end, getTextureChoice = function() return 1 end, getBaseTexture = function() return 1 end, getTint = function() return nil end, setTextureChoice = function() end, setBaseTexture = function() end } end, getFullType = function() return t end, getDisplayName = function() return d.name or t end })
     return it
 end
@@ -320,6 +372,198 @@ do
     expect(#r.wear == 1 and r.wear[1].t == "Base.Padded" and r.bare == nil and floor[1] == "Base.Denim" and types() == "Tshirt Jeans Padded", "a jacket they found themselves gives way to a better one, once (" .. types() .. ")")
     We.test = nil
     HN.RT.bodies[r.id] = nil
+end
+
+---------------------------------------------------------------------------
+-- W3: a fire
+---------------------------------------------------------------------------
+do
+    local F, C, St = HN.Fire, HN.Carry, HN.Stock
+    local function hearth()
+        local f = { fuel = 0, on = false }
+        f.obj = H.java("IsoFireplace", { getFuelAmount = function() return f.fuel end, addFuel = function(_, n) f.fuel = f.fuel + n end, hasFuel = function() return f.fuel > 0 end, isLit = function() return f.on end,
+            turnOn = function() f.on = true end, getName = function() return nil end, getX = function() return 11 end, getY = function() return 10 end, getZ = function() return 0 end })
+        return f
+    end
+    local r = person({ nd = { at = 1e9, h = 0, t = 0, f = 0 } })
+    local b = bodyOf(r)
+    local st = HN.RT.walkState(r.id)
+    local function give(t) C.put(r, C.read(W.make(t, W.items[t]))) end
+    local function would(t) return C.wants(r, st, W.make(t, W.items[t])) end
+    We.test = { air = 20 }
+    expect(would("Base.Lighter") and not would("Base.Plank") and St.have(r).fire == nil, "a lighter is worth having any day, planks not in summer")
+    We.test = { air = 0 }
+    expect(would("Base.Plank") and would("Base.Newspaper") and St.have(r).fire ~= nil, "in the cold so is something to burn")
+    give("Base.Lighter")
+    expect(not would("Base.Lighter"), "one lighter is enough")
+    r.wx, W.inside = nil, true
+    We.ensure(r, N.now()).c = 34
+    We.reset() We.minute()
+    expect(F.score(r, st, HN.Places.now(), 10, 10) == 0, "cold, with nothing to burn: no fire")
+    give("Base.Newspaper") give("Base.Plank")
+    r.wx.c = 34
+    local fs, ss = F.score(r, st, HN.Places.now(), 10, 10), We.SCORE.cold[2]
+    expect(fs > ss + G.KEEP, "with it, a fire is worth getting up for from under a roof (" .. fs .. ")")
+    local h = hearth()
+    expect(HN.Places.TEST.hearth(h.obj, r), "a fireplace is a place for a fire")
+    local g = { name = "fire", goal = G.byName.fire, stage = "use" }
+    st.goal = g
+    expect(g.goal.prepare(b, r, st, g, h.obj) == "BBQRegularLight" and near(g.useFor, F.MS), "lighting it takes a player's two seconds")
+    expect(g.goal.use(b, r, st, g, h.obj, HN.Places.now()) == false and h.on, "it burns, and they stay")
+    expect(h.fuel == 130 and #r.inv == 1 and r.inv[1].u == 1, "paper first, then the plank; one use of the lighter gone")
+    give("Base.Plank")
+    g.goal.use(b, r, st, g, h.obj, HN.Places.now())
+    expect(h.fuel == 130, "nothing more on it while it burns well")
+    h.fuel = 5
+    g.goal.use(b, r, st, g, h.obj, HN.Places.now())
+    expect(h.fuel == 125, "burning low, the next plank goes on")
+    r.wx.c, r.wx.w, r.wx.cw = 36.8, 0, 0
+    expect(type(g.goal.use(b, r, st, g, h.obj, HN.Places.now())) == "string", "warm and dry: enough")
+    -- the last use
+    h.on, h.fuel = false, 0
+    give("Base.Newspaper")
+    expect(F.start(r, h.obj) and F.means(r).light == nil, "an empty lighter is thrown away")
+    h.on, h.fuel = false, 0
+    expect(g.goal.prepare(b, r, st, g, h.obj) == nil and not F.start(r, h.obj) and h.fuel == 0, "without a light nothing burns, and nothing is wasted")
+    -- what they need is not burnt
+    expect(not F.spare({ fu = 60, wd = 1 }) and not F.spare({ fu = 5, bp = 2 }) and not F.spare({ fu = 5, gm = true }), "nobody burns their weapon, bandages or coat")
+    -- a campfire
+    st.goal, W.inside = nil, false
+    r.inv = {}
+    give("Base.Lighter") give("Base.Newspaper") give("Base.Plank")
+    r.wx.c = 34
+    st.wx = { air = 0, wind = 0, rain = 0, roof = false }
+    local made = {}
+    SCampfireSystem = { instance = { addCampfire = function(_, sq) made[1] = sq return {} end, getLuaObjectAt = function() return nil end } }
+    getCell = function() return { getGridSquare = function(_, x, y) return square(x, y) end } end
+    HN.Body.isStandable = function() return true end
+    local camp = G.byName.camp
+    expect(camp.score(r, st, HN.Places.now(), 10, 10) == 0, "no campfire while there may be a house")
+    r.gNo = { shelter = HN.Places.now() + 20 }
+    expect(camp.score(r, st, HN.Places.now(), 10, 10) > 0, "no house near: a campfire")
+    st.wx.rain = 0.5
+    expect(camp.score(r, st, HN.Places.now(), 10, 10) == 0, "not in the rain")
+    st.wx.rain = 0
+    r.places = nil
+    local text = camp.own(b, r, st, {}, 1)
+    expect(made[1] ~= nil and r.places[1].k == "hearth" and r.places[1].sx == 10, "laid beside them, and they know where it is (" .. tostring(text) .. ")")
+    expect(camp.score(r, st, HN.Places.now(), 10, 10) == 0 and F.score(r, st, HN.Places.now(), 10, 10) > 0, "one is enough; next they light it")
+    We.test, SCampfireSystem = nil, nil
+    HN.RT.bodies[r.id] = nil
+end
+
+---------------------------------------------------------------------------
+-- F1: cooking
+---------------------------------------------------------------------------
+do
+    local K, C, P, St, Pl = HN.Cook, HN.Carry, HN.Pack, HN.Stock, HN.Places
+    local function make(t) return W.make(t, W.items[t]) end
+    local r = person({})
+    local b = bodyOf(r)
+    local st = HN.RT.walkState(r.id)
+    local cook, eat = G.byName.cook, G.byName.eat
+    local function give(t) local e = C.read(make(t)) C.put(r, e) return e end
+    local function min(n) hours = hours + n / 60 end
+    local function pot(s) local g = { name = "cook", goal = cook, stage = "use", place = { x = 11, y = 10, z = 0, sx = 10, sy = 10 } } st.goal = g return g end
+    -- raw food is wanted when there is a way to cook it
+    expect(C.wants(r, st, make("Base.Steak")) == true, "with the power on, a steak is worth packing")
+    W.power = false
+    expect(C.wants(r, st, make("Base.Steak")) == false, "with no power and no fire it is left")
+    W.power = true
+    W.items["Base.Steak"].frozen = true
+    expect(C.wants(r, st, make("Base.Steak")) == false, "frozen solid it is left too")
+    W.items["Base.Steak"].frozen = nil
+    -- cooking it
+    local e = give("Base.Steak")
+    expect(e.rw == 20 and P.food(r) == nil and P.fill(e, N.now(), nil) == nil, "raw, it is not something to eat")
+    expect(cook.score(r, st, Pl.now(), 10, 10) == K.IDLE, "not hungry, they cook when there is nothing better to do")
+    N.set(r, "hunger", 0.3)
+    expect(cook.score(r, st, Pl.now(), 10, 10) > eat.score(r, st, Pl.now(), 10, 10), "hungry with a raw steak: cooking comes first")
+    local s = W.stove()
+    s.box.power = false
+    expect(not Pl.TEST.stove(s.obj, r), "an oven with no power is no stove")
+    s.box.power = true
+    expect(Pl.TEST.stove(s.obj, r), "with power it is")
+    local g = pot(s)
+    expect(cook.prepare(b, r, st, g, s.obj) == false and cook.use(b, r, st, g, s.obj, Pl.now()) == false, "it goes on")
+    expect(s.on and #s.box.list == 1 and #r.inv == 0 and r.pot ~= nil and #K.left == 0, "the oven is on, the steak is in it and off them")
+    min(10) s.cook(10)
+    expect(cook.use(b, r, st, g, s.obj, Pl.now()) == false and #s.box.list == 1, "half done it stays in")
+    min(12) s.cook(12)
+    local text = cook.use(b, r, st, g, s.obj, Pl.now())
+    expect(type(text) == "string" and not s.on and #s.box.list == 0 and r.pot == nil, "done: out it comes, the oven goes off (" .. tostring(text) .. ")")
+    local c = r.inv[1]
+    expect(c.ck and c.ok and c.rw == nil and near(P.fill(c, N.now(), nil), 0.39), "cooked it fills 39 and not 30")
+    expect(C.make(c):isCooked(), "and is still cooked when it is taken out of the bag")
+    expect(P.food(r) == c, "and is what they eat next")
+    expect(r.il == nil and P.eat(r, c) ~= nil and r.il == nil, "it makes nobody ill")
+    -- something of somebody else's in the oven stays
+    N.set(r, "hunger", 0.3)
+    s.box.list[1] = make("Base.Bread")
+    s.box.list[1]:setCooked(true)
+    give("Base.Dough")
+    g = pot(s)
+    cook.prepare(b, r, st, g, s.obj) cook.use(b, r, st, g, s.obj, Pl.now())
+    s.box.list[1].d = { cook = 999, burn = 999, om = 6 }
+    min(12) s.cook(12)
+    cook.use(b, r, st, g, s.obj, Pl.now())
+    expect(#s.box.list == 1 and #r.inv == 1 and r.inv[1].t == "Base.Bread" and r.inv[1].ck, "dough turns into bread, and only theirs is taken")
+    -- called away
+    r.inv, s.box.list = {}, {}
+    give("Base.Steak")
+    g = pot(s)
+    cook.prepare(b, r, st, g, s.obj) cook.use(b, r, st, g, s.obj, Pl.now())
+    G.stopUse(g)
+    st.goal = nil
+    expect(#K.left == 1 and s.on and cook.score(r, st, Pl.now(), 10, 10) >= 40, "called away: it stays on, and they want to go back")
+    local p = Pl.known(r, "stove", Pl.now(), 10, 10)
+    expect(p ~= nil and p.x == 11, "they know where")
+    min(22) s.cook(22) K.watch()
+    g = pot(s)
+    cook.prepare(b, r, st, g, s.obj)
+    expect(g.pot ~= nil and #K.left == 0, "back at it")
+    expect(type(cook.use(b, r, st, g, s.obj, Pl.now())) == "string" and r.inv[1].ck and not s.on, "and it is done")
+    -- never coming back
+    r.inv, r.gNo = {}, nil
+    give("Base.Steak")
+    g = pot(s)
+    cook.prepare(b, r, st, g, s.obj) cook.use(b, r, st, g, s.obj, Pl.now())
+    G.stopUse(g) st.goal = nil
+    for _ = 1, 25 do min(1) s.cook(1) K.watch() end
+    expect(s.on, "nobody there: the oven stays on at first")
+    for _ = 1, 40 do min(1) s.cook(1) K.watch() end
+    expect(not s.on and #K.left == 0 and r.pot == nil, "half an hour after it was done it goes off")
+    expect(s.box.list[1]:isCooked() and not s.box.list[1]:isBurnt() or s.box.list[1]:isBurnt(), "and what is in it is still there")
+    s.box.list = { make("Base.Steak") }
+    expect(K.rawIn(s.obj, r) == nil, "nobody takes somebody's dinner out of an oven")
+    -- burnt
+    r.inv, s.box.list, r.gNo = {}, {}, nil
+    give("Base.Steak")
+    g = pot(s)
+    cook.prepare(b, r, st, g, s.obj) cook.use(b, r, st, g, s.obj, Pl.now())
+    min(60) s.cook(60)
+    text = cook.use(b, r, st, g, s.obj, Pl.now())
+    expect(string.find(tostring(text), "burn", 1, true) ~= nil and #r.inv == 0 and not s.on and r.gNo.cook ~= nil, "left too long it burns, and nobody eats that")
+    -- out of a cupboard: ready food first, else the raw
+    r.gNo = nil
+    local fridge = W.box("fridge", { make("Base.Steak"), make("Base.Apple") })
+    local fo = H.java("IsoObject", { getContainerCount = function() return 1 end, getContainerByIndex = function() return fridge.c end, getProperties = function() return nil end })
+    expect(eat.rank(fo, r) == Pl.REAL_BED, "an apple beside it: that will do")
+    fridge.list = { make("Base.Steak") }
+    expect(Pl.TEST.food(fo, r) and eat.rank(fo, r) < Pl.REAL_BED and eat.badWords("fridge") == K.WHAT, "only a steak: noted")
+    g = { name = "eat", goal = eat, fallback = { what = K.WHAT } }
+    st.goal = g
+    expect(eat.cantWait(r) == true, "and nobody goes to another house for want of an apple")
+    g.place = { x = 1, y = 1 }
+    expect(eat.prepare(b, r, st, g, fo) == false and g.raw ~= nil, "they take it out")
+    expect(string.find(eat.use(b, r, st, g, fo, Pl.now()), "to cook", 1, true) ~= nil and #fridge.list == 0 and r.inv[1].rw == 20, "to cook")
+    -- desperate
+    N.set(r, "hunger", 0.95)
+    W.power = false
+    expect(cook.score(r, st, Pl.now(), 10, 10) == 0 and P.food(r) == nil and P.food(r, true) ~= nil, "no way to cook it: only the desperate would eat it raw")
+    expect(string.find(P.eat(r, r.inv[1]), "eats raw", 1, true) ~= nil and r.il ~= nil and r.il.p >= 15, "and it makes them ill")
+    W.power = true
+    HN.RT.bodies[r.id], st.goal = nil, nil
 end
 
 for id in pairs(HN.disabled) do expect(false, "nothing was switched off on the way: " .. id) end
