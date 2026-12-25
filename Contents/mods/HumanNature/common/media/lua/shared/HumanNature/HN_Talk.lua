@@ -153,8 +153,9 @@ function Talk.can(body, rec, st, player, now)
     if st.asleep then return "asleep" end
     if inDanger(st, now, body:getX(), body:getY()) then return "danger" end
     -- (v0.2.107) one who takes what they can is friendly until they have the edge; one who kills on sight has nothing to say
-    if Grudge.level(rec, Grudge.key(player)) > Grudge.goodLevel(rec, Grudge.key(player)) + Talk.SOUR or Defend.isHostile(rec, st) and Defend.kills(rec) then return "wont" end
-    if HN.Stance ~= nil then
+    local came = Talk.cameHook ~= nil and HN.tryOnce("talk.came", Talk.cameHook, rec, st) == true -- (they walked here to say something: HN_Parley)
+    if not came and (Grudge.level(rec, Grudge.key(player)) > Grudge.goodLevel(rec, Grudge.key(player)) + Talk.SOUR or Defend.isHostile(rec, st) and Defend.kills(rec)) then return "wont" end
+    if HN.Stance ~= nil and not came then
         local no = HN.tryOnce("talk.stance", HN.Stance.refuses, body, rec, st, player)
         if no ~= nil then return no end
     end

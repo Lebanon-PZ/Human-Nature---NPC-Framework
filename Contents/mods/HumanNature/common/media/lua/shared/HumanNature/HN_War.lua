@@ -671,13 +671,16 @@ function War.think(gid, g, now)
     if not Group.over(gid, "war.raid", best, bv - War.RAID, now) then return nil end
     local who = War.pick(gid, best, now, need, 0)
     if isYou(best) then
-        w.at, w.raidAt = now, now
-        War.addCost(gid, best, War.COST.raid, now)
         local ids = {}
         for i = 1, who ~= nil and #who or 0 do ids[i] = who[i].id end
+        -- (near you it is HN_Visit that says who goes, and whether anybody does: far away nobody can come at you)
+        local went = who ~= nil
+        if War.onRaid ~= nil then went = HN.tryOnce("war.onRaid", War.onRaid, gid, best, ids) == true end
+        if not went then return nil end
+        w.at, w.raidAt = now, now
+        War.addCost(gid, best, War.COST.raid, now)
         did("you", gid, best, ids)
-        if who ~= nil and War.onRaid ~= nil then HN.tryOnce("war.onRaid", War.onRaid, gid, best, ids) end
-        return who ~= nil and "raid" or nil
+        return "raid"
     end
     if who == nil then
         War.addCost(gid, best, War.COST.nobody, now)

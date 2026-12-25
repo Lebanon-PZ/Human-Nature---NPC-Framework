@@ -138,8 +138,8 @@ end
 
 -- (v0.3.13) People on their way here who mean no good: whoever lives here is called out.
 local function strangers(body, rec, st, g, base, now)
-    if HN.Envoy == nil or Store.houseCount("errand") == 0 or g.cried ~= nil and now - g.cried < Watch.SAY_MS then return end
-    if HN.tryOnce("watch.coming", HN.Envoy.coming, body, base) ~= true then return end
+    if HN.Visit == nil or Store.houseCount("grpVisit") == 0 or g.cried ~= nil and now - g.cried < Watch.SAY_MS then return end
+    if HN.tryOnce("watch.coming", HN.Visit.coming, body, base) ~= true then return end
     g.cried = now
     Talk.say(rec.id, body, Talk.wording("watchpeople", Talk.manner(rec, st)))
     HN.tryOnce("watch.noise", HN.Sound.make, body, rec, st, "shout", now, body:getX(), body:getY(), math.floor(body:getZ()), false)

@@ -10,7 +10,7 @@
 local T = {}
 T.ROOT = "Contents/mods/HumanNature/common/media/lua"
 T.FILES = { "ui", "said", "gab", "aid", "road", "roof", "trade", "radio", "squads", "fame", "last",
-    "flow", "round1/said", "round1/meeting", "round1/now", "round1/light", "round1/asking", "round2/help", "round2/deals", "round2/hard", "round2/telling", "round2/youthem", "round3/together", "round3/home", "round3/before", "round3/feelings", "round3/people" }
+    "flow", "groups", "round1/said", "round1/meeting", "round1/now", "round1/light", "round1/asking", "round2/help", "round2/deals", "round2/hard", "round2/telling", "round2/youthem", "round3/together", "round3/home", "round3/before", "round3/feelings", "round3/people" }
 -- (v0.2.120) Written in eight voices: the three rounds. In three, said by the nearest: the rest (Thread.NEAR).
 
 -- "a and not b or c" -> { { "a", "-b" }, { "c" } }
@@ -332,7 +332,7 @@ function T.main()
 end
 
 -- The modules that say what a fact, a slot or an effect is, all their code in one piece.
-T.ENGINE = { "HN_Thread", "HN_Word", "HN_Press", "HN_Past", "HN_Folk", "HN_Moment", "HN_Mood", "HN_Flow", "HN_Air", "HN_Fame", "HN_LastWords" }
+T.ENGINE = { "HN_Thread", "HN_Word", "HN_Press", "HN_Past", "HN_Folk", "HN_Moment", "HN_Mood", "HN_Flow", "HN_Air", "HN_Fame", "HN_LastWords", "HN_Parley" }
 function T.engine()
     local out = {}
     for _, n in ipairs(T.ENGINE) do
