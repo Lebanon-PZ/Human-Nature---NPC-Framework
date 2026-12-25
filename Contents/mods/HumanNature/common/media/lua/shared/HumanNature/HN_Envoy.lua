@@ -353,6 +353,9 @@ end
 
 -- Once a game hour: the errands under way.
 function Envoy.hour(now)
+    for id, p in pairs(Envoy.all()) do -- (a debt or a promise ends with either side)
+        if (Group.isId(p.from) and Group.get(p.from) == nil) or (Group.isId(p.to) and Group.get(p.to) == nil) then Envoy.all()[id] = nil end
+    end
     local ids = {}
     for id in pairs(Envoy.trips()) do ids[#ids + 1] = id end
     table.sort(ids)
@@ -469,7 +472,9 @@ local function deliver(t, who, now)
     local n, sum = 0, 0
     for _, e in ipairs(t.d.cargo or {}) do
         for j = 1, #who do
-            if Carry.drop(who[j], e) then
+            local mine = Carry.best(who[j], function(x) if x == e or (x.t == e.t and x.a == e.a and x.fl == e.fl) then return x == e and 2 or 1 end return nil end) -- (after a load it is another table of the same thing)
+            if mine ~= nil and Carry.drop(who[j], mine) then
+                e = mine
                 if Commons.put(t.to, e) then n, sum = n + 1, sum + Commons.amount(e, t.d.kind or "stuff", now) else Carry.put(who[j], e) end
                 break
             end
@@ -646,7 +651,8 @@ function Envoy.think(gid, g, now)
                 local t, why = Envoy.start(gid, "pay", p.to, who, { kind = p.kind, pact = p.id, owed = p.v }, now)
                 if t ~= nil then
                     t.d.cargo = loadUp(gid, p.kind, p.v, who, now)
-                    return "pay"
+                    if #t.d.cargo > 0 then return "pay" end
+                    finish(t, "nothing") -- (nothing to pay with after all)
                 end
             end
         end

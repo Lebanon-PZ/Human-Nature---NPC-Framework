@@ -120,7 +120,11 @@ function Farm.seed(rec)
 end
 local function useSeed(rec, e)
     e.sn = e.sn - 1
-    if e.sn <= 0 then Carry.drop(rec, e) else Carry.touch(rec) end
+    if e.sn <= 0 then Carry.drop(rec, e) return end
+    -- (an opened packet: the rest are loose seeds, or it would be full again when it changes hands)
+    local loose = string.gsub(e.t, "BagSeed2?$", "Seed")
+    if loose == e.t or instanceItem(loose) == nil or not Carry.drop(rec, e) then Carry.touch(rec) return end
+    for _ = 1, e.sn do Carry.put(rec, Carry.read(instanceItem(loose))) end
 end
 -- Water for the beds: what they carry with the most in it; litres a use.
 function Farm.litres()
@@ -141,7 +145,7 @@ function Farm.plant(bed) return sys():getLuaObjectAt(bed.x, bed.y, bed.z) end
 -- Beds that are gone (trampled, dug up) are forgotten.
 function Farm.beds(rec)
     local list = rec.beds or {}
-    for i = #list, 1, -1 do if Farm.plant(list[i]) == nil then table.remove(list, i) end end
+    for i = #list, 1, -1 do if Farm.plant(list[i]) == nil or (rec.home ~= nil and HN.dist2(list[i].x, list[i].y, rec.home.x, rec.home.y) > Farm.NEAR * Farm.NEAR) then table.remove(list, i) end end
     return list
 end
 -- What one more bed is worth to them, less the trouble of it.
@@ -165,8 +169,11 @@ function Farm.job(rec)
     if Farm.seed(rec) == nil then return nil end
     if empty ~= nil then return "sow", empty end
     local n = 0
-    for i = 1, #beds do local s = Farm.plant(beds[i]).state if s ~= "harvested" and s ~= "destroyed" then n = n + 1 end end
-    if Farm.worth(rec, n) > 0 then return "dig", nil end
+    for i = 1, #beds do if Farm.plant(beds[i]):isAlive() then n = n + 1 end end
+    if Farm.worth(rec, n) > 0 then
+        for i = 1, #beds do if not Farm.plant(beds[i]):isAlive() then return "dig", beds[i] end end -- (an old bed first: dug over)
+        return "dig", nil
+    end
     return nil
 end
 
@@ -220,8 +227,9 @@ function Farm.tool(rec) return Carry.best(rec, function(e) if e.dt ~= nil then r
 
 function Farm.dig(rec, bed)
     local sq = getCell():getGridSquare(bed.x, bed.y, bed.z)
-    if sq == nil or not ISFarmingMenu.canDigHereSquare(sq) then return nil end
-    local s = sys()
+    if sq == nil then return nil end
+    local s, was = sys(), Farm.plant(bed)
+    if was ~= nil and not was:isAlive() then s:removePlant(was) elseif not ISFarmingMenu.canDigHereSquare(sq) then return nil end
     s:removeTallGrass(sq)
     local floor = sq:getFloor()
     if floor ~= nil and floor:getProperties():has(IsoPropertyType.GRASS_FLOOR) and sq:checkHaveGrass() == true then sq:removeGrass() end
@@ -312,7 +320,7 @@ function Farm.own(body, rec, st, g, now)
     if Goals.zombieNear(st, now, x, y, Goals.SAFE_R) then return over("leaves the beds: a zombie is about") end
     if g.job == nil then
         local what, bed = Farm.job(rec)
-        if what == "dig" then
+        if what == "dig" and bed == nil then
             bed = Farm.spot(rec)
             if bed == nil then
                 what = nil

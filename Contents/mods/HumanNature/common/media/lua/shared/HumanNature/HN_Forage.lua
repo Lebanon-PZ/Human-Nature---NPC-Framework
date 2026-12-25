@@ -79,6 +79,10 @@ Carry.readHook = function(item, e)
     readHook(item, e)
     if Forage.ON and item:hasTag(ItemTag.FISHING_ROD) then e.fr = true end
 end
+Carry.makeHook = function(item, e) -- (poisonous berries stay poisonous when somebody else gets them)
+    if makeHook ~= nil then makeHook(item, e) end
+    if (e.po or 0) > 0 and instanceof(item, "Food") then item:setPoisonPower(math.floor(e.po)) end
+end
 local spare = Fire.spare
 Fire.spare = function(e) return not e.fr and spare(e) end
 -- The poison that was in it (Forage.poison) does its work when it is eaten.
