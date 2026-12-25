@@ -3,7 +3,7 @@
 -- A group that has something in mind for you (HN_Envoy: an asking, a warning, a demand, an offer of
 -- peace; here also: paying you back, trading) and knows where you live sends people. They walk the
 -- whole way: far off on paper, by the clock, along a line; from where the ground near you begins,
--- in person, by the goal "visit". The change is where the loaded ground begins, never in your
+-- in person, by the goal "caller". The change is where the loaded ground begins, never in your
 -- sight. Going home is the same backwards.
 --
 --   before the house   they stop outside, on the side they come from, and wait for each other
@@ -1048,7 +1048,7 @@ function Visit.own(body, rec, st, g, now)
     return "is home from your place"
 end
 Goals.add({
-    name = "visit", kind = "visit", word = "your place", keep = 8,
+    name = "caller", kind = "caller", word = "your place", keep = 8, -- (not "visit": that is HN_Mood's, going to see somebody for company)
     score = Visit.score, own = Visit.own, ownStop = function() end,
     setOut = function() return "is on the way to your place" end,
 })

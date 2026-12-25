@@ -479,6 +479,21 @@ local function groupsNearDoor()
     local q = inPerson(A[1])
     local v = V.start(ga, "warn", "player", { A[1] }, nil, G.now())
     H.expect(V.score(A[1], q.st) == V.SCORE and V.score(A[2], {}) == 0 and A[1].pp == nil, "in person it is a goal like any other, for the one who goes")
+    -- (found in the game: another file had a goal of the same name, and this one was never picked)
+    local names, mineIn, doorIn = {}, false, false
+    local twice = nil
+    for _, goal in ipairs(HN.Goals.list) do
+        if names[goal.name] then twice = goal.name end
+        names[goal.name] = true
+        if goal.score == V.score then mineIn = true end
+        if goal.name == "door" and goal.kind == "door" then doorIn = true end
+        if HN.Goals.byName[goal.name] ~= goal then twice = goal.name end
+    end
+    H.expect(mineIn and doorIn and twice == nil, "the goal is on the list they pick from, under a name nobody else has (" .. tostring(twice) .. ")")
+    q.st.gThinkAt = nil
+    HN.Goals.think(q.body, A[1], q.st, clock)
+    H.expect(q.st.goal ~= nil and q.st.goal.goal.score == V.score, "and when they think what to do next, it is what they pick (" .. tostring(q.st.goal and q.st.goal.name) .. ")")
+    q.st.goal = nil
     H.expect(own(q) == nil and A[1].goalX == 102 and A[1].goalY == 100 and v.leg == "in", "they walk to a spot before your house, on the side they come from")
     at(q, 102, 100)
     H.expect(own(q) == nil and v.leg == "door" and V.knowsYou(ga, "player") ~= nil, "there: they are at your door, and know the way from now on")
