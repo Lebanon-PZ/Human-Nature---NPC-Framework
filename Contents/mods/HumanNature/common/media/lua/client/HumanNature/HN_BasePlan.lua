@@ -110,6 +110,16 @@ function Plan.markAt(n, x, y)
     return nil
 end
 
+-- Something not marked yet, as an outline: corners, both inside.
+function Plan.outline(ui, n, x, y, a, c, al)
+    local px, py = n.ox + math.floor((a[1] - n.x1) * n.k), n.oy + math.floor((a[2] - n.y1) * n.k)
+    local w, h = math.floor((a[3] - a[1] + 1) * n.k), math.floor((a[4] - a[2] + 1) * n.k)
+    if w < 6 then px, w = px - math.floor((6 - w) / 2), 6 end
+    if h < 6 then py, h = py - math.floor((6 - h) / 2), 6 end
+    px, py, w, h = math.max(0, px), math.max(0, py), math.min(w, n.w), math.min(h, n.h)
+    ui:drawRect(x + px, y + py, w, h, al * 0.5, c[1], c[2], c[3])
+    ui:drawRectBorder(x + px, y + py, w, h, al, c[1], c[2], c[3])
+end
 -- people: { { x, y, z }, ... }; you: the player; bad: spots with the dead on them; hot: the mark pointed at.
 function Plan.draw(ui, S, n, x, y, people, you, bad, hot)
     local l = S.line

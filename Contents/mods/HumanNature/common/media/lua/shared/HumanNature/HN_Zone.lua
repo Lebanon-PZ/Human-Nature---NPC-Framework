@@ -582,7 +582,12 @@ Zone.drag = {} -- id -> { body = who drags, dead = the corpse, at }
 local function corpseAt(q)
     local sq = getCell():getGridSquare(q.x, q.y, q.z)
     local l = sq ~= nil and sq:getDeadBodys() or nil
-    for i = 0, l ~= nil and l:size() - 1 or -1 do if not l:get(i):isAnimal() then return l:get(i), sq end end
+    for i = l ~= nil and l:size() - 1 or -1, 0, -1 do
+        local d = l:get(i)
+        -- (listed here, but it lies somewhere else: left over from v0.3.32 to v0.3.41; off the list with it)
+        if HN.dist2(d:getX(), d:getY(), q.x + 0.5, q.y + 0.5) > 4 then sq:getStaticMovingObjects():remove(d)
+        elseif not d:isAnimal() then return d, sq end
+    end
     return nil
 end
 function Zone.dumpNear(base, x, y, z)
@@ -617,6 +622,7 @@ local function move(dead, sq, x, y)
         dead:getSquare():removeCorpse(dead, true)
         dead:setX(x) dead:setY(y) dead:setZ(sq:getZ())
         sq:addCorpse(dead, true)
+        dead:setSquare(sq) -- (v0.3.42: the game takes it off this one at the next step; without it the body stayed listed on every square it came over)
         dead:setCurrent(sq)
     else
         dead:setX(x) dead:setY(y)
@@ -629,6 +635,7 @@ function Zone.pull(now)
         local b, dead = q.body, q.dead
         if HN.RT.bodies[id] ~= b or dead:getSquare() == nil then Zone.drag[id] = nil
         elseif now - q.at >= 250 then
+            q.late = math.max(q.late or 0, now - q.at) -- (for the Zones test: how long nobody pulled)
             q.at = now
             local dx, dy = dead:getX() - b:getX(), dead:getY() - b:getY()
             local d = math.sqrt(dx * dx + dy * dy)
@@ -961,6 +968,13 @@ function Zone.folk(now)
                 end
             end
             base.folk = now_
+            base.poor = base.poor or {}
+            for rid in pairs(now_) do
+                local r = Store.get(rid)
+                local bad = Zone.poorly(r)
+                if bad and not base.poor[rid] then base.poor[rid] = true Base.tell(id, "ill", r) elseif not bad then base.poor[rid] = nil end
+            end
+            for rid in pairs(base.poor) do if now_[rid] == nil then base.poor[rid] = nil break end end
         end
     end
 end

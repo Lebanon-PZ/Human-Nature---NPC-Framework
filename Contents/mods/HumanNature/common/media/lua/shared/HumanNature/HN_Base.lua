@@ -327,9 +327,14 @@ end
 -- n = their name, x = more to it, c = how many times, at = game minute }. The same by the same one within a
 -- few hours is one line.
 Base.NEWS, Base.NEWS_MIN = 40, 180
+-- (v0.3.42) what of it goes on the page of HN_Proof: only what nobody could see by looking
+Base.PROOF = { ["in"] = "somebody moved in", out = "somebody moved out", alarm_main = "alarm", alarm_yard = "alarm", wish = "they planned something", took = "fetched something from the stores", ill = "ill or badly hurt at home", noway = "found no way out",
+    sent_trade = "sent to a group", sent_gift = "sent to a group", sent_ask = "sent to a group", sent_truce = "sent to a group", sent_warn = "sent to a group", sent_demand = "sent to a group", sent_raid = "sent to a group" }
 function Base.tell(id, k, rec, x)
     local base = Base.get(id)
     if base == nil then return end
+    local shown = Base.PROOF[k] or string.sub(k, 1, 4) == "res_" and "back from a group" or nil
+    if HN.proof ~= nil and shown ~= nil then HN.proof(shown, rec or { x = base.x, y = base.y }, x) end
     base.news = base.news or {}
     local l, who = base.news, rec ~= nil and rec.id or nil
     for i = #l, math.max(1, #l - 5), -1 do
@@ -342,6 +347,24 @@ function Base.tell(id, k, rec, x)
     end
     l[#l + 1] = { k = k, who = who, n = rec ~= nil and Store.fullName(rec) or nil, x = x, at = Places.now() }
     while #l > Base.NEWS do table.remove(l, 1) end
+end
+-- (v0.3.42) You are away, and back. Away, you know what had happened when you left; back, you are told the
+-- rest. True when you have just come home to something new, and how many. now: game minutes.
+Base.AWAY, Base.AWAY_MIN = 70, 120
+function Base.whereYou(id, x, y, now)
+    local base = Base.get(id)
+    if base == nil then return false end
+    if Base.kindAt(id, x, y) ~= nil then
+        local out = base.out
+        base.out = nil
+        if out == nil or now - out < Base.AWAY_MIN then return false end
+        local n = 0
+        for _, e in ipairs(base.news or {}) do if e.at >= out then n = n + 1 end end
+        base.was = { out, now }
+        return n > 0, n
+    end
+    if base.out == nil and HN.dist2(x, y, base.x, base.y) > Base.AWAY * Base.AWAY then base.out = now end
+    return false
 end
 -- Its parts of one kind, in the order they were set. s: what a store is for (nil: food).
 function Base.parts(base, k, s)

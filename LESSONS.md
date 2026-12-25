@@ -8236,3 +8236,39 @@ It went red on eight of nine places before the fix. It runs over every tab now, 
 **Also in this build.** Everything says what it is: point at a tab, a kind, a picture, a warning. A bar at the top says what to do with what is in your hand. And a check reads every word the screen asks for and looks whether somebody has written it.
 
 **Try it.** In `HN_BaseMode.lua`, put `BM.tabCard = nil` at the end of `BM.fill` and run the checks.
+
+## 290. Suggest first, do it second (v0.3.42)
+
+**What we built.** One press, and the base screen shows what could go where. Then you say yes, or leave things out.
+
+**The idea: a table that does nothing.** `Setup.look` goes over the house and gives back a list:
+
+```lua
+p.marks = { { k = "store", s = "meds", x = 39007, y = 39000, z = 0 }, ... }
+```
+
+That is all it does. It marks nothing. The screen draws the list, a click puts `m.no = true` on one of them, and `Setup.take` marks what is left. Because looking and doing are two functions, showing it first costs nothing extra, "no, thanks" is one line (`BM.prop = nil`), and the check can ask "is really nothing marked yet?".
+
+**How it picks.** Every use has a small table of what suits it: `medicine = 12` for the bathroom cabinet, `counter = 1` if there is nothing better. The best cupboard that is still free wins. No list of house plans, so it works in a house nobody ever tried.
+
+**What went wrong.** A check I had made an hour before found it: it reads every word the screen asks for. Two reasons for going out had come from another chat (warm clothes, something for a fire), and nobody had written the words for them.
+
+**Try it.** In `HN_Setup.lua`, give `fridge` in the row for "drop" a 20, and see what the drop box becomes.
+
+## 291. The game keeps two notes, we changed one (v0.3.42)
+
+**What we built.** Nothing new: a fix. A body dragged to the dump could suddenly be "11 tiles behind".
+
+**The idea: the same fact in two places.** The game notes where a body lies twice: `current` and `square`. When it takes a body off the ground it looks at `square`. We only wrote the other one. So each step put the body on a new square's list and never took it off the last. One body, listed on every square it came over.
+
+```lua
+sq:addCorpse(dead, true)
+dead:setSquare(sq) -- the one the game reads when it takes it away again
+dead:setCurrent(sq)
+```
+
+**How we found it.** The test measured the greatest distance, and one odd number in five runs was enough to look. A line in the log at that very moment said "last pulled 1 ms ago": so it was never late, it was far away from the start. My first guess (too slow) was wrong, and one number settled it.
+
+**What went wrong.** Our stand-in body for the desk checks had only one note, so the desk could never see it. Now it has both, like the game's.
+
+**Try it.** Take the `setSquare` line out and run the checks: "two bodies are on two squares" fails and says how many squares it found.
