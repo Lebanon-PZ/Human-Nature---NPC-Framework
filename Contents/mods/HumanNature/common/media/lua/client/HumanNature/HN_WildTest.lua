@@ -141,6 +141,8 @@ local function scene(c, title, look, back)
     WT.running = title
     RT.after(1, again)
 end
+local busy = RT.testBusy
+RT.testBusy = function() return WT.running ~= nil or busy() end -- (the self-running tests wait for it)
 local function begin(player)
     local rec, p, body, st = near(player)
     if rec == nil then return nil end

@@ -117,8 +117,14 @@ function Check.selfTest()
             return true, tostring(e.d)
         end)
         step("what the group asks for, one of them would pick up (the game is asked for the item's type)", function()
-            Commons.ask(ga, "selftest", "Base.Plank", 2, "a test")
-            local item = instanceItem("Base.Plank")
+            -- (one they would leave where it lies as things are: a plank is firewood on a cold day)
+            local item = nil
+            for _, t in ipairs({ "Base.Plank", "Base.Doorknob", "Base.Hinge", "Base.Glue", "Base.Woodglue", "Base.DuctTape" }) do
+                local i = instanceItem(t)
+                if item == nil and i ~= nil and Carry.wants(a1, { ppl = {} }, i) ~= true then item = i end
+            end
+            if item == nil then return "they want everything there is" end
+            Commons.ask(ga, "selftest", item:getFullType(), 2, "a test")
             local want = Carry.wants(a1, { ppl = {} }, item)
             Commons.unask(ga, "selftest")
             if want ~= true then return tostring(want) end
