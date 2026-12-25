@@ -50,9 +50,12 @@ function XT.self(player)
         if b:getChannel() ~= 94200 or math.abs(b:getPower() - 0.5) > 0.01 or not b:getIsTurnedOn() then return b:getChannel() .. ", " .. b:getPower() .. ", " .. tostring(b:getIsTurnedOn()) end
         return true, e.rd.r .. " tiles, channels " .. e.rd.lo .. " to " .. e.rd.hi
     end)
-    step("a new walkie stands on 88.0", function()
-        local ch = instanceItem("Base.WalkieTalkie1"):getDeviceData():getChannel()
-        return ch == Radio.OPEN or ch
+    step("every walkie can be set to the open channel", function()
+        for _, t in ipairs({ "WalkieTalkie1", "WalkieTalkie2", "WalkieTalkie3", "WalkieTalkie4", "WalkieTalkie5", "WalkieTalkieMakeShift" }) do
+            local d = instanceItem("Base." .. t):getDeviceData()
+            if Radio.OPEN < d:getMinChannelRange() or Radio.OPEN > d:getMaxChannelRange() then return t end
+        end
+        return true
     end)
     step("a battery says how full it is", function() local v = instanceItem("Base.Battery"):getCurrentUsesFloat() return type(v) == "number" and v > 0 and v <= 1 or v end)
     step("a radio that can only listen is not taken for a walkie", function() return Carry.read(instanceItem("Base.RadioBlack")).rd == nil end)
@@ -124,6 +127,7 @@ local function begin(player, what)
     local c = { player = player, made = {}, n = 0, at = HN.now(), kind0 = "radio", will = Air.willHook, item = item }
     RT.talkTesting = c
     item:getDeviceData():setPower(1)
+    item:getDeviceData():setChannelRaw(Radio.OPEN) -- (a new one stands on any channel)
     player:getInventory():AddItem(item)
     player:setPrimaryHandItem(item)
     item:getDeviceData():setIsTurnedOn(true)
@@ -243,6 +247,7 @@ if Win.ACTIONS.radio == nil then
     Win.ACTIONS.radioMiss = function(_, p) XT.miss(p) return "Dead walkie test: stand still; the answer shows over your head in under half a minute" end
     Win.ACTIONS.radioGive = function(_, p)
         local it = instanceItem(XT.SET)
+        it:getDeviceData():setChannelRaw(Radio.OPEN)
         p:getInventory():AddItem(it)
         p:setPrimaryHandItem(it)
         it:getDeviceData():setIsTurnedOn(true)

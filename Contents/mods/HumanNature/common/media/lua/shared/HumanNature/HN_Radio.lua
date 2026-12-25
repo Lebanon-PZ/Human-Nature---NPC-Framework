@@ -13,7 +13,9 @@
 --  * It drains only while it is on: 0.01 x its own number a game minute (DeviceData.update). A
 --    cheap one lasts 10 days, a military one 5.
 --  * Full range as long as there is any battery left.
---  * Every walkie comes set to 88.0 (DeviceData), so that is where strangers find each other.
+--  * One that is found stands on any channel (Item.InstanceItem ends in setRandomChannel). 88.0 is one
+--    every walkie can be set to, and where strangers have come to look for each other: the open
+--    channel. It is always in your list (HN_Air: Air.known).
 -- Theirs is on while they carry it. A dead battery is changed for one they have.
 --
 -- How they come by one: they pick up a walkie they come across, on the floor or in a cupboard, if
@@ -47,7 +49,7 @@ local Radio = {}
 HN.Radio = Radio
 
 Radio.ON = true
-Radio.OPEN = 88000            -- the channel a walkie comes set to
+Radio.OPEN = 88000            -- the open channel: every walkie takes it
 Radio.DRAIN = 0.01            -- of its own number, a game minute
 Radio.SPARE = 2               -- batteries they take along
 Radio.BETTER = 1.8            -- another set is worth having when it reaches so many times as far

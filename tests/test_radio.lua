@@ -11,14 +11,14 @@ assert(loadstring(string.sub(rig, 1, cut) .. string.sub(me, from + 1), "=radio t
 do return end
 -- ==== THE TESTS ====
 -- the radio things of the game, as the jar has them
-RADIOS = { WalkieTalkie1 = { 750, 75000, 150000, 0.007, 1 }, WalkieTalkie2 = { 2000, 50000, 200000, 0.008, 1 }, WalkieTalkie4 = { 8000, 10000, 500000, 0.01, 1.25 }, HamRadio1 = { 7500, 10000, 500000, 0.01, 15, false }, RadioBlack = { 0, 88000, 108000, 0.007, 1.5, true, false } }
+RADIOS = { WalkieTalkie1 = { 750, 75000, 150000, 0.007, 1 }, WalkieTalkie2 = { 2000, 50000, 200000, 0.008, 1 }, WalkieTalkie3 = { 4000, 25000, 300000, 0.009, 1 }, WalkieTalkie5 = { 16000, 200, 1000000, 0.014, 1.5 }, WalkieTalkieMakeShift = { 1000, 75000, 150000, 0.007, 5 }, WalkieTalkie4 = { 8000, 10000, 500000, 0.01, 1.25 }, HamRadio1 = { 7500, 10000, 500000, 0.01, 15, false }, RadioBlack = { 0, 88000, 108000, 0.007, 1.5, true, false } }
 function device(t, on)
     local s = { p = 1, hb = true, ch = 88000, on = on == true, mute = false, vol = 1 }
     return H.java("DeviceData", { getIsTwoWay = function() return t[7] ~= false end, getIsPortable = function() return t[6] ~= false end, getIsTelevision = function() return false end,
         getTransmitRange = function() return t[1] end, getMinChannelRange = function() return t[2] end, getMaxChannelRange = function() return t[3] end, getUseDelta = function() return t[4] end,
         getPower = function() return s.p end, setPower = function(_, v) s.p = v end, getHasBattery = function() return s.hb end, setHasBattery = function(_, v) s.hb = v end,
         getChannel = function() return s.ch end, setChannelRaw = function(_, v) s.ch = v end, setChannel = function(_, v) s.ch = v end,
-        getIsTurnedOn = function() return s.on end, setTurnedOnRaw = function(_, v) s.on = v end, setIsTurnedOn = function(_, v) s.on = v end, getMicIsMuted = function() return s.mute end, setMicIsMuted = function(_, v) s.mute = v end,
+        getIsTurnedOn = function() return s.on end, canBePoweredHere = function() return s.nopower ~= true end, setTurnedOnRaw = function(_, v) s.on = v end, setIsTurnedOn = function(_, v) s.on = v end, getMicIsMuted = function() return s.mute end, setMicIsMuted = function(_, v) s.mute = v end,
         isReceivingSignal = function() return s.sig == true end }), s
 end
 do
@@ -30,6 +30,7 @@ do
         itemDefs[name] = itemDefs[name] or { class = "InventoryItem", name = short, w = t ~= nil and t[5] or 0.1, cmax = 0 }
         local it = own(name)
         it.__class = t ~= nil and "Radio" or "DrainableComboItem"
+        it.__methods.getAttachedSlot = function() return -1 end
         if t ~= nil then local d = device(t) it.__methods.getDeviceData = function() return d end
         else it.uses9 = 1 it.__methods.getCurrentUsesFloat = function() return rawget(it, "uses9") end end
         return it
@@ -146,7 +147,7 @@ do
     H.expect(#h == 0 and #got == 1, "one hears it who is in reach and awake: you; not the one asleep, not the one 8000 tiles off")
     H.expect(#A.log == 1 and A.log[1].text == m.text and A.with.id == near.id, "it is in what you have heard, and that is who you are talking to")
     H.expect(A.label(near) == (near.female and "A woman's voice" or "A man's voice"), "a stranger is a voice (" .. A.label(near) .. ")")
-    H.expect(#A.known() == 1 and A.known()[1].ch == 88000, "the channel is in your book")
+    H.expect(#A.known() == 1 and A.known()[1].ch == 88000 and #A.known()[1].names == 1, "the channel is in your book")
     set.ch = 90000
     A.speak(near, "air.call")
     H.expect(#got == 1, "on another channel you hear nothing")
@@ -173,7 +174,10 @@ do
     H.expect(#got == 0, "an answer takes a moment")
     pass(12)
     H.expect(n == 1 and #got == 1 and got[1].by == open.id, "the open one answers, the loner keeps quiet and heard it all the same")
-    H.expect(HN.Meet.met(shut, G.key(player)) ~= nil, "(they know somebody is out there)")
+    H.expect(shut.voices[G.key(player)] ~= nil and HN.Meet.met(shut, G.key(player)) == nil, "(they have heard your voice; that is not having met you)")
+    for _ = 1, 40 do minutes(20) A.say(offer("anyone")) end
+    H.expect(B.trust(shut, G.key(player)) < 0, "and calling into the dark all day makes nobody fond of you")
+    pass(30)
     -- a weak set: they hear you, you don't hear them
     got = {}
     clear()
@@ -360,7 +364,7 @@ do
     local c, d = person(8300, 11661, { loner = 10, trust = 80 }), person(8900, 11661, { loner = 10, trust = 80 })
     A.do_(c, "open") pass(20)
     H.expect(#got >= 3 and got[1].by == c.id and got[2].by == d.id and got[3].by == c.id, "one asks who is there, the other answers, and you overhear them")
-    H.expect(HN.Meet.met(c, d.id) ~= nil and G.goodLevel(c, d.id) > 0, "they know each other a little from then on")
+    H.expect(c.voices[d.id] ~= nil and G.goodLevel(c, d.id) > 0, "they know each other a little from then on")
     H.expect(A.do_(d, "open") == nil, "a channel is not talked to pieces")
     -- an offer, and one who means harm
     clear() got = {}
@@ -562,6 +566,94 @@ do
 end
 
 ---------------------------------------------------------------------------
+-- 8e. What two readers found (each was so, once)
+---------------------------------------------------------------------------
+do
+    local me, mc = G.key(player), getCell
+    local FFS = HN.Body.findFreeSquare
+    -- told to wait, then called
+    local w = person(8300, 11661)
+    P.join(w, me, "love") w.party.stay = { x = 1, y = 1, z = 0 }
+    C.start(w, 8159, 11661, 0, me, "call")
+    H.expect(w.party.stay == nil and C.score(w, {}) > 60, "told to wait, and called later: the call is the newer word")
+    clear()
+    -- to the edge of the loaded ground, and on
+    local g = person(8159, 11661)
+    C.start(g, 9000, 11661, 0, "nobody", "aid")
+    HN.Body.findFreeSquare = function(x, y, z) if x > 8175 then return nil end return H.java("IsoGridSquare", { getX = function() return x end, getY = function() return y end, getZ = function() return z end }) end
+    local went, go0 = nil, HN.Goals.go
+    HN.Goals.go = function(_, _, _, _, x) went = x end
+    C.own(H.java("IsoZombie", { getX = function() return 8159 end, getY = function() return 11661 end, getZ = function() return 0 end }), g, {}, {}, HN.now())
+    H.expect(went ~= nil and went > 8165 and went <= 8175, "a long way: as far as the loaded ground goes, and on from there on paper (" .. tostring(went) .. ")")
+    HN.Goals.go, HN.Body.findFreeSquare = go0, FFS
+    clear()
+    -- a death right beside them; and a second one
+    local a, b, c = person(8300, 11661), person(8302, 11661), person(8800, 11661)
+    P.join(b, a.id, "love") P.join(c, a.id, "love")
+    HN.Folk.died(b, nil) S.remove(b.id) P.touch()
+    H.expect(a.missing == nil and #a.gone == 1, "somebody who dies at their side needs no calling")
+    local n = person(8900, 11661) P.join(n, a.id, "love")
+    HN.Folk.died(c, nil) S.remove(c.id) P.touch()
+    H.expect(a.missing ~= nil and a.missing.id == c.id, "far off: they wonder")
+    HN.Folk.died(n, nil) S.remove(n.id) P.touch()
+    H.expect(a.missing.id == n.id and a.gone[#a.gone].name == S.fullName(c), "a second one: the first is mourned, not forgotten")
+    clear()
+    -- food offered, and it is they who turn back
+    local f = person(8400, 11661)
+    W.promise(f, me, "food") C.start(f, 8159, 11661, 0, me, "food") C.stop(f, "too hungry or thirsty to go on")
+    hours(48) W.look(f)
+    H.expect(G.level(f, me) == 0, "they turned back by themselves: you broke no promise")
+    W.promise(f, me, "food") C.start(f, 8159, 11661, 0, me, "food") C.stop(f, "nobody came")
+    hours(48) W.look(f)
+    H.expect(G.level(f, me) > 0, "they came, and you were not there: you did")
+    clear()
+    -- in need, and had to move on
+    getCell = function() return H.java("IsoCell", { getGridSquare = function() return nil end }) end
+    local poor, good = person(8300, 11661), person(8600, 11661)
+    C.start(good, poor.x, poor.y, 0, poor.id, "aid")
+    C.step(HN.now()) minutes(5) poor.x = 8200
+    for _ = 1, 60 do C.step(HN.now()) minutes(5) if good.come == nil then break end end
+    H.expect(good.come == nil and C.last.what == "has come" and math.abs(good.x - 8200) < 20 and G.level(good, poor.id) == 0, "whoever comes to help goes after them")
+    -- those who go with somebody go along
+    local lead, tail = person(8600, 11661), person(8600, 11661)
+    P.join(tail, lead.id, "love")
+    C.start(lead, 8159, 11661, 0, me, "call") C.step(HN.now()) minutes(20) C.step(HN.now())
+    H.expect(lead.x < 8590 and tail.x == lead.x, "their people come with them")
+    clear()
+    getCell = mc
+    -- beside you
+    got = {}
+    local near = person(8161, 11661, { trust = 90, loner = 5 })
+    RT.bodies[near.id] = H.java("IsoZombie", { getX = function() return 8161 end, getY = function() return 11661 end, getZ = function() return 0 end })
+    local _, k = A.say(offer("anyone")) pass(12)
+    H.expect(k == 0 and #got == 0, "whoever stands beside you does not answer by radio")
+    RT.bodies[near.id] = nil
+    clear()
+    -- marks
+    local marks = 0
+    W.markHook = function() marks = marks + 1 end
+    for _ = 1, 6 do A.mark("other", 8300, 11661) end A.mark("other", 8900, 11661) A.mark("dead", 8300, 11661)
+    H.expect(marks == 3, "one mark for one thing in one place")
+    -- another channel
+    local x = person(8300, 11661)
+    A.speak(x, "air.call", nil, { ch = 88000 })
+    H.expect(A.talkingTo() == x, "you hear them: that is who you talk to")
+    set.ch = 90000
+    H.expect(A.talkingTo() == nil and offer("who") == nil, "turned to another channel, they are not there")
+    set.ch = 88000
+    H.expect(A.known()[1].open and A.known()[1].ch == 88000, "the open channel is always in the list")
+    clear() player:getModData().HumanNatureRadio = nil
+    H.expect(#A.known() == 1 and A.known()[1].open and #A.known()[1].names == 0, "before you have heard anybody, too")
+    -- you walk on with the window open
+    local o = offer("help")
+    set.x = 8159 set.y = 10900
+    A.say(o)
+    H.expect(string.find(A.log[#A.log].text, "north of Rosewood", 1, true) ~= nil, "where you are is where you are as you say it (" .. A.log[#A.log].text .. ")")
+    set.y = 11661
+    clear()
+end
+
+---------------------------------------------------------------------------
 -- 9. Whole days, everybody at once: nothing breaks, the air is not full
 ---------------------------------------------------------------------------
 do
@@ -632,6 +724,7 @@ do
     function ISPanel:drawText(t, x, y, r, g, b, a, fo) assert(type(t) == "string", "text") drawn[#drawn + 1] = { "text", x, y, t, fo, a, r, g, b } end
     function ISPanel:drawTextCentre(t, x, y, r, g, b, a, fo) drawn[#drawn + 1] = { "text", x - wide(fo, t) / 2, y, t, fo, a, r, g, b } end
     function ISPanel:drawTextureScaled() end
+    package.loaded["RadioCom/ISRadioWindow"] = true
     package.loaded["ISUI/ISPanel"], package.loaded["HumanNature/HN_TalkUI"] = true, true
     HN.TalkUI = { wrap = function(text, fo, w)
         local out, line = {}, nil
@@ -653,6 +746,7 @@ do
     player.__methods.getInventory = function() return H.java("ItemContainer", { getItems = function() return jlist(bag) end }) end
     getZomboidRadio = function() return H.java("ZomboidRadio", { getDevices = function() return jlist({}) end, SendTransmission = function(_, x, y, ch, text, guid, codes, r, g, b, range, tv)
         assert(guid == "" and string.find(codes, "^HNR=%d+$") and tv == false and range > 0, "what the game is handed")
+        if BADWEATHER then codes, text = "", "h..lo <bzzt>" end
         if hand ~= nil and ds.on and ds.ch == ch then fire("OnDeviceText", "", codes, -1, -1, -1, text, hand) end
     end }) end
     package.loaded["HumanNature/HN_Air"] = nil
@@ -666,7 +760,8 @@ do
     fire("OnKeyPressed", 51)
     local w = RU.win
     H.expect(RU.open and up[w] and w.s.why == "none" and #w.offers == 0 and string.find(w.said[1].text, "You need a radio", 1, true) ~= nil, "no walkie at all: it says what you need")
-    bag[1] = H.java("Radio", { getDeviceData = function() return d end })
+    local slot = -1
+    bag[1] = H.java("Radio", { getDeviceData = function() return d end, getAttachedSlot = function() return slot end })
     ds.on = false
     ISInventoryPaneContextMenu = { equipWeapon = function(it) hand = it end }
     d.__methods.playSoundSend = function() end d.__methods.getIsBatteryPowered = function() return true end
@@ -701,6 +796,42 @@ do
     w:prerender()
     A.speak(ann, "air.call", nil, { ch = 88000 })
     H.expect(not RU.scanning and ds.ch == 88000 and A.log[#A.log].kind == nil and A.log[#A.log].who == ann.id, "it stops on the first voice, and you hear it")
+    -- bad weather: the game garbles the words and throws our number away
+    local nl = #A.log
+    BADWEATHER = true
+    A.speak(ann, "air.call", nil, { ch = 88000 })
+    BADWEATHER = nil
+    H.expect(#A.log == nl + 1 and A.log[#A.log].text == "h..lo <bzzt>", "in a storm you still hear somebody, garbled")
+    A.toYou({ id = 1, by = ann.id, x = 8159 + 9000, y = 11661, r = 8000, ch = 88000, text = "x" })
+    H.expect(#A.log == nl + 1, "somebody out of range is static, whatever set you sit at")
+    -- a set that is on somewhere else
+    local m = A.speak(ann, "air.call", nil, { ch = 94200 })
+    fire("OnDeviceText", "", "HNR=" .. m.id, 8300, 11661, 0, "x", nil)
+    H.expect(#A.log == nl + 1, "a radio you left on at home tells you nothing")
+    fire("OnDeviceText", "", "HNR=" .. m.id, 8161, 11661, 0, "x", nil)
+    H.expect(#A.log == nl + 2, "one that stands beside you does")
+    -- why it is dark
+    ds.on = false hand = nil slot = 0
+    H.expect(RU.state().why == "off" and RU.state().d == d, "on your belt, switched off: it only has to be switched on")
+    d.__methods.getIsBatteryPowered = function() return false end ds.nopower = true
+    H.expect(RU.state().why == "nopower", "no power for it: it says so")
+    d.__methods.getIsBatteryPowered = function() return true end ds.nopower = nil slot = -1 hand = bag[1] ds.on = true
+    -- small screens and big letters
+    local tall = nil
+    for _, scr in ipairs({ { 1280, 720 }, { 1366, 768 }, { 1920, 1080 }, { 3840, 2160 } }) do
+        for _, f9 in ipairs({ 14, 19, 25, 33 }) do
+            local q = RU.layout(scr[1], scr[2], f9, HN.Style.get("vanilla"), 5, 12)
+            if q.h > scr[2] or q.rows < 2 or q.lines < 2 then tall = scr[1] .. "x" .. scr[2] .. " at " .. f9 .. ": " .. q.h end
+        end
+    end
+    H.expect(tall == nil, "it fits every screen with every size of letters (" .. tostring(tall) .. ")")
+    H.expect(RU.layout(1920, 1080, 16, HN.Style.get("sleek"), 5, 12).rows == 7, "with room, seven things to say")
+    local wide0 = getTextManager
+    px = 36 w:fill()
+    local cut, lies = false, 0
+    for i, o in ipairs(w.offers) do if o.lie then lies = lies + 1 if string.sub(w.rows[i], -7) ~= "(a lie)" then cut = true end end end
+    H.expect(lies >= 1 and not cut, "a lie is marked as one, however big the letters")
+    px = 16 w:fill()
     -- keys
     mouse[3] = false
     H.expect(not w:isKeyConsumed(2) and w:isKeyConsumed(1) and w:isKeyConsumed(51), "the numbers stay the hotbar's while the mouse is elsewhere")

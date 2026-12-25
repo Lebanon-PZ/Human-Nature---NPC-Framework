@@ -13,7 +13,8 @@
 -- the mouse is on the window. It can be dragged, and stays where it was left. Esc or the key puts
 -- it away. Dressed by HN_Style like every window of ours: the third colour is on the needle and on
 -- the line you are about to say.
--- Controller: it takes the buttons when it opens. Up and down, A says it; left and right tune; X
+-- Controller: open the options of a set you can talk into, as the game has it, and this opens beside
+-- them and takes the buttons. Up and down, A says it; left and right tune; X
 -- scans; B puts it away.
 --
 -- The game's own radio window is left as it is; volume, battery and headphones are there.
@@ -32,6 +33,7 @@ require "HumanNature/HN_Options"
 require "HumanNature/HN_Style"
 require "HumanNature/HN_TalkUI"
 require "ISUI/ISPanel"
+require "RadioCom/ISRadioWindow"
 
 local HN = HumanNature
 local RT, Style, Options, Air, Radio, Talk = HN.RT, HN.Style, HN.Options, HN.Air, HN.Radio, HN.Talk
@@ -41,7 +43,7 @@ HN.RadioUI = RU
 
 RU.KEY = Keyboard.KEY_COMMA or 51   -- (free in the game's own list)
 RU.WIDE = 44                 -- times the height of the text ...
-RU.MOST_W, RU.MOST_H = 0.44, 0.62 -- ... and at most these shares of the screen
+RU.MOST_W, RU.MOST_H = 0.44, 0.7 -- ... and at most these shares of the screen
 RU.LOOK_MS = 500
 RU.SCAN_MS = 70
 RU.SCAN_STEP = 400           -- the needle, a step of the scan
@@ -87,16 +89,22 @@ function RU.carried(player)
     end
     return best
 end
--- { d = the device, why = nil | "none" | "off" | "muted" | "bag" | "dead", item }
+-- Switched off: "off", or "dead" (no battery) or "nopower" (a car's own is flat, the mains are off).
+function RU.dark(d)
+    if d:getIsBatteryPowered() then return d:getPower() <= 0 and "dead" or "off" end
+    return d:canBePoweredHere() and "off" or "nopower"
+end
+-- { d = the device, why = nil | "none" | "off" | "muted" | "bag" | "dead" | "nopower", item }
 function RU.state()
     local p = you()
     if p == nil then return { why = "none" } end
     local d, why = Air.yourDevice(p)
     if d ~= nil then
-        if why == "off" and d:getIsBatteryPowered() and d:getPower() <= 0 then why = "dead" end
+        if why == "off" then why = RU.dark(d) end
         return { d = d, why = why }
     end
     local it = RU.carried(p)
+    if it ~= nil and it:getAttachedSlot() > -1 then return { d = it:getDeviceData(), why = RU.dark(it:getDeviceData()) } end -- (on your belt it works, once it is on)
     if it ~= nil then return { why = "bag", item = it } end
     return { why = "none" }
 end
@@ -168,9 +176,12 @@ function RU.layout(sw, sh, f, S, chans, offers)
     L.rows = math.min(offers, RU.OFFERS)
     local foot = f + L.pad
     local most = math.floor(sh * RU.MOST_H)
-    local rest = L.midY + L.pad * 3 + foot
-    while L.rows > 3 and rest + L.rows * L.step + (RU.SAID + 1) * f > most do L.rows = L.rows - 1 end
-    L.lines = math.max(RU.SAID, math.min(14, math.floor((most - rest - L.rows * L.step) / f) - 1))
+    local rest = L.midY + L.pad * 3 + foot + f
+    -- (little room: fewer lines of what was said first, then fewer things to say)
+    local function room() return math.floor((most - rest - L.rows * L.step) / f) end
+    while L.rows > 5 and room() < 4 do L.rows = L.rows - 1 end
+    while L.rows > 2 and room() < 2 do L.rows = L.rows - 1 end
+    L.lines = math.max(2, math.min(math.max(RU.SAID, 12), room()))
     L.listW = math.floor(L.w * 0.32)
     L.sayX = L.pad + L.listW + L.pad
     L.sayW = L.w - L.sayX - L.pad
@@ -189,11 +200,11 @@ end
 function RU.at(ch) return math.max(0, math.min(1, (ch - RU.FROM) / (RU.TO - RU.FROM))) end
 function RU.channelAt(share) return RU.FROM + math.max(0, math.min(1, share)) * (RU.TO - RU.FROM) end
 
-local WHY = { none = true, off = true, muted = true, bag = true, dead = true }
 -- Everything that would change what is shown, as one text: another one, and it is laid out again.
 local function sum(s, ch)
     local rec, w = Air.talkingTo()
-    return Air.version() .. "|" .. tostring(ch) .. "|" .. tostring(s.why) .. "|" .. Options.look() .. "|" .. (rec ~= nil and rec.id .. tostring(w.kind) .. tostring(rec.missing ~= nil) .. tostring(rec.come ~= nil) or "") .. "|" .. getCore():getScreenWidth() .. "|" .. tostring(RU.scanning)
+    local p = you()
+    return math.floor(p:getX() / 20) .. "," .. math.floor(p:getY() / 20) .. "|" .. Air.version() .. "|" .. tostring(ch) .. "|" .. tostring(s.why) .. "|" .. Options.look() .. "|" .. (rec ~= nil and rec.id .. tostring(w.kind) .. tostring(rec.missing ~= nil) .. tostring(rec.come ~= nil) or "") .. "|" .. getCore():getScreenWidth() .. "|" .. tostring(RU.scanning)
 end
 
 local function fit(text, w) -- (cut short, with dots, when it is too long)
@@ -217,7 +228,7 @@ function Win:fill()
     local offers = live and Air.offers() or {}
     self.offers = offers
     if not live then offers = { { act = "help", key = "IGUI_HN_radio_do_" .. (s.why or "none") } } self.offers = offers end
-    if s.why == "none" or s.why == "dead" then self.offers = {} end
+    if s.why == "none" or s.why == "dead" or s.why == "nopower" then self.offers = {} end
     local known = Air.known()
     local L = RU.layout(core:getScreenWidth(), core:getScreenHeight(), f, S, #known, math.max(1, #self.offers))
     self.L = L
@@ -236,7 +247,7 @@ function Win:fill()
     self.chans = {}
     for i = 1, L.chans do
         local k = known[i]
-        self.chans[i] = { ch = k.ch, mhz = Radio.mhz(k.ch), names = fit(#k.names > 0 and table.concat(k.names, ", ") or getText("IGUI_HN_radio_silent"), L.listW - f * 4) }
+        self.chans[i] = { ch = k.ch, mhz = Radio.mhz(k.ch), names = fit(#k.names > 0 and table.concat(k.names, ", ") or getText(k.open and "IGUI_HN_radio_open" or "IGUI_HN_radio_silent"), L.listW - f * 4) }
     end
     self.marks = {}
     for i = 1, #known do self.marks[i] = RU.at(known[i].ch) end
@@ -262,8 +273,10 @@ function Win:fill()
     for i = 1, #self.offers do
         local o = self.offers[i]
         local text = o.act ~= nil and getText(o.key) or Talk.text(o.key, o.args)
-        if o.lie then text = getText("IGUI_HNT_lie", text) end
-        self.rows[i] = fit(text, L.rowW - f * 3)
+        local w = L.rowW - f * 3
+        -- (the mark is never what is cut off)
+        if o.lie then text = getText("IGUI_HNT_lie", fit(text, w - tm:MeasureStringX(FONT, getText("IGUI_HNT_lie", "")))) else text = fit(text, w) end
+        self.rows[i] = text
     end
     if self.sel ~= nil and self.rows[self.sel] == nil then self.sel = nil end
     self.top = math.max(1, math.min(self.top, #self.rows - L.rows + 1))
@@ -308,7 +321,7 @@ function Win.draw(self)
     for i = 0, 32 do
         local tx, big = x + math.floor(w * i / 32), HN.mod(i, 5) == 1
         if HN.mod(i, 5) ~= 2 then self:drawRect(tx, y + h - math.floor(big and h * 0.42 or h * 0.22), 1, math.floor(big and h * 0.42 or h * 0.22), 0.55, d[1], d[2], d[3]) end -- (that one would run through the number)
-        if big then Style.text(self, S, d, NUMBERS[i], tx + 4, y + h - f, FONT, 0.8) end
+        if big and i < 31 then Style.text(self, S, d, NUMBERS[i], tx + 4, y + h - f, FONT, 0.8) end
     end
     for i = 1, #self.marks do
         local t = S.text
@@ -566,7 +579,12 @@ function RU.close()
     HN.tryOnce("radioui.away", function()
         w:setVisible(false)
         w:removeFromUIManager()
-        if pad() and getJoypadFocus(0) == w then setJoypadFocus(0, nil) end
+        if pad() and getJoypadFocus(0) == w then -- (to what is behind it: a talk, the game's radio window it came from, or your character)
+            local back = HN.TalkUI.open ~= nil and HN.TalkUI.win or RU.back
+            if back ~= nil and back == RU.back and back:getIsVisible() ~= true then back = nil end
+            setJoypadFocus(0, back)
+        end
+        RU.back = nil
     end)
 end
 function RU.toggle() if RU.open then RU.close() else RU.show() end end
@@ -580,6 +598,23 @@ end
 function RU.reset()
     RU.close()
     RU.win = nil
+end
+-- With a controller: the game's own window of a set you can talk into opens ours beside it.
+if ISRadioWindow ~= nil and ISRadioWindow.activate ~= nil and not ISRadioWindow.hnRadio then
+    ISRadioWindow.hnRadio = true
+    local own = ISRadioWindow.activate
+    ISRadioWindow.activate = function(player, device, ...)
+        local w = own(player, device, ...)
+        if pad() and not RU.open and RT.active then
+            HN.tryOnce("radioui.pad", function()
+                if player:getPlayerNum() == 0 and device:getDeviceData():getIsTwoWay() then
+                    RU.show()
+                    RU.back = w
+                end
+            end)
+        end
+        return w
+    end
 end
 Events.OnKeyPressed.Add(RU.onKeyPressed)
 Events.OnGameStart.Add(RU.reset)

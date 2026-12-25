@@ -7559,3 +7559,29 @@ When you talk to anybody, one question is asked: is there a line under your id? 
 **What went wrong.** The first version asked "are they bleeding?" So somebody dying of a bite, with every wound bandaged, went without a word. Ask what you mean (are they dying), not the usual reason for it.
 
 **Try it.** In `HN_LastWords.lua` set `Last.HP = 70` and stand by somebody with a bad cut.
+
+## Radio 5. A pretend game that is too kind
+
+**What happened.** The radio had 154 checks, all green. Then two readers who had not written it went through it, and found twenty-four faults a player would meet. In rain your radio window would have gone deaf. A walkie you find would have been on a channel where nobody is. Calling into the dark for a week made strangers fond of you.
+
+**Why the checks did not see it.** They run against a pretend game, and we had written that too. Ours always handed our number back with the words. The real one throws it away when the weather is bad. So the pretend game does it now as well:
+
+```lua
+if BADWEATHER then codes, text = "", "h..lo <bzzt>" end
+```
+
+First make the pretend game as rude as the real one. Then fix the code.
+
+**The way round it.** The game carries a line while the call that sends it is still running. So we remember what we are sending, and forget it right after:
+
+```lua
+Air.sending = m
+HN.tryOnce("air.transmit", Air.transmit, m, text)
+Air.sending = nil
+```
+
+Whatever comes out of your set in between is ours, with a number or without.
+
+**Another one to remember.** "They heard your voice" had been written down as "they met you", because that function was at hand. Meeting makes friends, so shouting at strangers made friends. When you borrow a function, look at everything it does, not only at the part you want.
+
+**Try it.** In `HN_Air.lua` set `Air.BESIDE = 0` and call your friends while they stand next to you.

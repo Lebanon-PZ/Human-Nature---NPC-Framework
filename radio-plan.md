@@ -10,7 +10,7 @@ Written 2026-12-25 at Human Nature v0.3.9, on the branch night/radio. Joe: "I wa
 |---|---|
 | Hearing | A set must be on, on the channel, with its volume up. A portable one has to be in your hand (or worn); one that stands in the room or a car just has to be near |
 | Range | The sender's: walkies 750 / 2000 / 4000 / 8000 / 16000 tiles, homemade 1000, man-pack 20000, ham 7500 / 20000 / 6000. Garbled over 90 % of it, and by weather. Nearer than 3 tiles nothing: you hear the person |
-| Channel | Every walkie comes set to 88.0 |
+| Channel | A walkie you find stands on any channel at all. Every one of them can be set to 88.0 |
 | Battery | Lasts about 10 days switched on, a military one 5 |
 | Zombies | A set that talks makes noise by itself. Nothing for us to do |
 | Who has one | 3 in 10 of the game's dead police, firemen and ambulance crew wear one. Others lie in houses, shops, stations |
@@ -35,7 +35,7 @@ Written 2026-12-25 at Human Nature v0.3.9, on the branch night/radio. Joe: "I wa
 
 ## My picks (Joe's to change; numbers at the top of each file)
 
-- Strangers are on 88.0, the channel the sets come with. People who are together use one of their own, and tell you when they are with you.
+- Strangers are on 88.0, "the open channel": every walkie takes it, and it is always in your list. People who are together use one of their own, and tell you when they are with you.
 - Both have to reach each other to talk: the weaker set counts. You may hear somebody who can't hear you.
 - A set drains by the game's own rule, on for as long as they carry it (his Overhaul drained only during calls; the game's rule comes first since 2026-12-23).
 - A stranger's voice has no name until they say it.

@@ -53,6 +53,8 @@ Come.LEG = 38                -- a walk at a time, near you
 Come.TRIES = 5               -- walks that led nowhere
 Come.NOBODY = 3              -- held against whoever called them out for nothing
 Come.STAY = 12               -- trust from which somebody who came to help stays with you
+Come.FOLLOW = 250            -- tiles: so far they go after somebody in need who had to move on
+Come.YOURS = 62               -- as a goal, when it is you who call one of yours (going along with you: 45)
 Come.WORSE = 3               -- hunger or thirst of this level: they give it up
 Come.hook = nil
 Come.last = nil              -- for tests: { id, what, why }
@@ -85,6 +87,7 @@ function Come.minutes(rec, x, y) return Paper.walkMinutes(Come.far(rec, x, y)) e
 function Come.start(rec, x, y, z, who, why)
     if not Come.ON or x == nil then return false end
     if rec.come ~= nil then Come.stop(rec, "somewhere else to go") end
+    if why ~= "rob" and rec.party ~= nil and rec.party.w == who then rec.party.stay = nil end -- (told to wait before: this is newer)
     rec.come = { x = math.floor(x), y = math.floor(y), z = z or 0, who = who, why = why, at = Places.now(), fx = rec.x, fy = rec.y }
     if HN.RT.bodies[rec.id] == nil then
         if Needs.asleep(rec) then Needs.wake(rec, Needs.now()) end
@@ -95,8 +98,14 @@ function Come.start(rec, x, y, z, who, why)
     return true
 end
 function Come.stop(rec, why)
-    if rec.come == nil then return end
+    local c = rec.come
+    if c == nil then return end
     rec.come = nil
+    -- (you offered food, and it is they who turned back: you have broken no promise)
+    if c.why == "food" and why ~= nil and why ~= "nobody came" and Party.isYou(c.who) then
+        local w = HN.Word.of(rec, c.who)
+        if w ~= nil and w.p ~= nil and w.p.k == "food" then w.p = nil end
+    end
     if rec.pp ~= nil and rec.pp.k == "come" then rec.pp = nil end
     off(rec.id)
     Goals.news(rec.id)
@@ -124,7 +133,7 @@ function Come.there(rec)
     if x == nil or HN.dist2(x, y, rec.x, rec.y) > (Come.THERE + 8) * (Come.THERE + 8) then
         if c.wait == nil then c.wait = Places.now() did(rec, "is there, and sees nobody") return end
         if Places.now() - c.wait < Come.WAIT then return end
-        if c.why ~= "rob" and (Party.isYou(c.who) or Store.get(c.who) ~= nil) then
+        if c.why ~= "rob" and c.why ~= "food" and Party.isYou(c.who) then -- (food: the promise sees to that. Another survivor in need may have had to go)
             Grudge.add(rec, c.who, Come.NOBODY * Bond.forgive(rec, c.who), nil, { k = "struck", what = "calling them out for nothing" })
         end
         Come.stop(rec, "nobody came")
@@ -170,6 +179,11 @@ function Come.paper(rec, c, nowMin)
     local dt = nowMin - (c.t or nowMin)
     c.t = nowMin
     c.fx, c.fy = c.fx or rec.x, c.fy or rec.y
+    -- (one who called for help tells whoever is coming when they have to move on)
+    if c.why == "aid" then
+        local o = Store.get(c.who)
+        if o ~= nil and o.x ~= nil and (o.x ~= c.x or o.y ~= c.y) and HN.dist2(o.x, o.y, c.x, c.y) <= Come.FOLLOW * Come.FOLLOW and HN.Radio ~= nil and HN.Radio.set(o) ~= nil then c.x, c.y, c.z, c.wait = o.x, o.y, o.z or 0, nil end
+    end
     local dx, dy = c.x - c.fx, c.y - c.fy
     local d = math.sqrt(dx * dx + dy * dy)
     if d <= Come.THERE then return Come.there(rec) end
@@ -184,6 +198,12 @@ function Come.paper(rec, c, nowMin)
         c.fx, c.fy = x, y
     end
     Store.setPos(rec, x, y, z)
+    -- (those who go with them come too)
+    local l = Party.of(rec.id)
+    for i = 1, l ~= nil and #l or 0 do
+        local o = Store.get(l[i])
+        if o ~= nil and HN.RT.bodies[o.id] == nil and o.pp == nil and o.party ~= nil and o.party.stay == nil then Store.setPos(o, x, y, z) end
+    end
 end
 
 -- Once a game second, once for all.
@@ -208,7 +228,9 @@ end
 function Come.score(rec, st)
     local c = rec.come
     if c == nil or not Come.ON or st == nil or st.asleep then return 0 end
-    return Come.SCORE[c.why] or 40
+    local v = Come.SCORE[c.why] or 40
+    if rec.party ~= nil and rec.party.w == c.who then v = math.max(v, Come.YOURS) end
+    return v
 end
 function Come.own(body, rec, st, g, now)
     local c = rec.come
@@ -232,9 +254,15 @@ function Come.own(body, rec, st, g, now)
         if g.tries > Come.TRIES then Come.stop(rec, "no way there") return "finds no way there" end
     else g.tries = 0 end
     g.best = math.min(g.best or d, d)
-    local sx, sy, sz = tx, ty, tz
-    if d > Come.LEG then sx, sy, sz = x + (tx - x) / d * Come.LEG, y + (ty - y) / d * Come.LEG, 0 end
-    local sq = Body.findFreeSquare(math.floor(sx), math.floor(sy), sz, 0, d > Come.LEG and 6 or 3)
+    local sq = nil
+    if d <= Come.LEG then sq = Body.findFreeSquare(math.floor(tx), math.floor(ty), tz, 0, 3) end
+    -- (a long way: a leg of it; shorter and shorter where the ground ahead is not loaded, so that they
+    -- get to its edge and go on from there on paper)
+    local leg = Come.LEG
+    while sq == nil and leg >= 4 do
+        if leg < d then sq = Body.findFreeSquare(math.floor(x + (tx - x) / d * leg), math.floor(y + (ty - y) / d * leg), 0, 0, leg > 12 and 5 or 2) end
+        leg = leg - 7
+    end
     if sq ~= nil then Goals.go(body, rec, st, g, sq:getX(), sq:getY(), sq:getZ()) end
     return nil
 end
