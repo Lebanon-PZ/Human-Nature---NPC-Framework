@@ -1,5 +1,5 @@
 -- The body of tests/test_landgraves.lua (see there).
-for _, m in ipairs({ "World", "Cull", "Bury" }) do require("HumanNature/HN_" .. m) end
+for _, m in ipairs({ "World", "Cull", "Bury", "Pyre" }) do require("HumanNature/HN_" .. m) end
 local C, B, Fl, Fi = HN.Cull, HN.Bury, HN.Flee, HN.Fight
 for id in pairs(HN.disabled) do expect(false, "nothing is switched off by loading: " .. id) end
 local roots = {}
@@ -21,12 +21,14 @@ local function sq(x, y, z)
     s.getRoom, s.getBuilding = function() return nil end, function() return nil end
     s.isFree, s.isBlockedTo, s.isWaterSquare = function() return true end, function() return false end, function() return false end
     s.TreatAsSolidFloor = function() return true end
-    s.getFloor = function() return { getTextureName = function() return inn(x, y) and "floors_interior_01" or "blends_natural_01_16" end } end
+    s.getFloor = function() return { getTextureName = function() return inn(x, y) and "floors_interior_01" or s.paved and "floors_exterior_street_01_1" or "blends_natural_01_16" end } end
     s.getObjects, s.getWorldObjects = function() return list({}) end, function() return list({}) end
     s.getSpecialObjects, s.getDeadBodys = function() return list(s.special) end, function() return list(s.dead) end
     -- (as the game does it: taken off the list of the square it calls "square", whoever is asked)
     s.removeCorpse = function(_, d) local q = d.square for i = #q.dead, 1, -1 do if q.dead[i] == d then table.remove(q.dead, i) end end end
     s.addCorpse = function(_, d) s.dead[#s.dead + 1] = d end
+    s.HasTree, s.getGenerator = function() return s.tree == true end, function() return nil end
+    s.has, s.stopFire = function(_, f) return f == "burning" and s.fire == true end, function() s.fire = nil end
     s.isVehicleIntersecting = function() return s.car == true end
     s.AddWorldInventoryItem = function(_, i) s.things[#s.things + 1] = i end
     return s
@@ -59,6 +61,7 @@ local function someone(t)
     local vars = {}
     local b = { vars = vars, getX = function() return r.x + 0.5 end, getY = function() return r.y + 0.5 end, getZ = function() return 0 end, getCurrentSquare = function() return sq(r.x, r.y) end, setVariable = function(_, k, v) vars[k] = v end,
         getVariableBoolean = function() return true end, faceLocationF = function() end, setPrimaryHandItem = function() end, setSecondaryHandItem = function() end, getItemVisuals = function() return list({}) end,
+        isOnFire = function() return vars.burning == true end, StopBurning = function() vars.burning = nil end,
         getEmitter = function() return { playSound = function() return 1 end, stopOrTriggerSound = function() end, isPlaying = function() return true end } end }
     if not t.far then HN.RT.bodies[r.id] = b end
     return r, b, HN.RT.walkState(r.id)
@@ -240,6 +243,7 @@ local function corpse(id, x, y, skin)
     d.setX, d.setY, d.setZ, d.setCurrent, d.setSquare, d.invalidateRenderChunkLevel = function(_, v) d.x = v end, function(_, v) d.y = v end, function() end, function(_, v) d.current = v end, function(_, v) d.square = v end, function() end
     d.hasModData, d.getModData = function() return next(d.md) ~= nil end, function() return d.md end
     d.getHumanVisual = function() return { getSkinTexture = function() return skin end, getHairModel = function() return "Bald" end } end
+    d.isZombie, d.getDeathTime = function() return not d.person end, function() return d.died or 0 end
     d.getContainer = function() return { getItems = function() return list(d.items) end, DoRemoveItem = function(_, i) for k = #d.items, 1, -1 do if d.items[k] == i then table.remove(d.items, k) end end end } end
     d.current, d.square = sq(x, y), sq(x, y)
     sq(x, y):addCorpse(d)
@@ -372,6 +376,192 @@ do -- far away
     for _, s in pairs(grid) do th = th + #s.things end
     expect(th == 1, "with what they had on them beside it")
     clean()
+end
+---------------------------------------------------------------------------
+-- piling and burning
+---------------------------------------------------------------------------
+IsoFlagType.burning = "burning"
+W.items["Base.Jerry"] = { class = "Thing", kg = 1 }
+W.items["Base.Pail"] = { class = "Thing", kg = 1 }
+W.items["Base.Lighter"] = { class = "Thing", tag = "START_FIRE", uses = 5, kg = 0.1 }
+do local cm = getClimateManager() cm.getWindAngleRadians = function() return 0 end getClimateManager = function() return cm end end
+local started = {}
+IsoFireManager = { StartFire = function(_, s, ignite, e, life) started[#started + 1] = { s = s, ignite = ignite, e = e, life = life } if not W.nofire then s.fire = true end end }
+do
+    local Y = HN.Pyre
+    local pile, burn, watch, away = goal.pile, goal.burn, goal.firewatch, goal.fromfire
+    local function wipe() for k in pairs(grid) do grid[k] = nil end roots.pyres, roots.graves, roots.unburied = nil, nil, nil Y.reset() started = {} end
+    wipe()
+    local h, sent = hours, nil
+    HN.Walk.go = function(_, w, _, x, y) if w.x < 130 then sent = { x, y } end return true end
+    -- the place
+    expect(Y.safe(120, 102), "open grass: safe")
+    sq(124, 102).tree = true
+    expect(not Y.safe(120, 102), "a tree four tiles off: not")
+    sq(124, 102).tree = nil
+    sq(122, 104).paved = true
+    expect(not Y.safe(120, 102), "paving near it, which fire creeps along: not")
+    sq(122, 104).paved = nil
+    sq(126, 102).car = true
+    expect(not Y.safe(120, 102), "a car six tiles off: not")
+    sq(126, 102).car = nil
+    expect(not Y.safe(109, 102), "a house five tiles off: not")
+    sq(121, 102).getWorldObjects = function() return list({ 1 }) end
+    expect(not Y.safe(120, 102), "something lying there: not")
+    wipe()
+    -- finding them
+    local r, b, st = someone({})
+    local f, fb, fst = someone({ x = 103, y = 103 })
+    local own = corpse("own", 112, 100, "MaleBody01")
+    own.md.HNDead = "own"
+    local fresh = corpse("fresh", 113, 100, "z")
+    fresh.died = hours - 1
+    local you = corpse("you", 114, 100, "z")
+    you.person = true
+    for i = 1, 3 do corpse("z" .. i, 110 + i, 108, "z") end
+    corpse("far", 160, 108, "z")
+    local scans = 0
+    for _ = 1, 40 do now = now + 1000 Y.step(now) scans = scans + 1 if Y.seen.h.at ~= nil then break end end
+    expect(#Y.seen.h.list == 3 and scans >= 10 and scans <= 14, "a few squares a second: three found; not a survivor, a player, a fresh one or one far off (" .. #Y.seen.h.list .. " in " .. scans .. " s)")
+    local function score(g, who, wst) return g.score(who, wst, HN.Places.now(), who.x, who.y) end
+    expect(score(pile, r, st) > G.CARRY_ON and score(pile, r, st) < 30, "by day somebody sees to them")
+    st.goal, fst.goal = { name = "pile" }, { name = "pile" }
+    local c2, _, c2st = someone({ x = 101, y = 101 })
+    expect(score(pile, c2, c2st) == 0, "two are enough")
+    fst.goal = nil
+    recs[c2.id], HN.RT.bodies[c2.id] = nil, nil
+    -- carrying
+    local g = { name = "pile", goal = pile }
+    st.goal = g
+    local text
+    for _ = 1, 100 do now = now + 1000 text = pile.own(b, r, st, g, now) for _ = 1, 4 do B.pull(now) now = now + 250 end if text ~= nil then break end end
+    local p = roots.pyres.h
+    expect(text ~= nil and p.n == 3 and #sq(p.x, p.y).dead == 3, "all three on one square (" .. tostring(text) .. ")")
+    local copies = 0
+    for _, s in pairs(grid) do copies = copies + #s.dead end
+    expect(copies == 7 and Y.safe(p.x, p.y), "and none anywhere else; the place is safe")
+    -- lighting it: what it takes
+    st.goal, r.inv = nil, { { t = "Base.Lighter", d = "lighter", w = 0.1, lt = true, u = 5 } }
+    expect(score(burn, r, st) == 0, "without petrol it lies there")
+    C.land.h = nil
+    r.inv = { { t = "Base.Jerry", d = "can", w = 1, ft = "Petrol", fl = 0.5, fc = 5 }, { t = "Base.Lighter", d = "lighter", w = 0.1, lt = true, u = 5 } }
+    expect(score(burn, r, st) > G.CARRY_ON, "with petrol and a light")
+    g = { name = "burn", goal = burn }
+    st.goal = g
+    now = now + 1000
+    text = burn.own(b, r, st, g, now)
+    expect(string.find(tostring(text), "water", 1, true) ~= nil and #started == 0, "nobody has water: no fire (" .. tostring(text) .. ")")
+    f.inv = { { t = "Base.Pail", d = "pail", w = 1, ft = "Water", fl = 5, fc = 10 } }
+    r.gNo = nil
+    g = { name = "burn", goal = burn }
+    st.goal = g
+    text = burn.own(b, r, st, g, now)
+    expect(text == nil and Y.watch.h.id == f.id and score(watch, f, fst) == Y.SCORE.ready, "the other has: they are asked to stand by")
+    for _ = 1, 20 do now = now + 1000 burn.own(b, r, st, g, now) end
+    expect(#started == 0, "and it waits for them")
+    local g2 = { name = "firewatch", goal = watch }
+    fst.goal = g2
+    for _ = 1, 6 do now = now + 1000 watch.own(fb, f, fst, g2, now) end
+    expect(Y.watch.h.ready == true and HN.dist2(f.x, f.y, p.x, p.y) >= 9, "at their post, clear of it, water in hand")
+    local tree = sq(p.x + 2, p.y)
+    tree.tree = true
+    r.gNo = nil
+    local w0 = Y.watch.h
+    text = nil
+    for _ = 1, 10 do now = now + 1000 text = burn.own(b, r, st, g, now) if text ~= nil then break end end
+    expect(#started == 0 and string.find(tostring(text), "could catch", 1, true) ~= nil, "looked at again before it is lit (" .. tostring(text) .. ")")
+    tree.tree = nil
+    r.gNo, Y.watch.h = nil, w0
+    w0.since = now
+    g = { name = "burn", goal = burn }
+    st.goal = g
+    for _ = 1, 10 do now = now + 1000 text = burn.own(b, r, st, g, now) if g.till ~= nil then break end end
+    local ox, oy = f.x, f.y
+    f.x, f.y = p.x + 1, p.y
+    for _ = 1, 8 do now = now + 1000 text = burn.own(b, r, st, g, now) end
+    expect(#started == 0 and text == nil, "somebody stands right by it: it waits")
+    f.x, f.y = ox, oy
+    for _ = 1, 20 do now = now + 1000 text = burn.own(b, r, st, g, now) if text ~= nil then break end end
+    expect(#started == 1 and started[1].ignite == true and started[1].e == 100 and started[1].life == 700 and p.lit ~= nil, "lit as the game lights a body, one fire for all three (" .. tostring(text) .. ")")
+    expect(near(r.inv[1].fl, 0.4) and r.inv[2].u == 4, "a tenth of a litre and one use of the lighter")
+    Y.seen.h.list, r.gNo = { { x = 111, y = 108 } }, nil
+    expect(score(watch, f, fst) == Y.SCORE.watch and score(pile, r, st) == 0, "now the watch comes before all else, and nobody carries more to it")
+    -- it catches
+    local spark = sq(p.x + 1, p.y)
+    spark.fire = true
+    for _ = 1, 12 do now = now + 500 watch.own(fb, f, fst, g2, now) end
+    expect(not spark.fire and near(f.inv[1].fl, 4) and sq(p.x, p.y).fire, "what catches beside it is put out with a litre; the pile burns on")
+    -- too much for one
+    r.inv[3] = { t = "Base.Pail", d = "pail", w = 1, ft = "Water", fl = 3, fc = 10 }
+    for i = 2, 4 do sq(p.x + 1, p.y + i - 3).fire = true end
+    now = now + 500
+    watch.own(fb, f, fst, g2, now)
+    expect(Y.watch.h.help == r.id and said[#said] == "firehelp" and score(watch, r, st) == Y.SCORE.watch, "three squares: another with water is called")
+    -- the watch falls
+    fst.down = true
+    now = now + 1000
+    Y.step(now)
+    expect(Y.watch.h.id == r.id, "the watch is down: somebody else takes over")
+    fst.down = nil
+    Y.watch.h.id = f.id
+    -- out of hand
+    for dx = -2, 2 do for dy = 2, 4 do sq(p.x + dx, p.y + dy).fire = true end end
+    text = watch.own(fb, f, fst, g2, now)
+    expect(string.find(tostring(text), "out of hand", 1, true) ~= nil and score(away, f, fst) == Y.SCORE.away, "too much: they run")
+    local ga = { name = "fromfire", goal = away }
+    away.own(fb, f, fst, ga, now)
+    expect(HN.dist2(f.x, f.y, p.x, p.y) >= 300, "well away from it")
+    -- somebody caught fire near it
+    Y.lost = {}
+    b.vars.burning, r.x, r.y, r.goalX = true, p.x + 1, p.y, nil
+    sent = nil
+    now = now + 1000
+    Y.step(now)
+    expect(not b.vars.burning and sent ~= nil and HN.dist2(sent[1], sent[2], p.x, p.y) >= 9, "whoever catches fire is put out, and steps well back")
+    -- you go off
+    getSpecificPlayer = function() return { getX = function() return p.x + 60 end, getY = function() return p.y end, isDraggingCorpse = function() return false end } end
+    now = now + 1000
+    Y.step(now)
+    local fires = 0
+    for _, s in pairs(grid) do if s.fire then fires = fires + 1 end end
+    expect(fires == 0 and p.lit == nil, "you go off: it is put out before the ground is put away")
+    getSpecificPlayer = function() return nil end
+    -- after a save
+    Y.light(p, { { p.x, p.y, 1 } })
+    Y.reset()
+    getTimestampMs = function() return 77 end
+    Y.reset()
+    f.x, f.y = 103, 103
+    p.litMs, p.session = now - 500000, 1 -- (the old game's clock)
+    now = now + 5000
+    Y.step(now)
+    expect(p.lit ~= nil and Y.watch.h ~= nil, "loaded again while it burns: somebody goes to stand by")
+    now = now + Y.LONGEST_MS + 1
+    Y.step(now)
+    expect(p.lit == nil and not sq(p.x, p.y).fire, "and it does not burn for ever")
+    -- burnt out
+    Y.light(p, { { p.x, p.y, 1 } })
+    p.litMs, p.session = now, Y.session
+    Y.watch.h = { id = f.id, lighter = r.id, ready = true }
+    sq(p.x, p.y).fire, sq(p.x, p.y).dead = nil, {}
+    g2 = { name = "firewatch", goal = watch }
+    text = watch.own(fb, f, fst, g2, now + 4000)
+    expect(string.find(tostring(text), "seen the fire out", 1, true) ~= nil and p.lit == nil and p.n == 0 and Y.watch.h == nil, "burnt out: the watch goes home, and the place is free again")
+    -- a world without fire
+    W.nofire = true
+    expect(Y.light(p, { { p.x, p.y, 1 } }) == false and p.lit == nil, "where the world lets nothing burn, nothing is noted as burning")
+    W.nofire = nil
+    -- somebody on the pile who is not to be burnt
+    for i = 1, 3 do corpse("q" .. i, p.x, p.y, "z") end
+    expect(Y.ready(r, p) ~= nil, "three again: ready")
+    corpse("own2", p.x, p.y, "s").md.HNDead = "own2"
+    expect(Y.ready(r, p) == nil, "but not with a survivor among them")
+    -- nowhere safe
+    wipe()
+    for x = 70, 135 do for y = 70, 135 do sq(x, y).paved = true end end
+    expect(Y.place(r) == nil and roots.pyres.h.no ~= nil, "a street with no lawn: no pile, no fire")
+    hours = h
+    wipe() clean()
 end
 for id in pairs(HN.disabled) do expect(false, "nothing was switched off on the way: " .. id) end
 H.done()

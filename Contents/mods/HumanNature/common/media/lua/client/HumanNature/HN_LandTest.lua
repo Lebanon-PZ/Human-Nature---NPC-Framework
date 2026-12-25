@@ -6,6 +6,9 @@
 --   go out by themselves, kill them, and come back without being called.
 -- Burying test: two people who are close, one with a shovel. The other dies outside. PASS: a real grave, the
 --   body in it, filled in, and the bat beside it.
+-- Fire test: ONLY IN A WORLD YOU CAN LOSE (it lights a real fire). Two people, one with petrol and a lighter, one
+--   with two buckets of water; four dead zombies on the land. PASS: piled on one square, watch at their post
+--   before it is lit, a spark beside it put out by the watch, everything out, no survivor hurt.
 --   NOT RUN: no house, no day, no ground.
 --
 -- Call rate: on command only; a look once a second for at most LandTest.MOST_S seconds.
@@ -13,9 +16,10 @@
 require "HumanNature/HN_Core"
 require "HumanNature/HN_Runtime"
 require "HumanNature/HN_Bury"
+require "HumanNature/HN_Pyre"
 
 local HN = HumanNature
-local RT, Store, Carry, Body, Places, Cull, Bury = HN.RT, HN.Store, HN.Carry, HN.Body, HN.Places, HN.Cull, HN.Bury
+local RT, Store, Carry, Body, Places, Cull, Bury, Pyre = HN.RT, HN.Store, HN.Carry, HN.Body, HN.Places, HN.Cull, HN.Bury, HN.Pyre
 
 local LT = {}
 HN.LandTest = LT
@@ -26,7 +30,8 @@ local function finish(c, text)
         local z = c.zeds[i]
         HN.tryOnce("landtest.zeds", function() if not z:isDead() and z:getCurrentSquare() ~= nil then z:removeFromWorld() z:removeFromSquare() end end)
     end
-    Bury.CALM = c.calm
+    Bury.CALM, Pyre.FRESH = c.calm, c.fresh
+    HN.tryOnce("landtest.fire", Pyre.out, c.b, "the test is over")
     RT.dropPeople(c.made)
     LT.running = nil
     RT.say(c.player, c.title .. " " .. text)
@@ -60,7 +65,7 @@ local function begin(player, title, n)
     local x, y, z = math.floor(player:getX()), math.floor(player:getY()), math.floor(player:getZ())
     local _, b = Places.buildingOf(player:getCurrentSquare())
     if b == nil then return no("stand in a house") end
-    local c = { player = player, title = title, made = {}, zeds = {}, x = x, y = y, z = z, b = b, calm = Bury.CALM }
+    local c = { player = player, title = title, made = {}, zeds = {}, x = x, y = y, z = z, b = b, calm = Bury.CALM, fresh = Pyre.FRESH }
     for i = 1, n do
         local sq = Body.findFreeSquare(x, y, z, 1, 3)
         local rec, body = nil, nil
@@ -148,6 +153,63 @@ function LT.bury(player)
                 if HN.Auto ~= nil and HN.Auto.run ~= nil then getCore():TakeFullScreenshot("HN_grave.png") end
                 return "PASS: " .. dn .. " lies in a grave at " .. g.x .. "," .. g.y .. " (" .. math.floor((HN.now() - c.start) / 1000) .. " s)"
             end
+        end
+        return nil
+    end)
+end
+
+local function full(type, fluid, l)
+    local it = instanceItem(type)
+    local fc = it ~= nil and it:getFluidContainer() or nil
+    if fc == nil then return nil end
+    fc:Empty()
+    fc:addFluid(fluid, math.min(l, fc:getCapacity()))
+    return Carry.read(it)
+end
+function LT.pyre(player)
+    local c = begin(player, "FIRE TEST", 2)
+    if c == nil then return end
+    local a, w = Store.get(c.made[1]), Store.get(c.made[2])
+    local can, pail = full("Base.PetrolCan", FluidType.Petrol, 2), full("Base.Bucket", FluidType.Water, 5)
+    if can == nil or pail == nil or can.ft ~= "Petrol" or pail.ft ~= "Water" then return finish(c, "FAIL: no petrol can or bucket to give them (" .. tostring(can and can.ft) .. ", " .. tostring(pail and pail.ft) .. ")") end
+    Carry.put(a, can) Carry.put(a, Carry.read(instanceItem("Base.Lighter")))
+    Carry.put(w, pail) Carry.put(w, full("Base.Bucket", FluidType.Water, 5))
+    if Pyre.petrol(a) == nil or HN.Fire.means(a).light == nil or Pyre.water(w) < 2 then return finish(c, "FAIL: petrol, light or water is not known for what it is") end
+    Pyre.FRESH = 0
+    Store.houses("pyres")[c.b], Pyre.seen[c.b], Pyre.watch[c.b], Pyre.lost[c.b] = nil, nil, nil, nil
+    local n = 0
+    for _ = 1, 4 do
+        local sq = outside(c.x, c.y, 12, 18)
+        if sq ~= nil and createRandomDeadBody(sq, 0) ~= nil then n = n + 1 end
+    end
+    if n < 4 then return finish(c, "NOT RUN: no open ground round this house") end
+    c.at = "the bodies were never seen"
+    RT.say(c.player, "Fire test: hands off the keys, up to seven minutes")
+    local lit, spark, sparked, shots = Pyre.count.lit, nil, false, 0
+    local doused = Pyre.count.doused
+    scene(c, function()
+        for i = 1, 2 do if Store.get(c.made[i]) == nil then return "FAIL: one of them died; " .. c.at end end
+        local p, s, wt = Store.houses("pyres")[c.b], Pyre.seen[c.b], Pyre.watch[c.b]
+        if s ~= nil and s.at ~= nil and #s.list > 0 and c.at == "the bodies were never seen" then c.at = "the bodies were seen, nobody carried one" end
+        if p == nil then return nil end
+        if p.x == nil then return "NOT RUN: no safe place for a fire round this house" end
+        if (p.n or 0) > 0 and p.lit == nil and Pyre.count.lit == lit then c.at = p.n .. " on the pile, never lit" end
+        if p.lit ~= nil then
+            c.at = "it was lit, but it did not end well"
+            if wt == nil or not wt.ready then return "FAIL: lit with nobody standing by" end
+            if shots < 2 and HN.Auto ~= nil and HN.Auto.run ~= nil then shots = shots + 1 getCore():TakeFullScreenshot("HN_pyre" .. shots .. ".png") end
+            if not sparked then -- (a spark, two squares off)
+                sparked = true
+                spark = getCell():getGridSquare(p.x + 2, p.y, 0)
+                if spark ~= nil then IsoFireManager.StartFire(getCell(), spark, true, 40, 400) end
+            end
+            return nil
+        end
+        if Pyre.count.lit > lit then
+            local inn, out = Pyre.look({ x = p.x, y = p.y })
+            if inn + #out > 0 then return "FAIL: " .. #out .. " squares still burn" end
+            for i = 1, 2 do local r = Store.get(c.made[i]) if HN.Health.overall(r) < 95 then return "FAIL: " .. Store.fullName(r) .. " was hurt" end end
+            return "PASS: piled, burnt and seen out (" .. math.floor((HN.now() - c.start) / 1000) .. " s); put out beside it: " .. (Pyre.count.doused - doused) .. ", still on the pile: " .. (p.n or 0)
         end
         return nil
     end)

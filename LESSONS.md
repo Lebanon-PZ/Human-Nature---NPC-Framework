@@ -8170,3 +8170,20 @@ My stand-in corpse for the desk checks had only ONE square. It was simpler than 
 **Keep this one.** When you make a stand-in for something in the game, look up how the game does it first. A stand-in made from what you think happens only checks what you think.
 
 **The body dump on the main branch moves bodies the same way** and needs the same line.
+
+## The land and graves 4. Look first, then look again
+
+**What we built.** They pile the dead zombies up, somebody stands by with water, and only then is the pile lit. The watch puts out what catches beside it.
+
+**The idea: a check gets old.** Whether the place is safe is asked when it is chosen. But carrying bodies there takes hours, and in the meantime you may have parked a car there. So the same question is asked again in the very second before it is lit:
+
+```lua
+local sqs, why = Pyre.ready(rec, p)
+if sqs == nil then return over("does not light the pile: " .. why, 360) end
+```
+
+The same for the watch (still there? still has water?) and for anybody who stands too near. Asking costs little. A fire that should not have been lit costs a house.
+
+**The other half.** Anything that can go on without you needs an end of its own. A fire of theirs goes out when you are too far off to see it, when it has burnt too long, and it is looked after again when you load a save. None of these happen on a good day. They are there for the others.
+
+**Try it.** In `HN_Pyre.lua` set `Pyre.CLEAR = 8`: round most houses they find no place any more, and nothing is burnt.

@@ -140,6 +140,7 @@ local function strike(rec, e)
     if e.u ~= nil then e.u = e.u - 1 end
     if e.u ~= nil and e.u <= 0 then Carry.drop(rec, e) else Carry.touch(rec) end
 end
+Fire.strike = strike -- (HN_Pyre)
 -- Something more on it. Returns its name.
 function Fire.add(rec, obj, e)
     if e == nil or not Carry.drop(rec, e) then return nil end

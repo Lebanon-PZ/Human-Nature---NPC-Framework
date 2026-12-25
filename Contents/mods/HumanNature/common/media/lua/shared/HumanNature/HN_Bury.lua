@@ -302,6 +302,7 @@ local function move(dead, sq, x, y)
         dead:invalidateRenderChunkLevel(Bury.DIRTY)
     end
 end
+Bury.move = move -- (HN_Pyre)
 -- Four times a second while somebody drags one: it comes after them.
 function Bury.pull(now)
     for id, q in pairs(Bury.drag) do

@@ -36,3 +36,18 @@ words burymourn
   rough  Hell of a way to go. You deserved better.
   plain  Goodbye. Thanks for everything.
   sweet  I wish we'd had more time.
+
+words firewatch
+  rough  I've got the water. Light it.
+  plain  I'm standing by with water. Go ahead.
+  sweet  I've got water right here. Be careful, please.
+
+words firehelp
+  rough  It's spreading! Get over here with some water!
+  plain  It's catching! I need more water over here!
+  sweet  Help me, it's spreading! Bring water, quick!
+
+words firelost
+  rough  Forget it! It's out of control! Run!
+  plain  We've lost it! Everybody get away!
+  sweet  It's too big! Leave it, please, run!
