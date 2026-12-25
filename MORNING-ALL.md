@@ -2,9 +2,24 @@
 
 It is in `C:\Users\josep\Zomboid\hn-night\all`, on the branch `night/all`. Nothing was pushed, and your main folder was not changed by me. **Nothing here goes into main until you say so.**
 
-## In the game: not tested yet
+## Tested in the game
 
-(this part is filled in after the first game run)
+Run by itself in a separate game folder, so your saves were not touched. No errors from the mod in any run after the first.
+
+| What | Result |
+|---|---|
+| Base, building, other people's homes, household, trade | pass |
+| Weather, warm clothes, cooking, garden | pass |
+| Radio: calling somebody, the dead man's walkie | pass |
+| Groups self-test, two days far away, a month of neighbours | pass |
+| Backing off in turns, helping each other up, drawing zombies off, meeting place | pass, after fixes |
+| Gunfight with cover, gang-up, hold, letting each other by | pass, after fixes |
+| Walking together, orders, asking, scouting, flanking, quarrel, duel, shooting, reloading | pass |
+| 20 more people and 40 zombies | 234 frames a second (242 when calm) |
+| A whole day with 12 people | pass: all 12 alive, fed and rested, 8 found a home, 227 frames a second |
+| Roles: the nurse treats a cut leader | @ROLE@ |
+
+**Only checked at the desk:** foraging, fishing, campfires, travellers on the road and the traces they leave, news passed on, raids, messengers, last words, names people have for you, telling what the other side is up to (T8), the Gunfight and Shoot-me tests (the spot did not suit them tonight).
 
 ## What is in it
 
@@ -17,13 +32,15 @@ It is in `C:\Users\josep\Zomboid\hn-night\all`, on the branch `night/all`. Nothi
 
 ## Bugs found and fixed while joining
 
-Six reviewers who had not written the code read it. Everything they proved was fixed. The worst ones:
+Readers who had not written the code went through it, and nearly everything they proved is fixed. The game itself found more. The worst ones:
 
 - An oven could stay on for good and burn the house down.
 - People who ended up far from home never came back.
 - Shared stores jumped to another house, or were lost.
 - One thing nobody could reach stopped all building.
 - A gunman went on fighting from cover long after you had left.
+- Groups did not load at all with debug on. The desk could not see that.
+- Friends stopped backing off as soon as you walked on.
 
 ## Left out, or not connected yet
 
@@ -36,10 +53,10 @@ Six reviewers who had not written the code read it. Everything they proved was f
 
 1. **Walking and fighting with friends.** Go out with two or three and meet a crowd. Do they back off like people covering each other, or like a dance?
 2. **The base mode** (`;`). Tabs, pictures, dragging a wall. Nice to use?
-3. **The radio window** (comma, with a walkie in your hand). Too much text? Right place on the screen?
+3. **The radio window** (comma, with a walkie in your hand). In the picture I took the grey text on see-through black is hard to read. Too much text?
 4. **A gunfight with people** near walls and cars. Do they stand close enough to cover, does stepping out look right?
 5. **Jackets and hats** on survivors in the cold. Do they sit right?
-6. **Rain.** Do too many run indoors, too soon?
+6. **Rain and cold.** Do too many go indoors, too soon? A leader who goes in to get warm takes the others off their job.
 7. **Cooking, digging, watering, searching the ground.** Do the moves look right?
 8. **A traveller passing you on the road.** Like somebody going somewhere?
 9. **The new lines:** `writing/radio.txt`, `fame.txt`, `last.txt`, `squads.txt`.
