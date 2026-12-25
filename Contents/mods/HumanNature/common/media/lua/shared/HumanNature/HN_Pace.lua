@@ -195,7 +195,8 @@ function Pace.lead(body, rec, st, l, now)
         local id = l[i]
         local o, b, ost = Store.get(id), HN.RT.bodies[id], HN.RT.walk[id]
         local p = o ~= nil and o.party or nil
-        if p ~= nil and b ~= nil and ost ~= nil and p.lost == nil and p.stay == nil and p.why ~= "fear" and not ost.asleep and not Goals.busy(ost) then
+        if ost ~= nil and ost.post ~= nil and b ~= nil and ost.goal ~= nil and ost.goal.name == "company" and HN.dist2(b:getX(), b:getY(), body:getX(), body:getY()) <= HN.Flank.LEASH * HN.Flank.LEASH then L.heardAt[id] = now -- (v0.3.9: out on the flank, where they ought to be)
+        elseif p ~= nil and b ~= nil and ost ~= nil and p.lost == nil and p.stay == nil and p.why ~= "fear" and not ost.asleep and not Goals.busy(ost) then
             local d = knows(st, body, id, b, now)
             if d ~= nil then
                 L.heardAt[id] = now

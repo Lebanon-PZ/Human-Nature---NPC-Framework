@@ -441,10 +441,10 @@ function Stand.look(w, f, now)
         if flees then return end
     else g.odds = Stand.odds(m, l, idle) end
     g.till = now + Stand.TILL
-    if #l > 0 then
-        share(w, g, m, l, now)
-        swap(w, g, f, m, l, now)
-    end
+    if #l > 0 then share(w, g, m, l, now) end
+    -- (seen in game: the dead stood beyond the door, after nobody; the one who held it was worn out, and
+    -- went on holding it) also when nobody is being gone for just now
+    if #l > 0 or f.alert then swap(w, g, f, m, l, now) end
     cover(g, m, l, now)
 end
 

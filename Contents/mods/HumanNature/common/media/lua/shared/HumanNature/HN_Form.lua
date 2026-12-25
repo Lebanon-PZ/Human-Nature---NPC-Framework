@@ -311,6 +311,15 @@ local function deal(g, t, ids, fx, fy, fz, calm)
     for i = 1, #ids do free[ids[i]] = true end
     local from = 1
     if g.places[1] ~= nil and g.places[1].mid and free[g.hurt or ""] then free[g.hurt], slot[g.hurt], from = nil, 1, 2 end
+    -- (v0.3.9: both at their posts out on the flank: they keep them, whichever way you turn)
+    if g.kind == "flank" and g.dealt9 == "flank" then
+        local one, two = nil, nil
+        for id, k in pairs(g.slot) do
+            if free[id] and HN.RT.walkState(id).post ~= nil then if k == 1 then one = id elseif k == 2 then two = id end end
+        end
+        if one ~= nil and two ~= nil then free[one], free[two], slot[one], slot[two], from = nil, nil, 1, 2, 3 end
+    end
+    g.dealt9 = g.kind
     -- (v0.3.6: by what they are good at, too: HN_Role)
     if HN.Role ~= nil and g.kind ~= "ring" and #ids > 1 then
         local at = {}

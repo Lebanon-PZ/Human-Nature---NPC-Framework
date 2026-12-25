@@ -144,6 +144,12 @@ local function step()
     elseif n == 3 then
         local helped = Stand.count.covers > c.covers
         for i = 2, 3 do local o = RT.walkState(c.made[i]).part if o ~= nil and (o.k == "cover" or o.z == c.cz) then helped = true end end
+        if not helped and c.dead[4] and (c.alone or 0) < 3 then -- (they saw to it themselves before anybody was needed: once more)
+            c.alone = (c.alone or 0) + 1
+            table.remove(c.zeds, 4)
+            c.dead[4], c.n, c.at = nil, 2, now
+            return again()
+        end
         if not helped then
             if now - c.at > 9000 then return fail("one was reloading with a zombie coming, and nobody minded") end
             return again()

@@ -1,4 +1,4 @@
-# Human Nature (v0.3.8)
+# Human Nature (v0.3.9)
 
 Stage 1 (Walkers), first two pieces. Bootstrap 1: spawn, look, walk, doors, save and reload. Bootstrap 2: windows, low fences, stairs, keeping away from zombies. Single player only. Fresh saves only. Built and checked against game 42.23.0.
 
@@ -277,7 +277,9 @@ Standing together (v0.3.7, `tactics-plan.md` T5; `HN_Stand.lua`): with zombies o
 
 Scouting is a trip (v0.3.8; `HN_Scout.lua`): "scout ahead" sends one of them (two from five people on) about 50 tiles the way you face, out of your sight. They look round, come back, go by your tracks if you have moved on, and tell what they saw and nothing else: how many zombies and which way, people, what kind of place it is. They stop at a distance from zombies and creep, turn back when it gets too hot or they are hurt, and do not fight unless they must. Test: "Scout test" on the Routes page.
 
-Loaded line: `[HumanNature] loaded v0.3.8`.
+Flanking by the ground (v0.3.9; `HN_Flank.lua`): "go round" (or zombies ahead, with four or more behind you) sends two of them out to posts of their own, 10 to 19 tiles to the side: across a road, or one on each side of it when you walk on it; at the corner of a house, or inside one at a window when it is not locked, nobody lives there and no zombies are near; far out in open ground. They stay while you stay and move up one at a time. Test: "Flank test" on the Routes page.
+
+Loaded line: `[HumanNature] loaded v0.3.9`.
 
 Everything below this line was written for the 0.1 builds (walking, doors, sight, sound) and is kept as it was.
 

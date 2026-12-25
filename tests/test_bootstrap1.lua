@@ -1124,7 +1124,7 @@ local function startSession()
     package.loaded["HumanNature/HN_Give"] = nil -- (v0.2.112: giving)
     package.loaded["HumanNature/HN_Tend"] = nil -- (v0.2.112: treating somebody else)
     package.loaded["HumanNature/HN_Party"] = nil -- (v0.2.113: together)
-    package.loaded["HumanNature/HN_Pace"], package.loaded["HumanNature/HN_Turns"], package.loaded["HumanNature/HN_Form"], package.loaded["HumanNature/HN_Left"], package.loaded["HumanNature/HN_Way"], package.loaded["HumanNature/HN_Order"], package.loaded["HumanNature/HN_Ask"], package.loaded["HumanNature/HN_Role"], package.loaded["HumanNature/HN_Scout"], package.loaded["HumanNature/HN_Stand"] = nil, nil, nil, nil, nil, nil, nil, nil, nil, nil -- (v0.3.2: keeping pace; doors; v0.3.3: shapes)
+    package.loaded["HumanNature/HN_Pace"], package.loaded["HumanNature/HN_Turns"], package.loaded["HumanNature/HN_Form"], package.loaded["HumanNature/HN_Left"], package.loaded["HumanNature/HN_Way"], package.loaded["HumanNature/HN_Order"], package.loaded["HumanNature/HN_Ask"], package.loaded["HumanNature/HN_Role"], package.loaded["HumanNature/HN_Scout"], package.loaded["HumanNature/HN_Flank"], package.loaded["HumanNature/HN_Stand"] = nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil -- (v0.3.2: keeping pace; doors; v0.3.3: shapes)
     package.loaded["HumanNature/HN_Feud"] = nil -- (v0.2.114: falling out)
     package.loaded["HumanNature/HN_House"] = nil -- (v0.2.115: sharing a home)
     package.loaded["HumanNature/HN_Chat"] = nil -- (v0.2.116: talking to each other)
@@ -36027,6 +36027,12 @@ local function section153()
     for i = 1, 3 do l[i].st.zk = nil end
 
     -- swapping
+    -- (seen in game: the dead beyond the door were after nobody, and the one who held it was left to it)
+    clean(3); zombie(39006.5, 39000.5, nil); l[1].s.x = 39000; l[1].st.breathLv = 3
+    l[2].s.x, l[3].s.x = 38998.5, 38990
+    f.kind, f.places = "door", F.places("door", 3, 1, 1)
+    run(4)
+    H.expect(f.slot[l[2].id] == 1 and T.count.swaps == 1, "worn out, with the dead only standing out there: somebody takes over all the same")
     clean(3); a = zombie(39000.6, 39000.5, l[1].body); l[1].s.x = 39000; l[1].st.breathLv = 3; l[1].st.stand = true
     l[2].s.x, l[3].s.x = 38998.5, 38990
     f.kind, f.places = "door", F.places("door", 3, 1, 1)
@@ -36451,6 +36457,305 @@ local function section154()
     timeOfDay = nil
     HN.removeAll()
 end
+-- 155. v0.3.9: posts out on the flank (HN_Flank)
+---------------------------------------------------------------------------
+local function section155()
+    live = {}
+    for i = #zombieList, 1, -1 do zombieList[i] = nil end
+    playerInvisible, playerGod, playerDown = false, false, nil
+    worldHours, timeOfDay = 12, 12
+    placePlayer(39000.5, 39000.5)
+    HN = startSession()
+    HN.Grey.exact = true
+    local RT, P, O, A, F, T, S, G, Go, B, W, Fi, Fl = HN.RT, HN.Party, HN.Order, HN.Ask, HN.Form, HN.Stand, HN.Store, HN.Grudge, HN.Goals, HN.Body, HN.Walk, HN.Fight, HN.Flee
+    HN.Stance.ON, HN.Role.ON = false, false
+    local clock = HN.now() + 1000
+    local keep = { HN.now, getCell, B.isStandable, Go.go, W.halt, W.go, getSpecificPlayer, ZombRand, HN.Talk.say, B.isAlive, addSound, Fl.zombies, Fl.knows, Fi.weapon, Fi.stands, B.setPace, HN.Way.stepTo, HN.Pressure.carries, HN.Sound.make, W.asDoor }
+    HN.now = function() return clock end
+    B.isAlive = function() return true end
+    ZombRand = function(a, b) if b ~= nil then return a end return 0 end
+    addSound = function() end
+    HN.Sound.make = function() end
+    HN.Way.stepTo = function() return false end
+    local said, walks = {}, {}
+    HN.Talk.say = function(id, _, key) said[#said + 1] = id .. " " .. key return true end
+    -- a house: x under 39005 is a room, a door between 39004 and 39005 at y 39000, wall beside it
+    local doors = false
+    local function square(x, y, z)
+        local r = doors and x <= 39004 and x >= 38990 and { getBuilding = function() return nil end } or nil
+        return { x = x, y = y, getX = function() return x end, getY = function() return y end, getZ = function() return z end, getRoom = function() return r end, getBuilding = function() return nil end, HasTree = function() return false end,
+            isBlockedTo = function(_, o) return doors and math.min(x, o.x) == 39004 and x ~= o.x and y ~= 39000 end, isHoppableTo = function() return false end,
+            getDoorTo = function(_, o) if doors and math.min(x, o.x) == 39004 and x ~= o.x and y == 39000 then return "door" end return nil end }
+    end
+    W.asDoor = function(d) return d end
+    getCell = function() return H.java("IsoCell", { getGridSquare = function(_, x, y, z) return square(x, y, z) end }) end
+    B.isStandable = function() return true end
+    B.setPace = function() end
+    local you = { x = 39000.5, y = 39000.5, runs = false, moves = false }
+    local player = H.java("IsoPlayer", { getX = function() return you.x end, getY = function() return you.y end, getZ = function() return 0 end, isDead = function() return false end, getUsername = function() return "" end, isAsleep = function() return false end,
+        isPlayerMoving = function() return you.moves end, isSprinting = function() return false end, isRunning = function() return you.runs end, isSneaking = function() return false end, getDotWithForwardDirection = function() return 1 end,
+        getForwardDirectionX = function() return 1 end, getForwardDirectionY = function() return 0 end, getVehicle = function() return nil end, getCurrentSquare = function() return square(math.floor(you.x), math.floor(you.y), 0) end })
+    getSpecificPlayer = function() return player end
+    HN.Stance.testYou = { hp = 100, weapon = "bat" }
+    local who = G.key(player)
+    local l = {}
+    for i = 1, 4 do
+        local rec = { id = S.newId() }
+        HN.Look.newLook(rec); HN.Look.newName(rec)
+        rec.x, rec.y, rec.z, rec.born, rec.prof, rec.tr = 39000, 39000, 0, 7, "none", {}
+        S.add(rec)
+        local s = { x = 39000.5, y = 39000.5 }
+        local body = H.java("IsoZombie", { getX = function() return s.x end, getY = function() return s.y end, getZ = function() return 0 end, isDead = function() return false end, faceLocationF = function(_, x9, y9) s.look = { x9, y9 } end, setVariable = function() end,
+            getForwardDirectionX = function() return 1 end, getForwardDirectionY = function() return 0 end, getCurrentSquare = function() return (HN.sq155 or square)(math.floor(s.x), math.floor(s.y), 0) end, getCurrentStateName = function() return "ZombieIdleState" end, getTarget = function() return nil end })
+        RT.bodies[rec.id] = body
+        l[i] = { rec = rec, body = body, st = RT.walkState(rec.id), s = s, id = rec.id }
+    end
+    Go.go = function(b, r, st, g, x, y) r.goalX, r.goalY = x, y; walks[r.id] = { x, y } end
+    W.go = function(b, r, st, x, y) r.goalX, r.goalY = x, y; walks[r.id] = { x, y } end
+    W.halt = function(b, r) r.goalX, r.goalY = nil, nil end
+    local dead, sees = {}, true
+    Fl.zombies = function()
+        local x, y, z, o = {}, {}, {}, {}
+        for i, q in ipairs(dead) do x[i], y[i], z[i], o[i] = q.x, q.y, 0, q.o end
+        return #dead, x, y, z, o
+    end
+    Fl.knows = function() return sees end
+    Fi.weapon = function() return { name = "bat" } end
+    local stands = true
+    Fi.stands = function() return stands, 1 end
+    HN.Pressure.carries = function() return 2 end
+    local function zombie(x, y, target)
+        local q = { x = x, y = y, target = target }
+        q.o = H.java("IsoZombie", { getX = function() return q.x end, getY = function() return q.y end, getZ = function() return 0 end, isDead = function() return q.dead == true end, getCurrentSquare = function() return square(math.floor(q.x), math.floor(q.y), 0) end, getTarget = function() return q.target end })
+        dead[#dead + 1] = q
+        return q
+    end
+    local K = HN.Flank
+    -- the ground: roads (x from, x to, y from, y to), houses the same with windows and a door
+    local roads, houses, blocked = {}, {}, nil
+    local cache = {}
+    local function inside(x, y) for _, h in ipairs(houses) do if x >= h[1] and x <= h[2] and y >= h[3] and y <= h[4] then return h end end return nil end
+    local function sq9(x, y, z)
+        x, y = math.floor(x), math.floor(y)
+        local key = x * 100000 + y
+        if cache[key] ~= nil then return cache[key] end
+        local h = inside(x, y)
+        local q = { x = x, y = y, h = h }
+        local def = h ~= nil and { getIDString = function() return h.id end, isUserDefined = function() return false end } or nil
+        local bld = h ~= nil and { getDef = function() return def end } or nil
+        local room = h ~= nil and { getBuilding = function() return bld end } or nil
+        q.getX, q.getY, q.getZ = function() return x end, function() return y end, function() return 0 end
+        q.getRoom, q.getBuilding = function() return room end, function() return bld end
+        q.HasTree = function() return false end
+        q.getFloor = function() local n = "blends_natural_01_1" for _, r in ipairs(roads) do if x >= r[1] and x <= r[2] and y >= r[3] and y <= r[4] then n = "blends_street_01_55" end end return { getSpriteName = function() return n end } end
+        q.isWallTo = function(_, o) return q.h ~= o.h end
+        q.isBlockedTo, q.isHoppableTo, q.getDoorTo = function(_, o) return q.h ~= o.h end, function() return false end, function() return nil end
+        q.getWindowTo = function(_, o) if q.h ~= o.h and (q.h or o.h).win and (x + o.x + y + o.y) % 2 == 1 then return "window" end return nil end
+        cache[key] = q
+        return q
+    end
+    getCell = function() return H.java("IsoCell", { getGridSquare = function(_, x, y, z) return sq9(x, y, z) end }) end
+    HN.sq155 = sq9
+    B.isStandable = function(q) return q ~= nil and not (blocked ~= nil and blocked(q.x, q.y)) end
+    local mf0 = HN.RouteMap.mapFor
+    HN.RouteMap.mapFor = function(q) local h = q.h return h ~= nil and h.door ~= nil and { byRoom = { out = { { kind = "door", z = 0, obj = { IsOpen = function() return false end, isLocked = function() return h.door == "locked" end, isLockedByKey = function() return false end, isBarricaded = function() return false end } } } } } or nil end
+    Fl.knows = function() return true end
+    local function clean(n)
+        clock = clock + 900000
+        O.reset(); P.reset(); F.reset(); T.reset(); K.reset()
+        said, walks, dead, roads, houses, blocked, cache = {}, {}, {}, {}, {}, nil, {}
+        you.x, you.y, you.runs, you.moves = 39000.5, 39000.5, false, false
+        for i = 1, 4 do
+            local p = l[i]
+            p.rec.party = i <= n and { w = who, at = HN.Places.now(), why = "love" } or nil
+            p.rec.pe = { trust = 60, kindness = 60, caution = 50, loner = 50, nerve = 70, temper = 45, pride = 50, loyalty = 50, ambition = 50, honesty = 50 }
+            p.rec.gr, p.rec.hp, p.rec.goalX, p.rec.gNo, p.rec.met, p.rec.inv = nil, nil, nil, nil, nil, nil
+            for k in pairs(p.st) do p.st[k] = nil end
+            p.st.ppl, p.st.seesPlayer = {}, true
+            p.s.x, p.s.y = 39000.5 - i, 39000.5
+            for _ = 1, 4 do G.deed(p.rec, who, "saved") end
+            p.g = { name = "company", goal = Go.byName.company }
+            p.st.goal = p.g
+        end
+        P.touch()
+        F.ON = true
+    end
+    local paces, hold = {}, nil
+    B.setPace = function(b, v) for i = 1, 4 do if l[i].body == b then paces[i] = v end end end
+    -- vx: you, tiles a second along the x
+    local moving9 = 0
+    local function run(sec, vx, each)
+        for i = 1, sec * 4 do
+            clock = clock + 250
+            you.x = you.x + (vx or 0) / 4
+            P.trail(clock)
+            for k = 1, 4 do
+                local p = l[k]
+                if p.rec.party ~= nil then
+                    p.st.pd = p.st.seesPlayer and math.sqrt(HN.dist2(p.s.x, p.s.y, you.x, you.y)) or nil
+                    if p.rec.goalX ~= nil and hold ~= k then
+                        local dx, dy = p.rec.goalX + 0.5 - p.s.x, p.rec.goalY + 0.5 - p.s.y
+                        local r = math.sqrt(dx * dx + dy * dy)
+                        local v = ((paces[k] or 0) > 0 and 4 or 2) / 4
+                        if r <= v then p.s.x, p.s.y, p.rec.goalX, p.rec.goalY = p.rec.goalX + 0.5, p.rec.goalY + 0.5, nil, nil else p.s.x, p.s.y = p.s.x + dx / r * v, p.s.y + dy / r * v end
+                    end
+                    if i % 4 == 0 and not Go.busy(p.st) then P.follow(p.body, p.rec, p.st, p.g, clock) end
+                end
+            end
+            F.step(clock); F.drive(clock); O.step(clock)
+            if each then each() end
+        end
+    end
+    local function posts() local o = {} for i = 1, 4 do if l[i].st.post ~= nil then o[#o + 1] = i end end return o end
+    local function out(i) return l[i].s.y - you.y end
+    local function go() O.speak(player, "flank", false) end
+    local function show(ps) local o = {} for _, i in ipairs(ps) do local p = l[i].st.post o[#o + 1] = p.what .. " " .. HN.round(p.x - you.x) .. "," .. HN.round(p.y - you.y) end return table.concat(o, "; ") end
+
+    -- open ground
+    clean(4); run(3, 2); go(); run(6, 2); run(14, 0)
+    local ps = posts()
+    H.expect(#ps == 2, "go round: two of four take a post (" .. #ps .. ")")
+    local a, b = ps[1] or 1, ps[2] or 2
+    H.expect(math.min(math.abs(out(a)), math.abs(out(b))) >= 9.4 and math.max(math.abs(out(a)), math.abs(out(b))) >= 12 and out(a) * out(b) > 0 and l[a].st.post.what == "open", "open ground: far out, both on one side (" .. show(ps) .. ")")
+    H.expect(HN.dist2(l[a].st.post.x, l[a].st.post.y, l[b].st.post.x, l[b].st.post.y) >= 25, "and not on top of each other")
+    H.expect(l[a].st.post.there ~= nil and l[b].st.post.there ~= nil and HN.dist2(l[a].s.x, l[a].s.y, l[a].st.post.x, l[a].st.post.y) < 4, "they get there")
+    do
+        local f9 = K.find(l[b].body, l[b].rec, { ppl = {} }, F.groups[who], 3 - F.groups[who].slot[l[a].id], you.x, you.y, clock)
+        H.expect(f9 ~= nil and HN.dist2(f9.x, f9.y, l[a].st.post.x, l[a].st.post.y) >= 25, "(whatever would be best: not where the other one is)")
+        local pa = l[a].st.post; l[a].st.post = { x = f9.x, y = f9.y }
+        local g9 = K.find(l[b].body, l[b].rec, { ppl = {} }, F.groups[who], 3 - F.groups[who].slot[l[a].id], you.x, you.y, clock)
+        l[a].st.post = pa
+        H.expect(HN.dist2(f9.x, f9.y, g9.x, g9.y) >= 25, "(nor there)")
+    end
+    local x1, x2, n0 = l[a].s.x, l[b].s.x, K.count.posts
+    run(20, 0)
+    H.expect(l[a].s.x == x1 and l[b].s.x == x2 and K.count.posts == n0, "you stay: so do they")
+    -- you go on: from one post to the next, one at a time
+    local both, most, late = 0, 0, 0
+    run(40, 1.2, function()
+        local pa, pb = l[a].st.post, l[b].st.post
+        if (pa == nil or pa.there == nil) and (pb == nil or pb.there == nil) then both = both + 1 end
+        late = math.max(late, you.x - l[a].s.x, you.x - l[b].s.x)
+    end)
+    run(8, 0)
+    H.expect(K.count.posts - n0 >= 4 and K.count.posts - n0 <= 16, "you go on fifty tiles: from post to post (" .. K.count.posts - n0 .. ")")
+    H.expect(l[a].s.x > you.x - 8 and l[b].s.x > you.x - 8 and late < 16, "and they keep up with you (" .. HN.round(late) .. " behind at most)")
+    H.expect(both < 18, "mostly one moves while the other one watches (" .. both .. " of 160 looks both on the move)")
+
+    -- a road on one side
+    clean(4); roads = { { 38900, 39300, 39003, 39009 } }; run(3, 2); go(); run(6, 2); run(14, 0); ps = posts()
+    H.expect(#ps == 2 and l[ps[1]].st.post.what == "road" and l[ps[2]].st.post.what == "road" and l[ps[1]].st.post.y > 39009.9 and l[ps[2]].st.post.y > 39009.9, "a road beside you: across it, both (" .. show(ps) .. ")")
+    clean(4); roads = { { 38900, 39300, 38991, 38997 } }; run(3, 2); go(); run(6, 2); run(14, 0); ps = posts()
+    H.expect(#ps == 2 and l[ps[1]].st.post.y < 38991 and l[ps[2]].st.post.y < 38991, "(on the other side: there)")
+    run(12, -2); run(8, 0); ps = posts()
+    H.expect(#ps == 2 and l[ps[1]].st.post.y < 38991 and l[ps[2]].st.post.y < 38991, "(you turn back: still across that road, not off into the fields: " .. show(ps) .. ")")
+    clean(4); roads = { { 38900, 39300, 39002, 39015 } }; run(3, 2); go(); run(6, 2); run(14, 0); ps = posts()
+    H.expect(#ps == 2 and l[ps[1]].st.post.y >= 39016 and l[ps[2]].st.post.y >= 39016, "(a wide one: on across it, not in the middle of it: " .. show(ps) .. ")")
+    -- you on the road
+    clean(4); roads = { { 38900, 39300, 38997, 39004 } }; run(3, 2); go(); run(6, 2); run(14, 0); ps = posts()
+    H.expect(#ps == 2 and (l[ps[1]].st.post.y - you.y) * (l[ps[2]].st.post.y - you.y) < 0 and not K.street(sq9(l[ps[1]].st.post.x, l[ps[1]].st.post.y)) and not K.street(sq9(l[ps[2]].st.post.x, l[ps[2]].st.post.y)), "you walk on the road: one on each side of it, and off it (" .. show(ps) .. ")")
+
+    -- houses
+    local function street(win, door)
+        clean(4); roads = { { 38900, 39300, 39003, 39009 } }
+        for i = 0, 20 do houses[#houses + 1] = { 38980 + i * 14, 38988 + i * 14, 39012, 39020, id = "h" .. i, win = win, door = door } end
+    end
+    street(); run(3, 2); go(); run(6, 2); run(16, 0); ps = posts()
+    H.expect(#ps == 2 and (l[ps[1]].st.post.what == "corner" or l[ps[2]].st.post.what == "corner"), "houses along the road: a corner of one (" .. show(ps) .. ")")
+    street(true, "open"); run(3, 2); go(); run(6, 2); run(16, 0); ps = posts()
+    local w9 = l[ps[1]].st.post.what == "window" and l[ps[1]] or l[ps[2]].st.post.what == "window" and l[ps[2]] or nil
+    H.expect(w9 ~= nil and sq9(w9.st.post.x, w9.st.post.y).h ~= nil, "one that is not locked: in at a window (" .. show(ps) .. ")")
+    H.expect(w9 ~= nil and w9.s.look ~= nil and (w9.s.look[1] - w9.s.x > 3 or w9.s.look[2] - w9.s.y < -3), "looking out over the street, or on ahead")
+    street(true, "locked"); run(3, 2); go(); run(6, 2); run(16, 0); ps = posts()
+    H.expect(l[ps[1]].st.post.what ~= "window" and l[ps[2]].st.post.what ~= "window", "a locked one: not in there (" .. show(ps) .. ")")
+    street(true, "open"); local li0 = HN.Meet.livedIn; HN.Meet.livedIn = function() return true end; run(3, 2); go(); run(6, 2); run(16, 0); ps = posts(); HN.Meet.livedIn = li0
+    H.expect(l[ps[1]].st.post.what ~= "window" and l[ps[2]].st.post.what ~= "window", "nor in one somebody lives in")
+    street(true, "open"); for i = 1, 4 do l[i].st.zk = { x = { 39025, 39032, 39018 }, y = { 39015, 39015, 39015 }, z = { 0, 0, 0 }, t = { clock + 99999999, clock + 99999999, clock + 99999999 } } end
+    run(3, 2); go(); run(6, 2); run(16, 0); ps = posts()
+    H.expect(#ps == 0 or l[ps[1]].st.post.what ~= "window" and (ps[2] == nil or l[ps[2]].st.post.what ~= "window"), "nor with the dead in or by it")
+
+    -- found by somebody else, reading the code (eight of them)
+    local function near2(x, y) for _, i in ipairs(posts()) do if HN.dist2(l[i].st.post.x, l[i].st.post.y, x, y) < 36 then return true end end return false end
+    clean(4); run(3, 2); go(); run(6, 2); run(14, 0); ps = posts()
+    local gl = 0; run(16, 0, function() local q = l[ps[1]] if q.s.look ~= nil and (q.s.look[2] - q.s.y) * (you.y - q.s.y) > 9 then gl = gl + 1 end end)
+    H.expect(gl > 4 and gl < 40, "at their post they glance over at you now and then (" .. gl .. " of 64)")
+    -- a river along the side they want: nobody gets over it
+    clean(4); run(3, 2)
+    do
+        local go0 = Go.go
+        Go.go = function(b, r, st, g, x, y) if y > 39007 then return end return go0(b, r, st, g, x, y) end
+        go(); local worst, c0 = 0, K.count.posts
+        run(50, 1.5, function() for i = 1, 4 do worst = math.max(worst, you.x - l[i].s.x) end end)
+        H.expect(worst < 26 and K.count.posts - c0 <= 13, "no way over: nobody is left standing at the water, nor runs to and fro (" .. HN.round(worst) .. " behind at most, " .. (K.count.posts - c0) .. " posts)")
+        Go.go = go0
+    end
+    -- you turn back in the open: they stay on their side of the street
+    clean(4); run(3, 2); go(); run(6, 2); run(14, 0); ps = posts(); local s1 = out(ps[1]) > 0
+    run(8, -1.5)
+    local p2 = posts()
+    H.expect(#p2 == 2 and p2[1] == ps[1] and p2[2] == ps[2] and (out(ps[1]) > 0) == s1 and (l[ps[1]].st.post.y > you.y) == s1 and (l[ps[2]].st.post.y > you.y) == s1, "you turn back: the same two, on the same side (" .. show(p2) .. ")")
+    -- the dead stand where the best post would be
+    clean(4); run(3, 2)
+    for i = 1, 4 do l[i].st.zk = { x = { you.x + 14 }, y = { 39013 }, z = { 0 }, t = { clock + 99999999 } } end
+    go(); run(6, 2); run(14, 0)
+    H.expect(#posts() == 2 and not near2(l[1].st.zk.x[1], 39013), "no post among the dead (" .. show(posts()) .. ")")
+    clean(4); run(3, 2); go(); run(6, 2); run(14, 0); ps = posts(); p0 = l[ps[1]].st.post
+    l[ps[1]].st.zk = { x = { p0.x + 3 }, y = { p0.y }, z = { 0 }, t = { clock + 99999999 } }; run(3, 0)
+    H.expect(l[ps[1]].st.post ~= p0, "they come to it: it is given up")
+    -- a window: inside, not under it
+    street(true, "open"); run(3, 2); go(); run(6, 2); run(16, 0); ps = posts()
+    w9 = l[ps[1]].st.post.what == "window" and l[ps[1]] or l[ps[2]]
+    w9.st.post.there = nil; w9.s.x, w9.s.y = w9.st.post.x + w9.st.post.wx, w9.st.post.y + w9.st.post.wy; w9.rec.goalX = nil
+    P.follow(w9.body, w9.rec, w9.st, w9.g, clock + 5000)
+    H.expect(w9.st.post.there == nil and w9.rec.goalX ~= nil, "under the window, out in the street: on, and in")
+    -- you run
+    clean(4); run(3, 2); go(); run(6, 2); run(14, 0); you.runs = true; run(3, 5)
+    H.expect(#posts() == 0, "you run: they leave it, and run with you")
+    you.runs = false
+    -- first in a field, then on a road, the same way
+    clean(4); run(3, 2); go(); run(6, 2); run(14, 0); O.speak(player, "with", true); run(6, 0); roads = { { 38900, 39400, 38997, 39004 } }; cache = {}
+    run(3, 2); go(); run(6, 2); run(14, 0); ps = posts()
+    H.expect(#ps == 2 and out(ps[1]) * out(ps[2]) < 0, "a field first, and then a road: one on each side of it (" .. show(ps) .. ")")
+
+    -- it does not work out
+    clean(4); blocked = function(x, y) return math.abs(y - 39000) > 6 end; run(3, 2); go(); run(6, 2); run(6, 0)
+    H.expect(#posts() == 0 and l[1].rec.goalX ~= nil or #posts() == 0, "no ground out there: beside you, as before")
+    clean(4); run(3, 2); go(); for _ = 1, 40 do if #posts() == 0 then run(1, 2) end end ps = posts(); a = ps[1]
+    hold = a; local p0 = l[a].st.post; local p1 = nil; run(24, 0, function() l[a].rec.goalX = nil if p1 == nil and l[a].st.post ~= nil and l[a].st.post ~= p0 then p1 = l[a].st.post end end); hold = nil
+    H.expect(l[a].st.post ~= p0 and l[a].st.postBad ~= nil and p1 ~= nil and HN.dist2(p1.x, p1.y, p0.x, p0.y) >= 30, "no getting to it: another one (" .. tostring(p1 and HN.dist2(p1.x, p1.y, p0.x, p0.y)) .. " bad " .. tostring(l[a].st.postBad and l[a].st.postBad.x - p0.x) .. " " .. tostring(l[a].st.post ~= p0) .. " " .. tostring(p0.tries) .. " " .. tostring(p0.there) .. " " .. HN.round(math.sqrt(HN.dist2(p0.x, p0.y, l[a].s.x, l[a].s.y))) .. ")")
+    clean(4); run(3, 2); go(); run(6, 2); run(14, 0); ps = posts(); a = ps[1]
+    l[a].st.seesPlayer = false; run(30, 0)
+    H.expect(l[a].st.post ~= nil and l[a].st.post.there ~= nil, "out of sight of you, and you stay: so do they")
+    local none = false
+    run(10, 1, function() none = none or l[a].st.post == nil end)
+    H.expect(not none, "you walk on: they hold it for a moment")
+    run(10, 1, function() none = none or l[a].st.post == nil end)
+    H.expect(none, "for longer: back to you")
+    clean(4); run(3, 2); go(); run(6, 2); run(14, 0); ps = posts(); O.speak(player, "with", true); run(20, 0)
+    H.expect(#posts() == 0 and math.abs(out(ps[1])) < 6 and math.abs(out(ps[2])) < 6, "come on: they come in again (" .. HN.round(out(ps[1])) .. ", " .. HN.round(out(ps[2])) .. ")")
+    -- you turn: the other side of things
+    clean(4); run(3, 2); go(); run(6, 2); run(14, 0); ps = posts(); n0 = K.count.posts
+    run(16, -2); run(8, 0)
+    H.expect(K.count.posts > n0 and l[ps[1]].s.x < you.x + 14, "you turn back: new posts, that way (" .. HN.round(l[ps[1]].s.x - you.x) .. ")")
+    -- a leader of their own does not wait for them
+    H.expect(K.place(who, l[posts()[1]].id) ~= nil and K.place(who, "nobody") == nil, "(who has a place out there)")
+
+    local wrong = nil
+    for k in pairs(HN.disabled) do for _, n in ipairs({ "flank", "scout", "stand", "ask", "form", "order", "party", "fight" }) do if string.find(k, n, 1, true) then wrong = k end end end
+    H.expect(wrong == nil, "nothing failed along the way (" .. tostring(wrong) .. ")")
+    F.ON = false
+    HN.RouteMap.mapFor, HN.sq155 = mf0, nil
+    HN.now, getCell, B.isStandable, Go.go, W.halt, W.go, getSpecificPlayer, ZombRand, HN.Talk.say, B.isAlive, addSound, Fl.zombies, Fl.knows, Fi.weapon, Fi.stands, B.setPace, HN.Way.stepTo, HN.Pressure.carries, HN.Sound.make, W.asDoor = unpack(keep)
+    HN.Stance.testYou = nil
+    for i = 1, 4 do RT.bodies[l[i].id] = nil S.remove(l[i].id) end
+    timeOfDay = nil
+    HN.removeAll()
+end
+---------------------------------------------------------------------------
+---------------------------------------------------------------------------
+---------------------------------------------------------------------------
+---------------------------------------------------------------------------
+---------------------------------------------------------------------------
 local ok98, err98 = pcall(section98)
 playerBump = { vars = {} }
 playerDown = nil
@@ -36614,6 +36919,9 @@ H.expect(ok153, "section 153 ran to the end (" .. tostring(err153) .. ")")
 local ok154, err154 = pcall(section154)
 if HN.Defend ~= nil then HN.Defend.testHostile = nil end
 H.expect(ok154, "section 154 ran to the end (" .. tostring(err154) .. ")")
+local ok155, err155 = pcall(section155)
+if HN.Defend ~= nil then HN.Defend.testHostile = nil end
+H.expect(ok155, "section 155 ran to the end (" .. tostring(err155) .. ")")
 end)()
 
 H.done()

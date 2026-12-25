@@ -777,6 +777,7 @@ function Party.follow(body, rec, st, g, now)
         g.quiet, g.paceSt, g.paceBody = creeps or nil, st, body
         HN.tryOnce("party.quiet", Body.setQuiet, body, creeps)
     end
+    if HN.Flank ~= nil and HN.tryOnce("flank.step", HN.Flank.step, body, rec, st, g, w, front, not floor and d or nil, creeps, now) == true then return nil end -- (v0.3.9: a post of their own out on the flank)
     st.ease = HN.Pace.ON and HN.Pace.EASY or nil -- (v0.3.2: in their place they walk easier)
     -- (v0.3.3) their place in the shape the others walk in (HN_Form)
     local f = d ~= nil and not floor and HN.tryOnce("form.spot", HN.Form.spot, rec, st, w, t, front) or nil

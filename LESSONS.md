@@ -7452,3 +7452,23 @@ In Lua *anything* but nil can be a key, not only numbers and words. Seen ten tim
 - Somebody else read the code and found seven more. Five of them were the same mistake: the report hung on the order, and there are many ways for an order to end. A new order, the ground no longer loaded, a friend who told first. If something has to survive, ask "who can throw this away?" and go through all of them.
 
 **Try it.** In `HN_Scout.lua`, set `Scout.SHY = 0` and press "Scout test" on the Routes page: they turn round at the first zombie they see.
+
+## 280. Choosing a good spot is adding up points (v0.3.9)
+
+**What we built.** Flanking used to be a place on a string: five tiles to your right, wherever that was. Now two of your friends pick real spots: across the road, at the corner of a house, inside at a window.
+
+**How do you teach a program what a good spot is?** You do not. You give points:
+
+```lua
+local v = -math.abs(out - Flank.OUT) * Flank.OFF - math.abs(along - Flank.AHEAD) * Flank.OFF_ALONG
+if roadAt ~= nil and out > roadAt then v, what = v + Flank.ROAD, "road" end
+```
+
+About a hundred squares are looked at. Each starts with minus points for being too near or too far. Across a road: plus six. A house corner with a clear view: plus four. The highest number wins. Nobody wrote "if there is a road and a house, then ...". The numbers find the mix, also in places I never thought of.
+
+**What went wrong.** All of this passed the first game test, and somebody else reading the code found it:
+- With a river on that side, both friends stopped at the water and stood there while you walked away. The function said "true, I am busy" in every case, also when it was not getting anywhere. If a part of a program takes over somebody's feet, it has to be able to say "I give up".
+- They stood with their backs to you, lost sight of you after a while, came back, went out again, for ever. Now they glance over at you, as people do.
+- You turned round, "right" became left, and all four ran across the street. Directions that belong to *you* turn with you. Directions that belong to the street do not. Know which one you mean.
+
+**Try it.** In `HN_Flank.lua`, set `Flank.WINDOW = 20` and press "Flank test" in a town: they want to be inside every house.

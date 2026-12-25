@@ -104,7 +104,7 @@ Order.GLANCE = 8              -- one who holds here catches a sign from this nea
 Order.PASS_R, Order.PASS_MS = 8, 700 -- passed on to a friend this near, after so long
 Order.FEW = 0.25              -- this share of them or fewer: the others do not follow it
 Order.WANT = 45               -- points for the shape, when all of them do it
-Order.LAST = { behind = 150000, line = 90000, spread = 150000, rear = 150000, flank = 60000, ahead = 90000, run = 12000, close = 0 }
+Order.LAST = { behind = 150000, line = 90000, spread = 150000, rear = 150000, flank = 180000, ahead = 90000, run = 12000, close = 0 }
 Order.AHEAD, Order.DOOR = 12, 6 -- ahead: so far; through a door within this
 Order.CLEAR_OF = 4            -- sent ahead of somebody who walks on: at a run till this far past them
 Order.MEET = 4                -- you are there: they come along again
