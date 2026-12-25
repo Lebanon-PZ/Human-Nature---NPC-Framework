@@ -1130,7 +1130,7 @@ local function startSession()
     package.loaded["HumanNature/HN_Chat"] = nil -- (v0.2.116: talking to each other)
     package.loaded["HumanNature/HN_Trade"] = nil -- (v0.2.117: swapping)
     package.loaded["HumanNature/HN_Word"], package.loaded["HumanNature/HN_Press"], package.loaded["HumanNature/HN_WalkUp"] = nil, nil, nil
-    for _, m in ipairs({ "Manner", "Flow", "Gab", "Past", "Folk", "Moment", "Mood", "FarFolk", "Social" }) do package.loaded["HumanNature/HN_" .. m] = nil end -- (v0.2.118)
+    for _, m in ipairs({ "Manner", "Flow", "Gab", "Past", "Folk", "Moment", "Mood", "FarFolk", "Social", "Radio", "Come", "Air" }) do package.loaded["HumanNature/HN_" .. m] = nil end -- (v0.2.118)
     package.loaded["HumanNature/HN_Stance"] = nil -- (v0.2.107: sizing someone up)
     package.loaded["HumanNature/HN_Meet"] = nil -- (v0.2.106: survivors see each other)
     package.loaded["HumanNature/HN_Ill"] = nil -- (v0.2.102: being ill)
@@ -11571,7 +11571,7 @@ local function section50()
                 "job " .. name .. " has a call rate: " .. tostring(job.rate))
         end
     end
-    H.expect(#names == 31, "31 background jobs registered (weather: once a game minute; v0.3.3: the sweep just after loading) (" .. #names .. ")")
+    H.expect(#names == 33, "33 background jobs registered (radio: air.step, come.step; weather: once a game minute; v0.3.3: the sweep just after loading) (" .. #names .. ")")
     H.expect(#(handlers.OnTick or {}) == 1, "one OnTick hook in the whole mod")
     for _, name in ipairs({ "sense.update", "sound.hear", "flee.update", "sound.steps", "walk.step" }) do
         H.expect(S.jobs[name] ~= nil and S.jobs[name].perNpc, name .. " is per survivor, staggered")
@@ -11643,7 +11643,7 @@ local function section50()
     local hourCalls, hourFrames = 0, {}
     S:onClock("hour", "test hour", function(id) hourCalls = hourCalls + 1; hourFrames[frame] = true end, true)
     fire("EveryHours")
-    H.expect(S:queued() == 13 and hourCalls == 0, "the hour mark only fills the queue (4 survivors, three hour listeners: this one, life on paper and the weather far away; and one look at which house is your base)")
+    H.expect(S:queued() == 17 and hourCalls == 0, "the hour mark only fills the queue (4 survivors, four hour listeners: this one, life on paper, the radio and the weather far away; and one look at which house is your base)")
     frames(3)
     H.expect(hourCalls == 4 and S:queued() == 0, "the queue empties in the next frames")
     S.listeners.hour = {}

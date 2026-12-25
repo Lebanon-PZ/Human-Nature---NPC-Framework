@@ -7551,3 +7551,31 @@ Only when taking it off them has worked does it go in. If `drop` says no, nothin
 **When they are called away** the oven stays on, as with real people. They remember it and come back. If they never do, it goes off half an hour after the food was done. A house burning down because of a rule we forgot would not be a story, it would be a bug.
 
 **Try it.** In `HN_Cook.lua` set `Cook.LOOK_MIN = 60`: they look once an hour, and burn dinner.
+
+## Radio 1. A message nobody has to answer
+
+**What we built.** Survivors carry real walkies. You can call, and whoever has a set on that channel, switched on and in reach, hears it. Some answer. Some come. Some listen and say nothing.
+
+**Nobody sends a message "to" anybody.** That was the whole trick. A thing said on the air is one small table: where it was said, on which channel, how far it reaches.
+
+```lua
+if rd.ch ~= m.ch or HN.dist2(o.x, o.y, m.x, m.y) > m.r * m.r then return nil end
+```
+
+Every survivor is asked that one question. So overhearing, being too far off, and the wrong person listening are not features somebody had to write. They are what is left when you do not write "to".
+
+**A battery with no timer.** Nothing counts the battery down. We keep how full it was and when we looked, and work out the rest when somebody asks: `rd.p - (now - rd.at) * Radio.DRAIN * rd.u`. A hundred walkies cost nothing while nobody talks.
+
+**Wrapping.** Reading an item already had one owner, the code for food and bottles. We keep the old function in a local and call it for everything that is not a radio:
+
+```lua
+local read = Carry.readHook
+Carry.readHook = function(item, e) if instanceof(item, "Radio") then ... return end if read ~= nil then return read(item, e) end end
+```
+
+**What went wrong.**
+- Whoever misses somebody goes on calling on the channel the two shared. But they *listened* on 88.0, because the group was gone now that the other was dead. They called for days and could not hear you answer. When somebody asks a question, check that they are still there for the reply.
+- The game remembers the id of every radio line you ever heard, in your save, for good. We nearly filled it with thousands. Our number now travels in another field, which the game reads and forgets.
+- Told the truth about the dead, somebody who was angry with you did not answer at all. True to the sums, and wrong. What a person has been waiting to hear, they answer, whoever says it.
+
+**Try it.** In `HN_Air.lua` set `Air.BASE = 40` and call out: now everybody answers strangers. Then try -20.

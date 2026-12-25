@@ -1,0 +1,43 @@
+# Radio
+
+Written 2026-12-25 at Human Nature v0.3.9, on the branch night/radio. Joe: "I want to start incorporating my NPC overhaul features to the human nature like radio usage and other things". The ideas are from his A-Life NPC Overhaul (its radio plans of November 2026); the code is new. Single player.
+
+**The rule of his that holds it all up:** no fake voices, no scripted callers, no spawned stashes. Every voice is a survivor who is alive, somewhere real, with a real set in their pocket, saying what they really know (or lying about it).
+
+## What the game does (42.23, read from the jar and its scripts)
+
+| | |
+|---|---|
+| Hearing | A set must be on, on the channel, with its volume up. A portable one has to be in your hand (or worn); one that stands in the room or a car just has to be near |
+| Range | The sender's: walkies 750 / 2000 / 4000 / 8000 / 16000 tiles, homemade 1000, man-pack 20000, ham 7500 / 20000 / 6000. Garbled over 90 % of it, and by weather. Nearer than 3 tiles nothing: you hear the person |
+| Channel | Every walkie comes set to 88.0 |
+| Battery | Lasts about 10 days switched on, a military one 5 |
+| Zombies | A set that talks makes noise by itself. Nothing for us to do |
+| Who has one | 3 in 10 of the game's dead police, firemen and ambulance crew wear one. Others lie in houses, shops, stations |
+
+## Stages
+
+| | Stage | What you notice | Runs |
+|---|---|---|---|
+| R1 | **Sets** `HN_Radio` | Survivors pick up walkies and batteries they come across, keep them on, change the battery, leave them on their corpse on the channel they used. A few who had one at work still do | Asked when needed; kept until what they carry changes |
+| R2 | **The air** `HN_Air`, `HN_Come` | You talk; whoever has a set on that channel in range hears it. Some answer, some don't. You can ask who is there, how they are, where they are, call for help, call your people to you. They really walk | On what is said: one pass over everybody. Once a game hour per survivor: one compare without a set. Once a second for those on their way |
+| R3 | **What they know** | The dead they ran into, water and food, who died, what they are short of. News you hear is as good as news told to your face; so is yours to them | On what is said |
+| R4 | **Trust** | Some keep quiet and listen. Some say they have food and mean to rob you. Some give a wrong place. Say where you are, and the wrong one may come. You can lie as well, and be found out | On what is said |
+| R5 | **The window** `HN_RadioUI` | One key. The dial, what was said, who is on, what you can say. No right-click | Drawn while open; twice a second while open |
+| R6 | **The dead man's walkie**, trouble heard live | Take a walkie off a body: those who cared for them go on calling | Once a game hour for those who miss somebody |
+
+## How it fits the rest
+
+- **Living World** (being built in another chat) brings news: `Air.topics` takes more, one table each, as `Chat.topics` does. Travel: `Come.hook` hands a walk over to it.
+- **Groups:** those who live or travel together share a channel of their own (`Radio.channelOf`). `Radio.groupHook` gives a group's.
+- **Talking** stays the mod's own writing (`writing/radio.txt`). Lines by an AI are an add-on's: `Air.wordHook`.
+- **Promises, lies, news** on the air use the same book as face to face (`HN_Word`).
+
+## My picks (Joe's to change; numbers at the top of each file)
+
+- Strangers are on 88.0, the channel the sets come with. People who are together use one of their own, and tell you when they are with you.
+- Both have to reach each other to talk: the weaker set counts. You may hear somebody who can't hear you.
+- A set drains by the game's own rule, on for as long as they carry it (his Overhaul drained only during calls; the game's rule comes first since 2026-12-23).
+- A stranger's voice has no name until they say it.
+- Who comes when called comes on foot, in real time.
+- Jobs that had a walkie: police, fire, park ranger, security: 3 in 10, the game's own share.

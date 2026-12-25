@@ -34,6 +34,7 @@ Folk.NEAR = 8
 Folk.LIKED = 5
 Folk.FRESH = 6 * 1440          -- a death is fresh for so many game minutes
 Folk.GONE_MOST = 5
+Folk.missHook = nil             -- fn(r, rec, close, met) -> true: r does not know yet (HN_Air)
 Folk.WORD = 12                 -- what you say of somebody weighs as much as a tale of this
 
 -- What they saw a third person do: "killed", "stole" or "helped".
@@ -74,7 +75,10 @@ function Folk.died(rec, body)
         if id ~= rec.id then
             local st = HN.RT.walk[id]
             local sees = body ~= nil and st ~= nil and Meet.sees(st, rec.id)
-            if sees or Folk.hears == nil or Folk.hears(r, rec, body) then Folk.learns(r, rec.id, name, sees, st) end
+            -- (radio: those with a set go on calling, and only wonder. The rest learn it when they were there or when word reaches them)
+            local close = Party.kin(r, rec.id) or Bond.trust(r, rec.id) >= Folk.FRIEND and Grudge.goodLevel(r, rec.id) > 0
+            local wonders = not sees and Folk.missHook ~= nil and HN.tryOnce("folk.miss", Folk.missHook, r, rec, close, Meet.met(r, rec.id) ~= nil) == true
+            if not wonders and (sees or Folk.hears == nil or Folk.hears(r, rec, body)) then Folk.learns(r, rec.id, name, sees, st) end
         end
     end
 end
