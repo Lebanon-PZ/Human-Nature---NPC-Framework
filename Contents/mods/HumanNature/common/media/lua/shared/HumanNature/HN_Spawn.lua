@@ -16,10 +16,11 @@
 --                 meet somebody early whatever town you chose. The rest go where the houses are.
 --   who           made as every survivor is (the game's professions, traits and skills; a name; a
 --                 nature; a past from a Knox town: HN_Past).
---   pairs         one household in three or so (Spawn.PAIR) is two: brother or sister (the same
---                 surname), partners, or friends (rec.kin[id] = "sibling", "partner", "friend").
---                 They share the home (HN_House), have known each other for years (HN_Meet) and
---                 trust each other more than strangers ever would (Bond.more). Never three.
+--   together      most live alone or as two; a few households are three or four (Spawn.SIZES).
+--                 Whoever lives together is together for a reason, with one story between them:
+--                 family, friends, people from one workplace, neighbors (HN_Band: what each is
+--                 to the others, where they were when it started, whom they lost). No factions:
+--                 nothing starts bigger than four, and nothing but that story holds them.
 --   supplies      they go through their own house first, by the game's own loot dice, as a far
 --                 survivor goes through any house (HN_Paper): what they have is what it held.
 --   spread out    in slices of Spawn.SLICE_MS ms, ten times a game second, once your own spawn has
@@ -68,8 +69,7 @@ local Places = require "HumanNature/HN_Places"
 local Look = require "HumanNature/HN_Look"
 local Traits = require "HumanNature/HN_Traits"
 local Carry = require "HumanNature/HN_Carry"
-local Meet = require "HumanNature/HN_Meet"
-local Bond = require "HumanNature/HN_Bond"
+local Band = require "HumanNature/HN_Band"
 local Paper = require "HumanNature/HN_Paper"
 local Past = require "HumanNature/HN_Past"
 local Roads = require "HumanNature/HN_Roads"
@@ -91,10 +91,9 @@ Spawn.SLICE_MOST = 6        -- households in one pass at most, however fast they
 Spawn.KEEP = 150            -- tiles from you: nobody is put nearer
 Spawn.NEAR = 900            -- tiles from where you start: "your part of the map"
 Spawn.NEAR_HOUSES = { 2, 2.4, 14 } -- households put there: this many, and one more for every so many of the square root of the people, up to this
-Spawn.PAIR = 0.35           -- of the households, how many are two people
-Spawn.KINDS = { { "sibling", 35 }, { "partner", 40 }, { "friend", 25 } }
-Spawn.KIN = { sibling = 25, partner = 30, friend = 15 } -- trust on top, for good (Bond.more)
-Spawn.KNOWN_DAYS = 400      -- how long a pair have known each other
+Spawn.SIZES = { { 1, 52 }, { 2, 32 }, { 3, 11 }, { 4, 5 } } -- how many live in one household at the start, and how often (in 100)
+Spawn.BANDS = { { "family", 40 }, { "friends", 25 }, { "work", 20 }, { "neighbors", 15 } } -- why those who live together are together
+Spawn.PAIR = 0.35           -- of the arrivals, how many are two people
 Spawn.ROOMS = 16            -- a house with more rooms is no home for one or two
 Spawn.DEAD = 0.7            -- where the map is at its thickest a house is passed over this often
 Spawn.TRIES = 8             -- picks off the building list in one pass; looks at the map's edge in one try
@@ -191,34 +190,12 @@ local function draw(list)
     end
     return list[#list][1]
 end
--- Two who belong together. kind: "sibling", "partner" or "friend".
+-- Two who belong together (an arrival). kind: "family", "friends", "work" or "neighbors".
 function Spawn.pair(a, b, kind, now)
-    a.kin, b.kin = a.kin or {}, b.kin or {}
-    a.kin[b.id], b.kin[a.id] = kind, kind
-    if kind == "sibling" or (kind == "partner" and roll() < 0.6) then b.last = a.last end
-    for _, x in ipairs({ { a, b }, { b, a } }) do -- (they have known each other for years)
-        local m = Meet.face(x[1], x[2].id, now)
-        m.n, m.f = 30, now - Spawn.KNOWN_DAYS * 1440
-    end
     Spawn.count.pairs = Spawn.count.pairs + 1
+    return Band.make({ a, b }, kind, now)
 end
-function Spawn.kin(rec, id) return rec.kin ~= nil and rec.kin[id] or nil end
-
--- Kin trust each other, whatever else has happened between them (on top of the rest: HN_Bond).
-local more = Bond.more
-Bond.more = function(rec, who, now)
-    local v = more ~= nil and more(rec, who, now) or 0
-    local k = rec.kin ~= nil and rec.kin[who] or nil
-    if k ~= nil then v = v + (Spawn.KIN[k] or 0) end
-    return v
-end
--- Somebody who came from outside says so.
-local town = Past.townHook
-Past.townHook = function(rec)
-    if rec.from ~= nil then return rec.from end
-    if town ~= nil then return town(rec) end
-    return nil
-end
+function Spawn.kin(rec, id) return Band.kin(rec, id) end
 
 local function give(rec, t)
     local item = instanceItem(t)
@@ -355,16 +332,20 @@ function Spawn.household(s, now)
     local a = Spawn.person(h.x, h.y, h.z, "start")
     Spawn.settle(a, h, now)
     Spawn.stock(a, h, now, false)
-    local n = 1
-    if s.want - s.made >= 2 and roll() < Spawn.PAIR and HN.House ~= nil then
-        local b = Spawn.person(h.x, h.y, h.z, "start")
-        local id = HN.House.found(a.home, a)
-        HN.House.moveIn(b, id, "love", a.id)
-        b.home.wet, b.home.far = a.home.wet, a.home.far -- (the same house: the same tap, and the same spot still to be looked at)
-        Spawn.pair(a, b, draw(Spawn.KINDS), now)
-        Store.setPos(b, a.x, a.y, a.z)
-        Spawn.stock(b, h, now, true)
-        n = 2
+    -- how many live there: never more than are still wanted, and never more than the house has rooms for
+    local n = HN.House ~= nil and math.min(draw(Spawn.SIZES), s.want - s.made, math.max(1, h.n)) or 1
+    if n > 1 then
+        local all, id = { a }, HN.House.found(a.home, a)
+        for i = 2, n do
+            local b = Spawn.person(h.x, h.y, h.z, "start")
+            HN.House.moveIn(b, id, "love", a.id)
+            b.home.wet, b.home.far = a.home.wet, a.home.far -- (the same house: the same tap, and the same spot still to be looked at)
+            Store.setPos(b, a.x, a.y, a.z)
+            Spawn.stock(b, h, now, true)
+            all[i] = b
+        end
+        Band.make(all, draw(Spawn.BANDS), now)
+        Spawn.count.pairs = Spawn.count.pairs + 1
     end
     s.houses = (s.houses or 0) + 1
     if wantNear then s.near = (s.near or 0) + 1 end
@@ -486,8 +467,8 @@ function Spawn.arrive(now)
     local n = 1
     if roll() < Spawn.PAIR and HN.Party ~= nil then
         local b = Spawn.person(x, y, 0, "came")
-        local kind = draw(Spawn.KINDS)
-        b.from = (kind ~= "friend" or roll() < 0.6) and a.from or oneOf(Spawn.OUTSIDE)
+        local kind = draw(Spawn.BANDS)
+        b.from = (kind == "family" or kind == "neighbors" or roll() < 0.6) and a.from or oneOf(Spawn.OUTSIDE)
         Spawn.kit(b)
         Spawn.pair(a, b, kind, now)
         HN.Party.join(b, a.id, "love")

@@ -1,0 +1,131 @@
+# Who the people they live or travel with are to them, and how they came to be together.
+# (HN_Band.lua; spawning-plan.md S6.) Joe, 2026-12-25: "Groups should have a backstory, and a reason
+# why they are together at spawn. Like family, coworkers, friends, whatever. They can talk about it."
+#
+# {mates}     the others, with what they are: "My sister Anna and my cousin Tom", or just "Tom".
+#             It starts with a capital, so where it can be more than a name it opens the sentence
+# {bandat}    where they were when it started: "at a cookout", "at the diner"
+# {bandlost}  whom they lost together: "our mother, Ruth"
+# {metago}    when two who came together later first met: "5 days ago", "yesterday"
+family kin
+
+thread together
+  ask   Who are they to you?
+  when  band.has
+  press 4
+  again 2 days
+  step start
+    they alone if band.alone and not band.met
+    they family if band.family
+    they friends if band.friends
+    they work if band.work
+    they neighbors if band.neighbors
+    they saved if band.saved
+    they treated if band.treated
+    they fed if band.fed
+    they beside if band.beside
+    they met
+    pick where if not band.met and not band.alone : Where were you when it started?
+    pick lost if band.lost and not band.met : Did you lose anybody?
+  step where
+    they where
+    pick lost if band.lost : Did you lose anybody?
+  step lost
+    they lost
+
+words family own
+  rough  {mates}. Family. We were {bandat} when it started.
+  rough  {mates}. Blood. Don't ask me to choose between them and you.
+  plain  {mates}. We're family. We were {bandat} when it began.
+  plain  {mates}. We were {bandat} that day, and we stayed together.
+  sweet  {mates}. We were {bandat} when it happened. We held on.
+  sweet  {mates}. Family. I don't know what I'd do alone.
+
+words friends own
+  rough  {mates}. Friends since before. We were {bandat} when it hit.
+  rough  {mates}. I've known them for years. They've seen me at my worst.
+  plain  {mates}. Old friends. We were {bandat} that day.
+  plain  {mates}. We go back years. We just never split up.
+  sweet  {mates}! We were {bandat} when it started. Can you imagine?
+  sweet  {mates}. We go back to school. They put up with me.
+
+words work own
+  rough  {mates}. From work. We were {bandat} when it started.
+  rough  {mates}. From work. I never liked them much. Still here, though.
+  plain  We worked together, {mates} and me. We were {bandat} that day.
+  plain  {mates}. From work. We walked out together and kept walking.
+  sweet  {mates}. From work! We were {bandat}. Nobody else got out.
+  sweet  {mates}. We only knew each other from work. Funny, isn't it?
+
+words neighbors own
+  rough  {mates}. Same street. We were {bandat} when it started.
+  rough  {mates}. We barely spoke before. Now we share a roof.
+  plain  {mates}. Same street. We were {bandat} that day.
+  plain  {mates}. From my street. We boarded up one house together.
+  sweet  {mates}. From my street. I used to wave over the fence.
+  sweet  {mates}. We lived side by side. Now we're all we have.
+
+words alone own
+  rough  They're dead. All of them. Don't ask.
+  rough  I had people. The dead got every one.
+  plain  There were more of us. I'm what's left.
+  plain  I wasn't alone when this began. I am now.
+  sweet  I had people. I don't any more.
+  sweet  They're all gone. I still talk to them.
+
+words where own
+  rough  We were {bandat}. Then the screaming started.
+  rough  We were {bandat}. Nothing special, and then all of it.
+  plain  We were {bandat}. We heard it on the radio first.
+  plain  We were {bandat}. By night the roads were jammed.
+  sweet  We were {bandat}. It was such a nice day.
+  sweet  We were {bandat}. I thought it was a joke at first.
+
+words lost own
+  rough  We lost {bandlost}. That's all I'll say.
+  rough  We lost {bandlost}. We don't talk about it.
+  plain  We lost {bandlost}. In the first week.
+  plain  We lost {bandlost}. We couldn't go back.
+  sweet  We lost {bandlost}. I still set a place sometimes.
+  sweet  We lost {bandlost}. I think about it every night.
+
+# People who came together later: what really happened between them.
+words saved own
+  rough  {mates} killed one that had me. I owe them. We met {metago}.
+  rough  One had me by the arm. {mates} dropped it. We met {metago}.
+  plain  {mates} pulled one of the dead off me. We met {metago}.
+  plain  I was done for. {mates} got me out. We met {metago}.
+  sweet  {mates} saved my life. We met {metago}. I'd be dead otherwise.
+  sweet  I'd be one of them without {mates}. We met {metago}.
+
+words treated own
+  rough  {mates} patched me up. Didn't have to. We met {metago}.
+  rough  I was bleeding. {mates} sewed me shut. We met {metago}.
+  plain  I was hurt and {mates} treated me. We met {metago}.
+  plain  {mates} dressed my wound for nothing. We met {metago}.
+  sweet  {mates} looked after me when I was hurt. We met {metago}.
+  sweet  I was hurt. {mates} sat up with me all night. We met {metago}.
+
+words fed own
+  rough  I had nothing. {mates} fed me. We met {metago}.
+  rough  {mates} had food and gave me half. We met {metago}.
+  plain  I had nothing. {mates} shared their food. We met {metago}.
+  plain  {mates} fed me when I was starving. We met {metago}.
+  sweet  {mates} gave me food when I was starving. We met {metago}.
+  sweet  I hadn't eaten in days. {mates} fed me. We met {metago}.
+
+words beside own
+  rough  {mates} and me fought the dead side by side. We met {metago}.
+  rough  We were cornered. {mates} didn't run. We met {metago}.
+  plain  {mates} and I fought them off together. We met {metago}.
+  plain  {mates} stood with me in a fight. We met {metago}.
+  sweet  We fought them off together, {mates} and me. We met {metago}.
+  sweet  {mates} stayed and fought beside me. We met {metago}.
+
+words met own
+  rough  {mates}. We met {metago}. It works. So far.
+  rough  {mates}. Met {metago}. Two is better than one.
+  plain  We met {metago}, {mates} and me. We get along.
+  plain  {mates}. We met {metago} and stayed together.
+  sweet  {mates}. We only met {metago}. It feels longer.
+  sweet  {mates}. We met {metago}. I'm so glad we did.

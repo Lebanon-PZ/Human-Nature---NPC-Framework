@@ -22,6 +22,7 @@ Until now survivors only came from the test menu. A player who installed the mod
 | S3 | Balance, and two sandbox options | built |
 | S4 | In-game tests: World self-test, Spawn test, Journey test, Month test | built |
 | S5 | Presets, a number of your own, and a world of 1,500 that costs no more per person | built |
+| S6 | Together for a reason: groups of up to four with one story, and they can tell it | built |
 
 All in `HN_Spawn.lua` (rules), `HN_SpawnTest.lua` (tests).
 
@@ -31,7 +32,7 @@ All in `HN_Spawn.lua` (rules), `HN_SpawnTest.lua` (tests).
 - **Which house:** one the game calls a home, with a bedroom, that nobody lives in, that you have not been in, and that is not loaded. Not within 150 tiles of where you start. Where the dead are thick, less often: fewer people lasted there.
 - **Near you:** a few households are put in your own part of the map (150 to 900 tiles from where you start), so that you meet somebody in the first week: 4 in a desolate world, 7 in a lived-in one, 14 at most. They are made first. The rest are anywhere on the map. (His to change: `Spawn.NEAR_HOUSES`.)
 - **Who:** made as every survivor is: the game's own professions, traits and skills, a name, a nature, a past from a Knox town.
-- **Pairs:** about one household in three is two people: brother or sister (same surname), partners, or friends. They live together, know each other well and trust each other. Never more than two.
+- **Together for a reason** (S6; Joe, 2026-12-25: "Groups should have a backstory, and a reason why they are together at spawn. Like family, coworkers, friends, whatever. They can talk about it"): about half the households are one person, a third are two, and a few are three or four. Whoever lives together is family, friends, people from one workplace, or neighbors. Never more than four, and no factions.
 - **Supplies:** they go through their own house first, by the game's own loot dice, exactly as a far survivor goes through any house. So what they have is what such a house holds. What they can spare goes in their larder.
 - **Not all at once:** in slices of 2 thousandths of a second, ten times a second, after your spawn has settled (Spawn Selector). 200 people are there within seconds, 1,500 within a few minutes; there is no freeze at the start.
 - **Once:** how many were made is in the save. Loading the world again makes nobody twice.
@@ -82,3 +83,13 @@ Joe wants a stress test with 1,500 people. Three things grew faster than the num
 - 2026-12-25: two readers who had not written it went through the code. Fixed from what they proved: the edge of the map (the game's bounds are -250 to 250 cells whatever the map; newcomers would have been made 64,000 tiles out, where nobody could ever meet them); "your part of the map" (the game's building lookup reads the whole map's size where it should read the box's, so a wide box came back with only its north-west corner); newcomers due at the wrong hour (the world's age counts from seven in the morning); the second of a pair without the home's tap; one failure ending the start for good; the Month test leaving things in the save.
 - 2026-12-25, later: presets and a number of your own; the start in slices; the three things that grew faster than the people; `tests/test_scale.lua`; the World of N buttons.
 - 2026-12-25, evening: first run in the game, by itself: World self-test, Spawn test, Journey test, Month test and World of 300 all PASS, no errors. What it showed is in `MORNING-spawning.md`. Fixed from it: the way in is the best of eight spots on the edge (only one in twelve has a road inward), the edge never lies off the map, and two names that were set before they were declared (the map's size was never forgotten between worlds).
+
+### S6. Together for a reason (`HN_Band.lua`, `writing/kin.txt`)
+
+- **One story each group:** why they are together, where they were when it started, the town they share (family and neighbors), and whom they lost together. Kept once in the save; each member tells it in their own voice, always the same way.
+- **What each is to each:** sister, brother, cousin, wife, husband, friend, neighbor, or just somebody from work. A family has one surname.
+- **It matters:** they trust each other for good, by how near they are: partners and family most, then friends, then neighbors, then people from work. Everything that reads trust follows by itself: who shares food, who comes along when a household flees, who moves out after a quarrel. So a family holds through a week that parts people who only worked together.
+- **Later groups** get no written story. Theirs is what happened: when they met, and what the other did that counts most (killed one of the dead that had them, treated them, fed them, fought beside them).
+- **In talk:** "Who are they to you?", then "Where were you when it started?" and "Did you lose anybody?". 72 lines in three voices.
+
+- 2026-12-25, night: S6 built on Joe's word. Where it touches other branches: `tools/talk.lua` (one more file in two lists), `HN_Runtime.lua` (one line that loads `HN_Band`), the two built talk files (run `lua5.1 tools/talk.lua` after joining), and `rec.kin`, which Groups (recruiting, merging) and Radio (missing people) could read to know who belongs to whom.

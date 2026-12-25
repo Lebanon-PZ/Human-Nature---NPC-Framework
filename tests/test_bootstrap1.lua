@@ -1132,7 +1132,7 @@ local function startSession()
     package.loaded["HumanNature/HN_Chat"] = nil -- (v0.2.116: talking to each other)
     package.loaded["HumanNature/HN_Trade"] = nil -- (v0.2.117: swapping)
     package.loaded["HumanNature/HN_Word"], package.loaded["HumanNature/HN_Press"], package.loaded["HumanNature/HN_WalkUp"] = nil, nil, nil
-    for _, m in ipairs({ "Manner", "Flow", "Gab", "Past", "Folk", "Moment", "Mood", "FarFolk", "Social", "Radio", "Come", "Air", "Fame", "LastWords" }) do package.loaded["HumanNature/HN_" .. m] = nil end -- (v0.2.118)
+    for _, m in ipairs({ "Manner", "Flow", "Gab", "Past", "Folk", "Moment", "Mood", "FarFolk", "Social", "Radio", "Come", "Air", "Fame", "LastWords", "Band" }) do package.loaded["HumanNature/HN_" .. m] = nil end -- (v0.2.118)
     package.loaded["HumanNature/HN_Stance"] = nil -- (v0.2.107: sizing someone up)
     package.loaded["HumanNature/HN_Meet"] = nil -- (v0.2.106: survivors see each other)
     package.loaded["HumanNature/HN_Ill"] = nil -- (v0.2.102: being ill)

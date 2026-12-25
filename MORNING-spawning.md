@@ -42,14 +42,45 @@ Three ways count: people say it, the world shows it, the screen shows it.
 | Thing | People say it | The world shows it | The screen shows it |
 | --- | --- | --- | --- |
 | People living in houses at the start | They tell where they are from, when they open up to you (a Knox town) | You walk into a town and somebody lives there: a person at home, shut doors at night, their food in one cupboard and the rest of the house four fifths empty | Nothing. Only a console line says the world was filled |
-| Pairs | **Nothing yet.** No line says "my sister" or "my wife" | Two people in one house, same surname for a brother and sister, who stick up for each other | Their names over their heads, if you know them |
+| People who are together | Ask "Who are they to you?": "My sister Anna and my cousin Tom. Family. We were at a family cookout when it started." Then where they were, and whom they lost | Two to four people in one house, one surname in a family, who stick up for each other | The talk window |
 | Newcomers | They say the town they come from, outside Knox County | Somebody walking the road inward, alone or two together, with a pack | Nothing |
 | Travel | **Nothing yet** from the travellers themselves | People on the road; an empty house where somebody lived; a note on the floor saying who left, why and which way | The note is a sheet of paper you can read |
 | The dead far away, deaths | **Nothing yet** in talk | A corpse in their clothes with their things; a walker in the clothes of somebody you knew; a camp of empty tins | Nothing |
 | News | Survivors pass it to each other over the radio (the Radio chat's part uses it). Whether you hear that in the radio window I have not checked. Face to face: **nothing yet** | See above | Perhaps the radio window: not checked |
 | A fuller or emptier world (presets) | | How many people you meet | The sandbox page, with an explanation for each choice |
 
-**The gaps, plainly:** nobody tells you their news face to face, nobody says what the person they live with is to them, and a traveller cannot tell you where they are going or why. The words exist (`News.lines`, `rec.kin`, `rec.tv.why`); the talk does not use them yet. That is the talk's side (UI and Interaction), and I did not build screens of my own.
+**The gaps, plainly:** nobody tells you their news face to face, and a traveller cannot tell you where they are going or why. (Who the people they live with are to them: built since, see below.) The words exist (`News.lines`, `rec.kin`, `rec.tv.why`); the talk does not use them yet. That is the talk's side (UI and Interaction), and I did not build screens of my own.
+
+## Together for a reason (built 2026-12-25, night)
+
+Joe: "Groups should have a backstory, and a reason why they are together at spawn. Like family, coworkers, friends, whatever. They can talk about it."
+
+- **At the start:** of 100 households about 52 are one person, 32 two, 11 three and 5 four. Whoever lives together is family (4 in 10), friends, people from one workplace, or neighbors. No factions, nothing bigger than four.
+- **One story between them:** where they were when it started, the town they share, whom they lost. Each tells it in their own voice.
+- **It counts:** family and partners trust each other most, then friends, neighbors, people from work. Sharing food, coming along, moving out after a quarrel all go by trust, so a family holds where workmates part.
+- **Later groups** tell what happened: when they met and what the other did for them.
+- **Not run in the game yet.** At the desk: 28 checks, 13 deliberate breaks all caught, and the talk tool says all 473 threads are sound.
+
+Sample lines (names filled in):
+
+| Who | Voice | Line |
+| --- | --- | --- |
+| Family | rough | My sister Anna and my cousin Tom. Family. We were at a family cookout when it started. |
+| Family | sweet | My sister Anna and my cousin Tom. Family. I don't know what I'd do alone. |
+| Friends | rough | My friend Dale. Friends since before. We were at a ball game when it hit. |
+| From work | rough | Carla and Pete. From work. I never liked them much. Still here, though. |
+| From work | sweet | Carla and Pete. We only knew each other from work. Funny, isn't it? |
+| Neighbors | sweet | My neighbor Earl. We lived side by side. Now we're all we have. |
+| Where | plain | We were at the diner. We heard it on the radio first. |
+| Lost | sweet | We lost our mother, Ruth. I still set a place sometimes. |
+| Met later | rough | Dale killed one that had me. I owe them. We met 5 days ago. |
+| Met later | sweet | I was hurt. Carla sat up with me all night. We met yesterday. |
+| Met later | rough | Anna. We met today. It works. So far. |
+| The last one left | sweet | They're all gone. I still talk to them. |
+
+**Where this touches other branches:** `tools/talk.lua` (my file added to two lists), one line in `HN_Runtime.lua`, and the two built talk files, which must be rebuilt after joining (`lua5.1 tools/talk.lua`). Groups (recruiting, merging) and Radio (missing people) add their own writing files, so the words do not collide; they could read `rec.kin` and the shared story to know who belongs to whom. I did not look further into their branches than which files they change.
+
+**Built on the other chat's word:** "family stays through hunger, coworkers may split" and "later groups tell what really happened" came to me as part of an offer Joe answered with "Yes, build all four". I could not see the offer itself. If that is not what he meant, both are small to take out.
 
 ## What a big world costs (desk, plain Lua: only the columns against each other mean anything)
 

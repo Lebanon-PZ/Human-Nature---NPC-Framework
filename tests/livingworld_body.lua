@@ -102,7 +102,7 @@ function LW.session()
     local root = ModData.getOrCreate("HumanNature")
     for k in pairs(root) do root[k] = nil end
     local HN = startSession()
-    for _, m in ipairs({ "Roads", "News", "Trace", "Happen", "Travel", "World", "Spawn" }) do
+    for _, m in ipairs({ "Roads", "News", "Trace", "Happen", "Travel", "World", "Band", "Spawn" }) do
         package.loaded["HumanNature/HN_" .. m] = nil
         local f = io.open(LUA .. "/shared/HumanNature/HN_" .. m .. ".lua", "r")
         if f ~= nil then

@@ -50,7 +50,7 @@ end
 ---------------------------------------------------------------------------
 do
     local bad = {}
-    for _, f in ipairs({ "shared/HumanNature/HN_Spawn", "client/HumanNature/HN_SpawnTest" }) do
+    for _, f in ipairs({ "shared/HumanNature/HN_Spawn", "shared/HumanNature/HN_Band", "client/HumanNature/HN_SpawnTest" }) do
         local h = io.open(LUA .. "/" .. f .. ".lua", "r")
         if h ~= nil then
             local n = 0
@@ -69,7 +69,7 @@ do
     -- different thing from the one that function sets (that slip left the map's size never reset)
     local stray, looked = {}, 0
     for _, f in ipairs({ "shared/HumanNature/HN_Roads", "shared/HumanNature/HN_News", "shared/HumanNature/HN_Happen", "shared/HumanNature/HN_Travel", "shared/HumanNature/HN_Trace",
-            "shared/HumanNature/HN_World", "shared/HumanNature/HN_Spawn", "shared/HumanNature/HN_Needs", "shared/HumanNature/HN_FarFolk", "client/HumanNature/HN_SpawnTest" }) do
+            "shared/HumanNature/HN_World", "shared/HumanNature/HN_Spawn", "shared/HumanNature/HN_Band", "shared/HumanNature/HN_Needs", "shared/HumanNature/HN_FarFolk", "client/HumanNature/HN_SpawnTest" }) do
         local p = io.popen('C:\\lua51\\luac5.1.exe -l -o NUL "' .. string.gsub(LUA .. "/" .. f .. ".lua", "/", "\\") .. '" 2>&1')
         if p ~= nil then
             for line in p:lines() do
@@ -80,7 +80,7 @@ do
             p:close()
         end
     end
-    H.expect(looked == 10, "the ten files were read for names never declared (" .. looked .. ")")
+    H.expect(looked == 11, "the eleven files were read for names never declared (" .. looked .. ")")
     H.expect(#stray == 0, "none of them sets a name it never declared (" .. table.concat(stray, ", ") .. ")")
     -- the options exist, with words for every choice
     local opt = io.open("Contents/mods/HumanNature/common/media/sandbox-options.txt", "r"):read("*a")
@@ -117,7 +117,7 @@ do
     local HN = LW.session()
     local Sp, S, B = HN.Spawn, HN.Store, HN.Bond
     HN.Home.ON = true
-    Sp.rollHook = LW.lcg(3)
+    Sp.rollHook = LW.lcg(3) HN.Band.rollHook = Sp.rollHook
     local realRand = ZombRand
     ZombRand = function(n) return math.floor(Sp.rollHook() * (n or 1)) end
 
@@ -164,7 +164,9 @@ do
     H.expect(Sp.fit(byId.far5, 20000, 20000) == nil, "nor one somebody lives in")
     local sis = Sp.person(60200, 60000, 0, "start")
     sis.last, lodger.last = "Aaa", "Bbb"
-    Sp.pair(lodger, sis, "sibling", HN.Places.now())
+    HN.Band.rollHook = function() return 0.6 end
+    Sp.pair(lodger, sis, "family", HN.Places.now())
+    HN.Band.rollHook = Sp.rollHook
     H.expect(sis.last == "Bbb" and Sp.kin(sis, lodger.id) == "sibling", "a brother and a sister have one surname")
     S.remove(lodger.id)
     S.remove(sis.id)
@@ -206,10 +208,10 @@ do
     H.expect(tooNear == 0 and loadedSpot == 0, "nobody within " .. Sp.KEEP .. " tiles of you, nobody on loaded ground")
     local crowded = 0
     for b, n in pairs(byHouse) do
-        if n > 2 then crowded = crowded + 1 end
-        if n == 2 then pairs2 = pairs2 + 1 end
+        if n > 4 then crowded = crowded + 1 end
+        if n >= 2 then pairs2 = pairs2 + 1 end
     end
-    H.expect(crowded == 0, "never more than two in a house")
+    H.expect(crowded == 0, "never more than four in a house")
     H.expect(s.near == Sp.nearFor(12) and nearYou >= s.near, "a few households in your own part of the map, and really there: within " .. Sp.NEAR .. " tiles of where you started (" .. s.near .. " of " .. s.houses .. " households, " .. nearYou .. " people)")
     -- the houses of a wide box, whatever the game makes of its width
     local box = Sp.buildingsIn(getWorld():getMetaGrid(), 19100, 19100, 1800, 1800)
@@ -222,7 +224,7 @@ do
     Sp.TRIES = 400
     H.expect(not cornerIn and Sp.pick(20000, 20000, 20000, 20000) == nil and Sp.pick(20000, 20000) ~= nil, "your part of the map is a circle round where you started: a house in the corner of the box is not in it")
     Sp.TRIES, Sp.fitHook = realTries, only
-    H.expect(pairs2 >= 1 and pairs2 == Sp.count.pairs, "some are pairs (" .. pairs2 .. " of " .. s.houses .. " households)")
+    H.expect(pairs2 >= 1 and pairs2 == Sp.count.pairs, "some live together (" .. pairs2 .. " of " .. s.houses .. " households)")
 
     -- who they are
     local noNature, noName = 0, 0
@@ -240,7 +242,7 @@ do
     H.expect(a.home.wet == true and b.home.wet == true and a.home.far == true and b.home.far == true, "and it is the same home for both: the tap is there for the second as for the first")
     local stranger = nil
     for _, r in ipairs(list) do if r ~= a and r ~= b and stranger == nil then stranger = r end end
-    H.expect(B.trust(a, b.id) >= B.trust(a, stranger.id) + Sp.KIN.friend and B.trust(b, a.id) >= B.trust(b, stranger.id) + Sp.KIN.friend, "and trust each other far more than a stranger")
+    H.expect(B.trust(a, b.id) >= B.trust(a, stranger.id) + HN.Band.TRUST.coworker and B.trust(b, a.id) >= B.trust(b, stranger.id) + HN.Band.TRUST.coworker, "and trust each other more than a stranger")
     H.expect(HN.Meet.met(a, b.id) ~= nil and HN.Meet.met(a, b.id).n >= 30, "they have known each other for years")
     local sib = 0
     for _, r in ipairs(list) do
@@ -270,7 +272,7 @@ do
     -- the save knows: loading the world again makes nobody twice
     startSession()
     HN = HumanNature
-    for _, m in ipairs({ "Roads", "News", "Trace", "Happen", "Travel", "World", "Spawn" }) do package.loaded["HumanNature/HN_" .. m] = nil require("HumanNature/HN_" .. m) end
+    for _, m in ipairs({ "Roads", "News", "Trace", "Happen", "Travel", "World", "Band", "Spawn" }) do package.loaded["HumanNature/HN_" .. m] = nil require("HumanNature/HN_" .. m) end
     Sp, S = HN.Spawn, HN.Store
     nowMs = nowMs + 60000
     for _ = 1, 30 do nowMs = nowMs + 1000 Sp.startStep() end
@@ -291,7 +293,7 @@ do
     LW.street("far", 60000, 60000, 40)
     local HN = LW.session()
     local Sp, S = HN.Spawn, HN.Store
-    Sp.rollHook = LW.lcg(11)
+    Sp.rollHook = LW.lcg(11) HN.Band.rollHook = Sp.rollHook
 
     -- saved part way: it goes on to the number, not past it
     setPeople(12)
@@ -305,9 +307,9 @@ do
     H.expect(part >= 3 and part < 12 and not Sp.state().done, "part way through (" .. part .. " of 12)")
     startSession()
     HN = HumanNature
-    for _, m in ipairs({ "Roads", "News", "Trace", "Happen", "Travel", "World", "Spawn" }) do package.loaded["HumanNature/HN_" .. m] = nil require("HumanNature/HN_" .. m) end
+    for _, m in ipairs({ "Roads", "News", "Trace", "Happen", "Travel", "World", "Band", "Spawn" }) do package.loaded["HumanNature/HN_" .. m] = nil require("HumanNature/HN_" .. m) end
     Sp, S = HN.Spawn, HN.Store
-    Sp.rollHook = LW.lcg(12)
+    Sp.rollHook = LW.lcg(12) HN.Band.rollHook = Sp.rollHook
     nowMs = nowMs + 60000
     runStart(HN)
     H.expect(S.count() == 12 and Sp.state().done and Sp.state().made == 12, "saved and loaded in the middle: it goes on to 12, and stops there (" .. S.count() .. ")")
@@ -316,15 +318,15 @@ do
     -- the last place is one person's, not a pair's
     HN = LW.session()
     Sp, S = HN.Spawn, HN.Store
-    local realPair = Sp.PAIR
-    Sp.PAIR = 1
-    Sp.rollHook = LW.lcg(31)
+    local realSizes = Sp.SIZES
+    Sp.SIZES = { { 2, 100 } }
+    Sp.rollHook = LW.lcg(31) HN.Band.rollHook = Sp.rollHook
     setPeople(3)
     Sp.startStep()
     nowMs = nowMs + Sp.WAIT_MS + 1000
     runStart(HN)
     H.expect(S.count() == 3 and Sp.state().made == 3, "every household a pair, and three wanted: two and one, not four")
-    Sp.PAIR = realPair
+    Sp.SIZES = realSizes
 
     -- none chosen
     HN = LW.session()
@@ -340,7 +342,7 @@ do
     LW.street("shop", 60000, 60000, 20, { "grocery" })
     HN = LW.session()
     Sp, S = HN.Spawn, HN.Store
-    Sp.rollHook = LW.lcg(13)
+    Sp.rollHook = LW.lcg(13) HN.Band.rollHook = Sp.rollHook
     setPeople(25)
     nowMs = nowMs + Sp.WAIT_MS + 1000
     H.clear()
@@ -362,7 +364,7 @@ do
     LW.street("far", 60000, 60000, 40)
     LW.world()
     Sp.reset() -- (the world is loaded again, and this time the game answers)
-    Sp.rollHook = LW.lcg(15)
+    Sp.rollHook = LW.lcg(15) HN.Band.rollHook = Sp.rollHook
     Sp.startStep()
     nowMs = nowMs + Sp.WAIT_MS + 1000
     runStart(HN)
@@ -387,7 +389,7 @@ do
     SandboxVars.Zombies = 4
     HN = LW.session()
     Sp, S = HN.Spawn, HN.Store
-    Sp.rollHook = LW.lcg(14)
+    Sp.rollHook = LW.lcg(14) HN.Band.rollHook = Sp.rollHook
     setPeople(90)
     nowMs = nowMs + Sp.WAIT_MS + 1000
     runStart(HN, 500)
@@ -395,8 +397,8 @@ do
     for _, r in pairs(S.records()) do if r.x >= 69900 then inThick = inThick + 1 end end
     local perHouse, crowded = {}, 0
     for _, r in pairs(S.records()) do perHouse[r.home.b] = (perHouse[r.home.b] or 0) + 1 end
-    for _, n in pairs(perHouse) do if n > 2 then crowded = crowded + 1 end end
-    H.expect(crowded == 0, "90 people on 200 houses: still never more than two in one")
+    for _, n in pairs(perHouse) do if n > 4 then crowded = crowded + 1 end end
+    H.expect(crowded == 0, "90 people on 200 houses: still never more than four in one")
     H.expect(S.count() == 90 and inThick > 0 and inThick < 90 * 0.35, "half the houses stand where the dead are thick, but far fewer than half the people live there (" .. inThick .. " of 90)")
     SandboxVars.Zombies = realZ
     setPeople(nil)
@@ -507,7 +509,7 @@ do
     -- two together; and once the one who leads has a home, both live there
     Sp.reset()
     Sp.PAIR = 1
-    Sp.rollHook = LW.lcg(21)
+    Sp.rollHook = LW.lcg(21) HN.Band.rollHook = Sp.rollHook
     local n = 0
     for _ = 1, 20 do
         n = Sp.arrive(now)
@@ -564,7 +566,7 @@ do
     Sp.hour()
     H.expect(#s.due == 1 and S.count() == 0, "not before their hour; and the day is weighed once")
     at(due / 60 + 0.5)
-    Sp.rollHook = LW.lcg(5)
+    Sp.rollHook = LW.lcg(5) HN.Band.rollHook = Sp.rollHook
     for _ = 1, 6 do if S.count() == 0 then Sp.hour() at(worldHours + 1) end end
     H.expect(s.due == nil and S.count() == 1, "at their hour they arrive (or the next, if the spot looked at would not do)")
     -- dice over the chance: nobody
@@ -636,7 +638,7 @@ do
     at(s.due[1] / 60 + 0.5)
     local realKeep = Sp.EDGE_KEEP
     Sp.EDGE_KEEP = 100000
-    Sp.rollHook = LW.lcg(9)
+    Sp.rollHook = LW.lcg(9) HN.Band.rollHook = Sp.rollHook
     Sp.hour()
     H.expect(S.count() == 0 and s.miss == 1 and #s.due == 1, "no way in found this hour: they wait")
     Sp.EDGE_KEEP = realKeep
@@ -821,7 +823,7 @@ do
     LW.street("far", 60000, 60000, 200)
     local HN = LW.session()
     local Sp, S, Nd, Fa = HN.Spawn, HN.Store, HN.Needs, HN.FarFolk
-    Sp.rollHook = LW.lcg(61)
+    Sp.rollHook = LW.lcg(61) HN.Band.rollHook = Sp.rollHook
 
     -- a world of a chosen size, whatever the options say, even after the start is over
     setPeople(nil, 1)
@@ -919,6 +921,125 @@ do
     H.expect(met == 1, "the next hour they do")
     ZombRand, Fa.meet, HN.Needs.asleep, timeOfDay = realRand, realMeet, realFree, nil
     Sp.rollHook = nil
+end
+
+---------------------------------------------------------------------------
+-- 7. Together for a reason (HN_Band): one story between them, and it counts
+---------------------------------------------------------------------------
+do
+    worldHours, timeOfDay = 40 * 24 + 12, nil
+    placePlayer(20000.5, 20000.5)
+    LW.clear()
+    LW.world()
+    LW.street("far", 60000, 60000, 200)
+    local HN = LW.session()
+    local Sp, S, Bd, B, Th, G = HN.Spawn, HN.Store, HN.Band, HN.Bond, HN.Thread, HN.Grudge
+    local now = HN.Places.now()
+    local function who(female, last)
+        local r = Sp.person(60000, 60000, 0, "start")
+        r.female, r.last = female, last
+        return r
+    end
+    local function ctx(rec) return { rec = rec, min = now } end
+    local x = who(false, "Stone") -- (a stranger to all of them)
+
+    -- a family of three
+    Bd.rollHook = function() return 0.6 end
+    local a, b, c = who(true, "Hale"), who(false, "Reed"), who(true, "Lowe")
+    local st, id = Bd.make({ a, b, c }, "family", now)
+    H.expect(a.band == id and b.band == id and c.band == id and Bd.of(b) == st and st.k == "family", "three of a family: one story between them")
+    H.expect(b.last == "Hale" and c.last == "Hale", "one surname")
+    H.expect(Bd.kin(a, b.id) == "sibling" and Bd.kin(b, a.id) == "sibling" and Bd.kin(c, b.id) == "sibling", "each knows what the others are to them")
+    local at = false
+    for _, w in ipairs(Bd.AT.family) do if st.at == w then at = true end end
+    H.expect(at and st.town ~= nil and HN.Past.town(a) == st.town and HN.Past.town(b) == st.town and HN.Past.town(c) == st.town, "where they were when it started, and one home town for all of them (" .. tostring(st.at) .. ", " .. tostring(st.town) .. ")")
+    H.expect(st.lost ~= nil and type(st.lost.n) == "string" and st.lost.w ~= nil, "and somebody they lost together (" .. tostring(st.lost and st.lost.w) .. ")")
+    H.expect(HN.Meet.met(a, c.id).n == 30 and HN.Meet.met(c, a.id).f < now - 1000 * 1440, "they have known each other all their lives")
+    local fam = B.trust(a, b.id) - B.trust(a, x.id)
+    H.expect(fam >= Bd.TRUST.sibling, "family trust each other far beyond a stranger (" .. math.floor(fam) .. " more)")
+    -- a man and a woman of one family, two of them, on other dice: husband and wife
+    Bd.rollHook = function() return 0.3 end
+    local h, w = who(false, "Burke"), who(true, "Nash")
+    Bd.make({ h, w }, "family", now)
+    H.expect(Bd.kin(h, w.id) == "partner" and w.last == "Burke", "two of a family, a man and a woman: often husband and wife")
+    Bd.rollHook = function() return 0.6 end
+    -- people from one workplace
+    local d, e = who(false, "Park"), who(true, "Voss")
+    local sw = Bd.make({ d, e }, "work", now)
+    local work = B.trust(d, e.id) - B.trust(d, x.id)
+    H.expect(Bd.kin(d, e.id) == "coworker" and e.last == "Voss" and sw.town == nil, "two from one workplace: no shared name, no shared town")
+    H.expect(work >= Bd.TRUST.coworker and work < fam - 10, "they trust each other some, and a good deal less than family does (" .. math.floor(work) .. " against " .. math.floor(fam) .. ")")
+    local f1, f2 = who(true, "Ames"), who(true, "Cole")
+    Bd.make({ f1, f2 }, "friends", now)
+    local n1, n2 = who(false, "Dunn"), who(false, "Frey")
+    local sn = Bd.make({ n1, n2 }, "neighbors", now)
+    H.expect(Bd.kin(f1, f2.id) == "friend" and Bd.kin(n1, n2.id) == "neighbor" and sn.town ~= nil and HN.Past.town(n2) == sn.town, "friends are friends; neighbors are from one town")
+    local order = B.trust(f1, f2.id) - B.trust(f1, x.id) > B.trust(n1, n2.id) - B.trust(n1, x.id) and B.trust(n1, n2.id) - B.trust(n1, x.id) > work
+    H.expect(order, "by how near they are: family, then friends, then neighbors, then people from work")
+
+    -- they can talk about it
+    local F, Sl = Th.facts, Th.slots
+    H.expect(F["band.has"](ctx(a)) and F["band.family"](ctx(a)) and not F["band.work"](ctx(a)) and not F["band.met"](ctx(a)) and F["band.lost"](ctx(a)), "the talk knows a family from the rest")
+    H.expect(F["band.work"](ctx(d)) and F["band.friends"](ctx(f1)) and F["band.neighbors"](ctx(n1)), "and each kind")
+    H.expect(not F["band.has"](ctx(x)), "somebody alone has nobody to speak of")
+    local names = Sl["mates"](ctx(a))
+    H.expect(names == "My brother " .. b.first .. " and my sister " .. c.first, "who they are, in words: " .. tostring(names))
+    H.expect(Sl["mates"](ctx(h)) == "My wife " .. w.first and Sl["mates"](ctx(d)) == e.first and Sl["mates"](ctx(n1)) == "My neighbor " .. n2.first, "a wife is a wife; somebody from work is just a name")
+    H.expect(Sl["bandat"](ctx(b)) == st.at and Sl["bandlost"](ctx(c)) == "our " .. st.lost.w .. ", " .. st.lost.n, "where they were, and whom they lost: " .. tostring(Sl["bandlost"](ctx(c))))
+    -- the last one left
+    S.remove(b.id)
+    S.remove(c.id)
+    H.expect(F["band.alone"](ctx(a)) and not F["band.family"](ctx(a)) and Sl["mates"](ctx(a)) == nil, "the last of a family left: they say so, and name nobody")
+
+    -- people who came together later: what really happened
+    local p, q = who(false, "Gray"), who(true, "Holt")
+    q.party = { w = p.id, at = now, why = "need" }
+    HN.Party.touch()
+    HN.Meet.face(q, p.id, now - 5 * 1440)
+    H.expect(F["band.met"](ctx(q)) and F["band.has"](ctx(q)) and Bd.with(q) == p and not F["band.saved"](ctx(q)), "two who came together later: no story written for them")
+    H.expect(Sl["mates"](ctx(q)) == p.first and Sl["metago"](ctx(q)) == "5 days ago", "they say who, and when they met: " .. tostring(Sl["metago"](ctx(q))))
+    G.deed(q, p.id, "saved")
+    H.expect(F["band.saved"](ctx(q)) and not F["band.fed"](ctx(q)), "he killed one of the dead that had her: that is their story")
+    -- the last of a family, who has since taken up with somebody: that is the story they tell now
+    a.party = { w = p.id, at = now, why = "need" }
+    HN.Party.touch()
+    HN.Meet.face(a, p.id, now - 1440)
+    H.expect(F["band.met"](ctx(a)) and not F["band.alone"](ctx(a)) == false and Sl["mates"](ctx(a)) == p.first and Sl["metago"](ctx(a)) == "yesterday", "the last of a family who has taken up with somebody new speaks of that one")
+    -- somebody who goes along with their own wife has no later story to tell: she is in the first one
+    h.party = { w = w.id, at = now, why = "love" }
+    HN.Party.touch()
+    H.expect(Bd.with(h) == nil and not F["band.met"](ctx(h)) and F["band.family"](ctx(h)), "kin are spoken of as kin, not as somebody met later")
+    H.expect(Bd.ago(0) == "today" and Bd.ago(1500) == "yesterday" and Bd.ago(20 * 1440) == "2 weeks ago" and Bd.ago(100 * 1440) == "months ago", "when, in words")
+
+    -- the start of a world: mostly ones and twos, a few threes and fours, each group with its story
+    for _, r in pairs(S.records()) do S.remove(r.id) end
+    Sp.rollHook = LW.lcg(77) HN.Band.rollHook = Sp.rollHook
+    setPeople(120)
+    Sp.startStep()
+    nowMs = nowMs + Sp.WAIT_MS + 1000
+    runStart(HN)
+    local size, kinds, bad = { 0, 0, 0, 0 }, {}, 0
+    local byHome = {}
+    for _, r in pairs(S.records()) do
+        byHome[r.home.b] = byHome[r.home.b] or {}
+        table.insert(byHome[r.home.b], r)
+    end
+    for _, l in pairs(byHome) do
+        if #l > 4 then bad = bad + 1 else size[#l] = size[#l] + 1 end
+        if #l > 1 then
+            local story = Bd.of(l[1])
+            for i = 1, #l do
+                if l[i].band ~= l[1].band or l[i].hh ~= l[1].hh then bad = bad + 1 end
+                for j = 1, #l do if i ~= j and Bd.kin(l[i], l[j].id) == nil then bad = bad + 1 end end
+            end
+            if story == nil then bad = bad + 1 else kinds[story.k] = (kinds[story.k] or 0) + 1 end
+        elseif l[1].band ~= nil then bad = bad + 1 end
+    end
+    H.expect(S.count() == 120 and bad == 0, "120 people: everybody who lives with others shares one story with them, and knows what each is to them")
+    H.expect(size[1] > size[2] and size[2] > size[3] and size[3] + size[4] >= 2 and size[4] >= 1 and size[1] + size[2] > (size[3] + size[4]) * 3, "mostly alone or two, a few of three or four (" .. table.concat(size, ", ") .. " households of 1, 2, 3, 4)")
+    H.expect((kinds.family or 0) >= 1 and (kinds.friends or 0) >= 1 and (kinds.work or 0) >= 1, "families, friends, people from one workplace (" .. (kinds.family or 0) .. ", " .. (kinds.friends or 0) .. ", " .. (kinds.work or 0) .. ", neighbors " .. (kinds.neighbors or 0) .. ")")
+    setPeople(nil)
+    Sp.rollHook, Bd.rollHook = nil, nil
 end
 
 H.done()

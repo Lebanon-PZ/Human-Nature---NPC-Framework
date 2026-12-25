@@ -8212,3 +8212,38 @@ l[#l + 1] = id
 **The idea to keep.** A loop inside a loop over the same list is fine while the list is short. Before a list is allowed to get long, time it at several sizes and see whether the time per item stays the same.
 
 **Try it.** Run `lua5.1 tests/test_scale.lua 100` and then `... 700`. Compare the line that starts with HOURS: the number of thousandths of a millisecond per person should be about the same.
+
+## 289. One story, kept once, told by several people
+
+**What we built.** `HN_Band.lua`. People who start the game together now have a reason: family, friends, workmates, neighbors. They share one story (where they were when it started, whom they lost), and each can tell it.
+
+**The idea: keep a thing once, and point at it.** Three sisters share a story. If each kept her own copy, the copies could drift apart. So the story is written down once, in a table in the save, under a name. Each sister only holds that name:
+
+```lua
+t[id] = s                 -- the story, once
+for i = 1, #list do
+    list[i].band = id     -- each member: just the name of it
+end
+
+function Band.of(rec) return rec ~= nil and rec.band ~= nil and all()[rec.band] or nil end
+```
+
+**Why it works.** Whoever is asked, `Band.of` hands back the same table. Change it in one place and everybody's story has changed. This is how a save stays small and true: facts live in one spot, and other things carry a pointer to it.
+
+**A hook that stacks.** The mod's trust has one opening for "anything else that adds trust": `Bond.more`. Three modules now want to add to it. Each one keeps the function that was there, and calls it first:
+
+```lua
+local more = Bond.more
+Bond.more = function(rec, who, now)
+    local v = more ~= nil and more(rec, who, now) or 0
+    local k = rec.kin ~= nil and rec.kin[who] or nil
+    if k ~= nil then v = v + (Band.TRUST[k] or 0) end
+    return v
+end
+```
+
+`local more = Bond.more` remembers the old one before we replace it. That local lives on inside our new function (a closure), so nobody's addition is lost, in whatever order the files load. Family trust then flows into every place that already asks about trust: sharing food, coming along, moving out. We wrote no rule that says "family stays".
+
+**What went wrong.** Lines came out as "my sister Anna. Family." with a small m. The name is filled into a written sentence, and the filled-in part cannot know it stands first. Fixed by making it always start with a capital and writing every line so that it does stand first. And the main test said "nothing says whether band.has is true": it starts its own pretend game, and nothing there had asked for the new file. One `require` line in the runtime, next to the other talk files.
+
+**Try it.** In `HN_Band.lua` swap the numbers for `coworker` and `sibling` in `Band.TRUST`. Run `lua5.1 tests/test_spawn.lua` and read which check says family should trust each other more than workmates.
