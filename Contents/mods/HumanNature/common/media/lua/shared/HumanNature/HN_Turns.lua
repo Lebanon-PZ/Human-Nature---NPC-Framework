@@ -166,6 +166,11 @@ function Turns.atDoor(body)
     return sq ~= nil and byDoor(getCell(), sq)
 end
 
+function Turns.nearDoor(x, y, z)
+    local sq = getCell():getGridSquare(math.floor(x), math.floor(y), z)
+    return sq ~= nil and byDoor(getCell(), sq)
+end
+
 -- Somebody standing about in the doorway is in the way: they step out of it.
 local function makeRoom(id, rec, now)
     local o, ost, b = Store.get(id), HN.RT.walk[id], HN.RT.bodies[id]

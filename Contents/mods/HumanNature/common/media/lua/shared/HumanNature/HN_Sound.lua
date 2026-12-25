@@ -944,9 +944,10 @@ end
 -- (who made it) and st.hX, st.hY, st.hZ (roughly where).
 -- (v0.3.2, the first Walk-together test: a hurt friend called "wait!", and the one in front took it
 -- for a stranger's noise and walked off to get away from it) The steps and voices of those they go
--- with are no news. Sound.oursHook (HN_Pace): fn(rec, who, id) -> true. Up to Sound.OURS_R; a cough
--- or a shot is heard as ever, whoever it was.
-Sound.OURS_R = 15
+-- with are no news. Sound.oursHook (HN_Pace): fn(rec, who, id) -> true. A shot is heard
+-- as ever, whoever it was. (v0.3.3: their coughs and sneezes neither: the one in front sneezed,
+-- and four friends stopped to find out who that was.) Of you: up to a raised voice; a shout is a call.
+Sound.OURS_R, Sound.OURS_YOU = 39, 15
 Sound.oursHook = nil
 function Sound.hear(body, rec, st, now)
     local last = st.hSeq
@@ -970,7 +971,7 @@ function Sound.hear(body, rec, st, now)
         local who = nWho[s]
         if nT[s] ~= nil and nSeq[s] > last and now - nT[s] <= news
                 and not (who == Sound.SURVIVOR and nId[s] == rec.id)
-                and not (Sound.oursHook ~= nil and nR[s] <= Sound.OURS_R and (who == Sound.SURVIVOR or who == Sound.PLAYER) and HN.tryOnce("sound.ours", Sound.oursHook, rec, who, nId[s]) == true) then
+                and not (Sound.oursHook ~= nil and nR[s] <= (who == Sound.PLAYER and Sound.OURS_YOU or Sound.OURS_R) and (who == Sound.SURVIVOR or who == Sound.PLAYER) and HN.tryOnce("sound.ours", Sound.oursHook, rec, who, nId[s]) == true) then
             local dx, dy, dz = x - nX[s], y - nY[s], (z - nZ[s]) * Sound.FLOOR
             local flat2 = dx * dx + dy * dy
             local d2 = flat2 + dz * dz

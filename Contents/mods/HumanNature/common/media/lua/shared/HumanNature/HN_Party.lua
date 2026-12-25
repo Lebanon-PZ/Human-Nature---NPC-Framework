@@ -30,7 +30,7 @@
 -- small things of their own near by (go through the same house), and drop them when the other
 -- moves off. Hungry, thirsty or tired enough, that comes first; then they catch up.
 -- One who leads waits for those behind, unless it is fear that holds them. How fast each of them
--- goes, who waits and who calls out: HN_Pace (v0.3.2). One at a time through a door: HN_Turns.
+-- goes, who waits and who calls out: HN_Pace (v0.3.2). The shape they walk in: HN_Form (v0.3.3). One at a time through a door: HN_Turns.
 --
 -- Together they tell each other what they know (Party.share): water, food, beds, and where the dead
 -- were; all of it to somebody trusted, only the last to somebody who is not. Face to face only.
@@ -96,6 +96,7 @@ Party.NEAR = 7                          -- standing about: within this of the ot
 Party.LEASH = 9                         -- ... and drop them beyond this ...
 Party.LEASH_MOVE = 5                    -- ... or this, once the other is on the move
 Party.IDLE_MS = 6000                    -- the other has stood still this long
+Party.RING_MS = 10000                   -- (v0.3.3) ... or this, for those who stand in a ring
 Party.HEAR = 9                          -- heard close by, unseen
 Party.FURTHER = 6                       -- steps past the last one they saw
 Party.LOST_MS = 45000
@@ -320,6 +321,31 @@ end
 -- The steps of those who are followed
 ---------------------------------------------------------------------------
 
+-- (v0.3.3, seen in game: the one in front went into a house by a door, and a friend three steps
+-- behind "knew no way in" and walked round the building to look for one) Where did a step lead in or
+-- out of a building? The two squares, or nil. Two square reads for a step, up to five more at a door.
+local function wentThrough(x0, y0, x1, y1, z)
+    local cell = getCell()
+    x0, y0, x1, y1 = math.floor(x0), math.floor(y0), math.floor(x1), math.floor(y1)
+    if x0 == x1 and y0 == y1 or math.abs(x1 - x0) > 3 or math.abs(y1 - y0) > 3 then return nil end
+    local a, b = cell:getGridSquare(x0, y0, z), cell:getGridSquare(x1, y1, z)
+    if a == nil or b == nil or (a:getRoom() == nil) == (b:getRoom() == nil) then return nil end
+    for order = 1, 2 do
+        local x, y, from = x0, y0, a
+        while x ~= x1 or y ~= y1 do
+            local nx, ny = x, y
+            if x ~= x1 and (order == 1 or y == y1) then nx = x + (x1 > x and 1 or -1) else ny = y + (y1 > y and 1 or -1) end
+            local to = cell:getGridSquare(nx, ny, z)
+            if to == nil or from:isBlockedTo(to) then break end
+            if (from:getRoom() == nil) ~= (to:getRoom() == nil) then return x, y, nx, ny end
+            x, y, from = nx, ny, to
+        end
+    end
+    return nil
+end
+Party.wentThrough = wentThrough
+Party.DOORS = 6                         -- ways in and out remembered on a track
+
 local trails = {} -- with whom -> { first, last, x = { [n] }, y, z, movedAt }
 Party.trails = trails
 
@@ -338,6 +364,14 @@ function Party.trail(now)
             local d2 = n > 0 and HN.dist2(x, y, t.x[n], t.y[n]) or 9
             if d2 > Party.JUMP * Party.JUMP then t.first = n + 1 end
             if d2 >= 1 or t.z[n] ~= z then
+                if n >= t.first and t.z[n] == z then
+                    local ax, ay, bx, by = wentThrough(t.x[n], t.y[n], x, y, z)
+                    if ax ~= nil then
+                        t.ways = t.ways or {}
+                        t.wayN = (t.wayN or 0) + 1
+                        t.ways[HN.mod(t.wayN, Party.DOORS) + 1] = { n = t.wayN, ax, ay, bx, by, z }
+                    end
+                end
                 n = n + 1
                 t.last, t.x[n], t.y[n], t.z[n], t.movedAt = n, x, y, z, now
                 if n - t.first >= Party.STEPS then
@@ -365,6 +399,14 @@ local function known(body, rec, st, w, front, t, now)
     if not sees and not (d <= Party.HEAR and math.abs(fz - z) <= 1) then return nil end
     if st.pk == nil then st.pk = {} end
     st.pk.n, st.pk.at = t.last, now
+    -- (a door they see the other use is a door they know)
+    if t.wayN ~= nil and st.pk.way ~= t.wayN then
+        for i = 1, Party.DOORS do
+            local q = t.ways[i]
+            if q ~= nil and q.n > (st.pk.way or 0) then HN.tryOnce("party.learn", HN.Know.learnWay, rec, q[1], q[2], q[3], q[4], q[5]) end
+        end
+        st.pk.way = t.wayN
+    end
     -- (v0.3.2, found in review: a companion ran your old laps of the house again before coming to
     -- you) near the other: what they walked before the last few steps is behind them both
     if d <= Party.CAUGHT_UP and fz == z then st.pk.me = math.max(st.pk.me or 0, t.last - math.ceil(d) - 3, t.first) end
@@ -383,6 +425,8 @@ local function easy(g)
     local st, body = g.paceSt, g.paceBody
     if st == nil then return end
     st.ease = nil
+    if body ~= nil and body:getCurrentSquare() ~= nil then HN.tryOnce("party.stride", Body.setStride, body, st, 1) end
+    g.keep = nil
     if g.quiet then
         g.quiet = nil
         if body ~= nil and body:getCurrentSquare() ~= nil then HN.tryOnce("party.quiet", Body.setQuiet, body, false) end
@@ -447,7 +491,7 @@ end
 function Party.aside(body, rec, st, front, now)
     if st.pasideAt ~= nil and now - st.pasideAt < 1500 then return false end
     local g = st.goal
-    if rec.goalX ~= nil or Goals.busy(st) or st.asleep or g ~= nil and (g.useAt ~= nil or g.lying ~= nil) then return false end
+    if rec.goalX ~= nil and (g == nil or g.name ~= "company") or Goals.busy(st) or st.asleep or g ~= nil and (g.useAt ~= nil or g.lying ~= nil) then return false end
     local x, y, z = body:getX(), body:getY(), math.floor(body:getZ())
     local fx, fy = front:getX(), front:getY()
     local dx, dy = front:getForwardDirectionX(), front:getForwardDirectionY()
@@ -491,11 +535,167 @@ local function mine(st, t, x, y, z, upTo)
 end
 Party.mine = mine
 
+-- (v0.3.3) On the move and about in their place. Asked four times a second (Form.drive), so it
+-- looks like walking with somebody and not like being sent from spot to spot:
+--   * their walk goes on to a point well ahead of their place (Form.onward) and is only given
+--     afresh when it nearly runs out, or their way has turned: every new order is a hitch;
+--   * they hold their place by the length of their stride, and jog only from well behind;
+--   * ahead of their place they let it come to them. When the others turn right about they do not
+--     run round to change places: they stand, out of the way, till the others are past.
+Party.STRIDE, Party.LONG_STRIDE = 0.22, 1.28 -- for each tile behind; the longest
+Party.JOG_AT, Party.JOG_TO = 3, 0.6   -- jog from so far behind their place, until this near
+Party.HOLD = 0.9                      -- this far ahead of it they stand
+Party.HUNG_MS = 1500                  -- getting nowhere for so long: a while by the steps
+function Party.keep(body, rec, st, g, f, off, w, front, fr, d, creeps, now, x, y, z)
+    g.keep = now
+    st.ease = nil
+    local lag = (f.x - x) * f.dx + (f.y - y) * f.dy   -- (over 0: behind it)
+    local sx, sy = f.x - x - f.dx * lag, f.y - y - f.dy * lag -- (to one side of it)
+    local aside = math.sqrt(sx * sx + sy * sy)
+    -- (out to a flank they hurry, from wherever they are: it is no use when the rest are there already)
+    if f.flank and aside > 1.5 then lag = math.max(lag, aside + 1) end
+    -- getting nowhere? (a fence, a tree, somebody in the way)
+    if g.hx == nil or HN.dist2(x, y, g.hx, g.hy) > 0.16 or rec.goalX == nil or st.held ~= nil then g.hx, g.hy, g.hAt = x, y, now
+    elseif now - g.hAt > Party.HUNG_MS then
+        g.hAt, g.hx, g.px = now, nil, nil
+        st.formOff = now + 3500
+        HN.Form.count.hung = HN.Form.count.hung + 1
+        return nil
+    end
+    local function stand()
+        pace(body, st, g, 0)
+        Body.setStride(body, st, 1)
+        if rec.goalX ~= nil then Walk.halt(body, rec) end
+        g.px, g.hx = nil, nil
+    end
+    if lag < -Party.HOLD then
+        -- (in the way of the one in front, who comes this way: a step to their own side)
+        if aside > 0.8 and lag > -8 and (g.sideAt == nil or now - g.sideAt > 2500) then
+            local k = math.min(aside, 2.5)
+            local got = HN.Form.room(x, y, z, sx / aside, sy / aside, k)
+            if got >= 0.8 then
+                g.sideAt = now
+                pace(body, st, g, 0)
+                Body.setStride(body, st, 1)
+                g.px = nil
+                go(body, rec, st, g, x + sx / aside * got, y + sy / aside * got, z)
+                return nil
+            end
+        end
+        if g.sideAt ~= nil and now - g.sideAt < 1500 then return nil end
+        stand()
+        return nil
+    end
+    -- (the last of them looks behind now and then, and catches up again)
+    if f.guard and lag < 1.6 then
+        if g.lookAt == nil then g.lookAt = now + HN.Form.LOOK_MS / 2 end
+        if now >= g.lookAt then
+            if now < g.lookAt + HN.Form.LOOK_FOR then
+                if rec.goalX ~= nil then
+                    stand()
+                    body:faceLocationF(x - f.dx * 5, y - f.dy * 5)
+                end
+                return nil
+            end
+            g.lookAt = now + HN.Form.LOOK_MS
+        end
+    end
+    local cur = g.pace or 0
+    local with = HN.Pace.of(front, fr)
+    local want = with
+    if with == 0 then want = lag > (cur > 0 and Party.JOG_TO or Party.JOG_AT) and 1 or 0
+    elseif lag < -0.3 then want = 0 end
+    if creeps or want > 0 and not HN.Pace.runs(rec) then want = 0 end
+    if lag > 1 then HN.tryOnce("pace.call", HN.Pace.call, body, rec, st, w, front, fr, d, now) end
+    pace(body, st, g, want)
+    -- (as fast as the one in front really goes, and a little more or less for each tile)
+    local k, ease = 1, nil
+    if want == 0 then
+        k, ease = HN.Pace.stride(math.max(0.35, math.min(1, (f.speed or HN.Pace.WALK) / HN.Pace.WALK)) + lag * Party.STRIDE)
+        k = math.min(k, Party.LONG_STRIDE)
+    end
+    st.ease = ease
+    -- (eased into: no sudden change)
+    local old = st.stride or 1
+    Body.setStride(body, st, old + (k - old) * 0.5)
+    -- the walk itself (nearer when they have to come over to one side)
+    local reach = aside > 0.8 and HN.Form.GO_SIDE or HN.Form.GO
+    local ended = rec.goalX == nil or rec.goalX ~= g.tx or rec.goalY ~= g.ty
+    local again = ended and (g.goAt == nil or now - g.goAt >= 500)
+    if not ended then
+        local gx, gy = g.tx + 0.5 - x, g.ty + 0.5 - y
+        local left = math.sqrt(gx * gx + gy * gy)
+        -- (nearly there, or that way no longer leads to where their place will be)
+        local bx, by = f.x + f.dx * reach - x, f.y + f.dy * reach - y
+        local far = math.sqrt(bx * bx + by * by)
+        local cos = left > 0.3 and far > 0.3 and (gx * bx + gy * by) / (left * far) or 1
+        again = left < 1.6 or cos < 0.96 and (g.goAt == nil or now - g.goAt >= 700)
+    end
+    if again then
+        local gx, gy = HN.Form.onward(f, reach)
+        g.px, g.py, g.pz, g.goAt, g.fails = gx, gy, z, now, 0
+        if HN.dist2(gx, gy, x, y) > 1 then go(body, rec, st, g, gx, gy, z) end
+    end
+    return nil
+end
+
+-- (v0.3.3) A halt: to their place in the ring, and look outward. When nothing is about they have
+-- time for things of their own after a while, as ever.
+function Party.ring(body, rec, st, g, f, w, t, now, x, y)
+    pace(body, st, g, 0)
+    local off = math.sqrt(HN.dist2(x, y, f.x, f.y))
+    if st.pasideAt ~= nil and now - st.pasideAt < 3000 then return nil end
+    if off <= HN.Form.BAND or g.ringTries ~= nil and g.ringTries >= 3 then
+        if rec.goalX ~= nil then Walk.halt(body, rec) end
+        if g.ringAt == nil or now - g.ringAt >= 5000 then
+            g.ringAt = now
+            body:faceLocationF(x + f.dx * 5, y + f.dy * 5)
+        end
+        if now - t.movedAt >= Party.RING_MS and not HN.Form.alert(w) and not HN.Pace.waits(w) then return "keeps " .. name(w) .. " company" end
+        return nil
+    end
+    g.ringAt = nil
+    local moved = g.px == nil or HN.dist2(g.px, g.py, f.x, f.y) >= 1
+    if moved or rec.goalX == nil and now - (g.goAt or 0) >= 1500 then
+        g.ringTries = moved and 0 or (g.ringTries or 0) + 1
+        g.px, g.py, g.pz, g.goAt = f.x, f.y, f.z, now
+        go(body, rec, st, g, f.x, f.y, f.z)
+    end
+    return nil
+end
+
+-- (v0.3.3) Between two looks of the goal: those who keep a place, four times a second (Form.drive).
+function Party.drive(id, w, t, front, fr, now)
+    local rec, st, body = Store.get(id), HN.RT.walk[id], HN.RT.bodies[id]
+    local g = st ~= nil and st.goal or nil
+    if g == nil or g.keep == nil or g.name ~= "company" or body == nil or rec == nil or rec.party == nil or Goals.busy(st) or now - g.keep > 1600 or now - g.keep < 100 then return end
+    if st.turn ~= nil and HN.Turns.fresh(st.turn, now) or st.pasideAt ~= nil and now - st.pasideAt < HN.Way.STAY_MS then return end
+    if now - t.movedAt >= 900 then -- (they have stopped: so do they, at once)
+        if g.stopped ~= t.last and not HN.Turns.atDoor(body) then -- (not in a doorway: on to where they are out of it)
+            g.stopped = t.last
+            pace(body, st, g, 0)
+            Body.setStride(body, st, 1)
+            if rec.goalX ~= nil then Walk.halt(body, rec) end
+            g.px = nil
+        end
+        return
+    end
+    local z = math.floor(body:getZ())
+    local f = HN.Form.spot(rec, st, w, t, front)
+    if f == nil or f.kind == "ring" or f.stand or f.z ~= z then return end
+    local x, y = body:getX(), body:getY()
+    local off = math.sqrt(HN.dist2(x, y, f.x, f.y))
+    if off > HN.Form.FAR + (f.flank and 4 or 0) then return end
+    Party.keep(body, rec, st, g, f, off, w, front, fr, math.sqrt(HN.dist2(x, y, front:getX(), front:getY())), g.quiet == true, now, x, y, z)
+    if st.walkNow ~= (st.ease or 1) then st.walkNow = st.ease or 1 HN.RT.paceNow(id, now) end
+end
+
 -- The goal in hand, once a second. Returns nil while it goes on, or the words when it is over.
 function Party.follow(body, rec, st, g, now)
     local p = rec.party
     if p == nil then return "is on their own" end
     if st.turn ~= nil and HN.Turns.fresh(st.turn, now) then return nil end -- (v0.3.2: at a door, somebody else first)
+    if st.pasideAt ~= nil and now - st.pasideAt < HN.Way.STAY_MS then return nil end -- (v0.3.3: they have just made room for you)
     local x, y, z = body:getX(), body:getY(), math.floor(body:getZ())
     g.paused, g.rec, g.paceSt, g.paceBody = false, rec, st, body
     if p.stay ~= nil then
@@ -538,12 +738,50 @@ function Party.follow(body, rec, st, g, now)
         HN.tryOnce("party.quiet", Body.setQuiet, body, creeps)
     end
     st.ease = HN.Pace.ON and HN.Pace.EASY or nil -- (v0.3.2: in their place they walk easier)
+    -- (v0.3.3) their place in the shape the others walk in (HN_Form)
+    local f = d ~= nil and not floor and HN.tryOnce("form.spot", HN.Form.spot, rec, st, w, t, front) or nil
+    if f ~= nil and (f.kind == "ring" or f.stand and still) then return Party.ring(body, rec, st, g, f, w, t, now, x, y) end
+    if f ~= nil and f.kind ~= "ring" and still and now - t.movedAt < HN.Form.HALT_MS + 1000 and not HN.Turns.atDoor(body) then return nil end -- (a halt? a moment, then they know)
+    if st.formOff ~= nil and now < st.formOff then
+        Body.setStride(body, st, 1)
+        f = nil
+    end
+    if f ~= nil and f.kind ~= "ring" and not still and f.z == z then
+        local off = math.sqrt(HN.dist2(x, y, f.x, f.y))
+        if off <= HN.Form.FAR + (f.flank and 4 or 0) then
+            return Party.keep(body, rec, st, g, f, off, w, front, fr, d, creeps, now, x, y, z)
+        end
+        gap = f.back
+    end
+    g.keep = nil
+    if st.stride ~= nil then Body.setStride(body, st, 1) end
     if d ~= nil and not floor and d <= gap + 0.8 then
         -- there: stand
         pace(body, st, g, 0)
         if st.pasideAt ~= nil and now - st.pasideAt < 3000 then return nil end
+        -- (v0.3.3: not in a doorway: on through it, or back out of it, whichever has room)
+        if still and HN.Turns.atDoor(body) then
+            local at = mine(st, t, x, y, z, t.last) or t.last
+            local m = nil
+            for k = 1, 5 do
+                for s = 1, -1, -2 do
+                    local i = at + s * k
+                    if m == nil and i >= t.first and i <= t.last and t.z[i] == z and not HN.Turns.nearDoor(t.x[i], t.y[i], z) and HN.dist2(t.x[i], t.y[i], front:getX(), front:getY()) >= 1 then m = i end
+                end
+            end
+            if m ~= nil then
+                if rec.goalX == nil and (g.outAt == nil or now - g.outAt > 2000) then
+                    local sq = getCell():getGridSquare(math.floor(t.x[m]), math.floor(t.y[m]), t.z[m])
+                    if sq ~= nil then
+                        g.outAt = now
+                        HN.Way.stepTo(body, rec, sq)
+                    end
+                end
+                return nil
+            end
+        end
         if still and rec.goalX ~= nil then Walk.halt(body, rec) end
-        if still and now - t.movedAt >= Party.IDLE_MS then return "keeps " .. name(w) .. " company" end
+        if still and now - t.movedAt >= Party.IDLE_MS and not HN.Form.alert(w) then return "keeps " .. name(w) .. " company" end
         return nil
     end
     local tx, ty, tz, n = place(t, last, d ~= nil and gap or 0, d ~= nil and front:getX() or nil, d ~= nil and front:getY() or nil)
@@ -605,7 +843,7 @@ function Party.score(rec, st, nowMin, x, y)
     local t = trails[p.w]
     if front == nil or t == nil then return 0 end
     if waited(rec, st.pd) then return Party.SCORE end
-    if st.pd ~= nil and st.pd <= Party.NEAR and HN.now() - t.movedAt >= Party.IDLE_MS then return 0 end
+    if st.pd ~= nil and st.pd <= Party.NEAR and HN.now() - t.movedAt >= (HN.Form.rings(p.w) and Party.RING_MS or Party.IDLE_MS) and not HN.Form.alert(p.w) then return 0 end
     return Party.SCORE
 end
 
@@ -676,7 +914,7 @@ function Party.step(body, rec, st, now)
         if st.feud ~= nil and st.feud.w == w or st.foe ~= nil and st.foe.who == w or st.away ~= nil and st.away.who == w then return Party.leave(rec, "they turned on each other", true) end
         local d, floor = known(body, rec, st, w, front, trails[w], now)
         st.pd = d
-        if d ~= nil and d < 1.2 and not floor and fr == nil and front:isPlayerMoving() == true and Party.aside(body, rec, st, front, now) then return end
+        if d ~= nil and d < 1.2 and not floor and fr == nil and not HN.Way.ON and front:isPlayerMoving() == true and Party.aside(body, rec, st, front, now) then return end
         local nowMin = Places.now()
         if p.lost ~= nil then
             if d ~= nil and d <= 15 then

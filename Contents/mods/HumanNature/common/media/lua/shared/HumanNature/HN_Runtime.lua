@@ -107,6 +107,7 @@ local Bump = require "HumanNature/HN_Bump" -- (v0.1.120: running into people and
 local Sched = require "HumanNature/HN_Sched"
 local Places = require "HumanNature/HN_Places"
 local Goals = require "HumanNature/HN_Goals"
+require "HumanNature/HN_Left" -- (v0.3.3: nobody left behind as a zombie)
 require "HumanNature/HN_Ill" -- (v0.2.102: being ill)
 require "HumanNature/HN_Home" -- (v0.2.99: a home)
 require "HumanNature/HN_Larder" -- (v0.2.100: food kept at home)
@@ -129,6 +130,8 @@ require "HumanNature/HN_Tend" -- (v0.2.112: treating somebody else)
 require "HumanNature/HN_Party" -- (v0.2.113: travelling together)
 require "HumanNature/HN_Pace" -- (v0.3.2: keeping pace with each other)
 require "HumanNature/HN_Turns" -- (v0.3.2: one at a time through a door)
+require "HumanNature/HN_Form" -- (v0.3.3: the shape they walk in)
+require "HumanNature/HN_Way" -- (v0.3.3: out of your way)
 require "HumanNature/HN_Feud" -- (v0.2.114: survivors falling out)
 require "HumanNature/HN_House" -- (v0.2.115: sharing a home)
 require "HumanNature/HN_Trade" -- (v0.2.117: swapping things)
@@ -391,6 +394,7 @@ function RT.buildBodyTimed(rec, isNew)
     end
     RT.bodies[rec.id] = body
     RT.builtAt[rec.id] = getTimestampMs()
+    HN.tryOnce("left.out", HN.Left.out, RT.outfitKey(rec.outfitId), rec.x, rec.y) -- (v0.3.3)
     local st = RT.walkState(rec.id)
     Sense.reset(st) -- a new body has not seen anyone yet
     Flee.reset(st)  -- and knows of no zombies
@@ -451,6 +455,10 @@ function RT.sweep()
         if z ~= nil and not mine[z] and not z:isDead() then
             if Body.isNpcBody(z) then
                 HN.log("removed a leftover Human Nature body at " .. math.floor(z:getX()) .. "," .. math.floor(z:getY()))
+                Body.remove(z)
+            elseif HN.Left.found ~= nil and HN.Left.is(outfitKey(z:getPersistentOutfitID()), z:getX(), z:getY()) then -- (v0.3.3: a game that ended without a save)
+                HN.Left.count = HN.Left.count + 1
+                HN.log("removed somebody left behind as a zombie at " .. math.floor(z:getX()) .. "," .. math.floor(z:getY()) .. " (" .. HN.Left.count .. " so far)")
                 Body.remove(z)
             elseif any then
                 local rec = byOutfit[outfitKey(z:getPersistentOutfitID())]
@@ -607,6 +615,10 @@ local function jobMove(id, now)
     if pace ~= nil and pace >= 1 then speed = Health.runPace(rec) else speed = Health.walkPace(rec, Panic.rush(rec, st)) end
     if st.ease ~= nil and (pace == nil or pace < 1) then speed = speed * st.ease end -- (v0.3.2: with others, HN_Pace)
     speed = HN.round(speed * 100) / 100
+    if st.strideOn ~= body then -- (v0.3.3: a new body, dressed by now: a plain stride to begin with)
+        st.strideOn, st.stride = body, nil
+        HN.tryOnce("body.stride", Body.plainStride, body)
+    end
     if st.walkInjury ~= inj then
         body:setVariable("WalkInjury", inj)
         st.walkInjury = inj
@@ -1318,7 +1330,7 @@ end
 
 job("walk.step", RT.STEP_MS, "game", true, jobWalkStep, "walking bodies open doors ahead and check arrival")
 job("fight.react", RT.STEP_MS, "game", true, jobFight, "shoves a zombie that is on them")
-job("talk.step", RT.STEP_MS, "game", false, function(now) HN.Talk.step(now) HN.Signs.step(now) HN.tryOnce("party.trail", HN.Party.trail, now) HN.tryOnce("chat.step", HN.Chat.step, now) if HN.YouKnow ~= nil then HN.YouKnow.step(now) end end, "someone being talked to: do they stay?") -- (v0.2.105)
+job("talk.step", RT.STEP_MS, "game", false, function(now) HN.Talk.step(now) HN.Signs.step(now) HN.tryOnce("party.trail", HN.Party.trail, now) HN.tryOnce("form.step", HN.Form.step, now) HN.tryOnce("form.drive", HN.Form.drive, now) HN.tryOnce("way.step", HN.Way.step, now) HN.tryOnce("chat.step", HN.Chat.step, now) if HN.YouKnow ~= nil then HN.YouKnow.step(now) end end, "someone being talked to: do they stay?") -- (v0.2.105)
 job("meet.look", RT.STEP_MS, "game", false, function(now) HN.Meet.step(now) end, "who sees whom among the survivors, a few pairs at a time") -- (v0.2.106)
 job("treat.step", RT.STEP_MS, "game", true, jobTreat, "bandages a wound with what they carry")
 job("routemap.update", RT.STEP_MS, "game", false, jobRouteMap, "builds waiting room-and-door maps, a few rooms at a time")
@@ -1335,12 +1347,21 @@ job("sound.steps", RT.WATCH_MS, "game", true, jobSteps, "footstep noise; learnin
 job("sound.zombies", RT.WATCH_MS, "game", true, jobHearZombies, "hears zombies it can't see")
 job("sound.cough", RT.WATCH_MS, "game", true, jobCough, "coughs and sneezes")
 job("voice.breath", RT.WATCH_MS, "game", true, jobBreath, "breathing aloud, heavier when out of breath, scared or tired")
+RT.paceNow = jobMove -- (v0.3.3: at once, for somebody keeping pace)
 job("health.move", RT.WATCH_MS, "game", true, jobMove, "wounds make them limp and slow, as a player's do")
 job("sound.hear", RT.WATCH_MS, "game", true, jobHear, "hears noises")
 job("sense.update", RT.WATCH_MS, "game", true, jobSight, "sees players")
 job("walk.progress", RT.WATCH_MS, "game", true, jobWalkProgress, "walking progress and stuck checks")
 job("carry.step", RT.WATCH_MS, "game", true, jobCarry, "on their way to pick a thing up")
 job("goals.step", RT.WATCH_MS, "game", true, jobGoals, "what to do when nothing chases them: a drink, a meal, sleep")
+-- (v0.3.3, Joe: "They were zombies that took a minute or two to go back to NPC and it was glitchy when
+-- they came back") Whoever a crash left standing about is taken away before you see them: for the
+-- first two minutes of a world the sweep runs every second and not every ten, from the first one on.
+RT.FIRST_MS = 120000
+job("rt.firstSweep", 1000, "real", false, function()
+    if RT.startedAt == nil or getTimestampMs() - RT.startedAt > RT.FIRST_MS then return end
+    if HN.Left.found ~= nil or Store.count() > 0 then RT.sweep() end
+end, "just after loading: nobody stands about as a zombie")
 job("spawn", RT.WATCH_MS, "game", false, jobSpawn, "builds at most one body in range")
 job("rt.sweep", RT.SWEEP_MS, "game", false, jobSweep, "removes stray tagged bodies and dressed-up zombies",
     { minRealMs = 1000, first = Sched.PACE_MS + 9 * RT.WATCH_MS })
@@ -1378,6 +1399,7 @@ local function onSave()
     local ids = {}
     for id, _ in pairs(RT.bodies) do ids[#ids + 1] = id end
     for i = 1, #ids do parkBody(ids[i], Store.get(ids[i])) end
+    HN.tryOnce("left.saved", HN.Left.saved) -- (v0.3.3)
     HN.log("save: removed " .. n .. " bodies before saving; " .. Store.count() .. " people saved (schema " ..
         tostring(Store.schema()) .. ")")
 end
@@ -1396,6 +1418,8 @@ local function onInitGlobalModData(isNewGame)
 end
 
 local function onGameStart()
+    HN.tryOnce("left.load", HN.Left.load) -- (v0.3.3)
+    RT.startedAt = getTimestampMs()
     Chase.reset()
     Sound.resetAll()
     HN.clockReset()
@@ -1431,6 +1455,8 @@ local function onGameStart()
     HN.Party.reset()
     HN.Pace.reset()
     HN.Turns.reset()
+    HN.Form.reset()
+    HN.Way.reset()
     HN.House.reset()
     HN.Chat.reset()
     HN.Flow.reset()

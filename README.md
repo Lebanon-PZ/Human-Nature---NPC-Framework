@@ -1,4 +1,4 @@
-# Human Nature (v0.3.2)
+# Human Nature (v0.3.3)
 
 Stage 1 (Walkers), first two pieces. Bootstrap 1: spawn, look, walk, doors, save and reload. Bootstrap 2: windows, low fences, stairs, keeping away from zombies. Single player only. Fresh saves only. Built and checked against game 42.23.0.
 
@@ -261,7 +261,13 @@ Survivors' own talks develop (v0.3.1; `HN_Gab.lua`, `writing/gab.txt`): 49 thing
 
 Walking together (v0.3.2, `tactics-plan.md` T1; `HN_Pace.lua`, `HN_Turns.lua`): the one behind runs when the one in front runs, and jogs back into place when left behind; one who can't keep up calls out. The one in front slows down, waits and looks round, by what they see and hear and by how much they care. One at a time through a door, for everybody: whoever is there first goes, the next stands aside, you always go first. They know the steps and voices of those they go with. Cost: doors, four times a second for somebody walking with others near; pace, once a second for somebody who is with somebody. "Walk-together test" on the Routes page.
 
-Loaded line: `[HumanNature] loaded v0.3.2`.
+Shapes (v0.3.3, `tactics-plan.md` T2; `HN_Form.lua`): people who go together walk in a shape that suits the ground and what they know of the dead: a file indoors, pairs or two loose files in a street, a wedge in the open, a line toward the dead ahead, two of them out to a flank, a screen on the side they are on, a rear guard when they are behind, a diamond when they are all round, a box round somebody badly hurt, a ring at a halt. It bends round corners and folds up at doors by itself. Cost: a few squares once a second for each group and each who follows. "Shape test" on the Routes page.
+
+Out of your way (v0.3.3; `HN_Way.lua`): somebody at ease with you steps off your line before you are there, goes on ahead of you where there is no room to the side, and lets you squeeze past when you press against them. Those wary of you are a wall, as before. Cost: four times a second while you walk, two reads a body. "Out-of-my-way test" on the Routes page.
+
+Nobody left behind (v0.3.3; `HN_Left.lua`): a survivor's body is a zombie underneath, and a game that ends without a save (a crash) can leave it standing there. Each body made is written down at once in a small file outside the save; a proper save wipes it; what is still in it when a world loads is looked for and taken away.
+
+Loaded line: `[HumanNature] loaded v0.3.3`.
 
 Everything below this line was written for the 0.1 builds (walking, doors, sight, sound) and is kept as it was.
 

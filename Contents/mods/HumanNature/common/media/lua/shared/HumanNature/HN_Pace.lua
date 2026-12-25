@@ -60,12 +60,14 @@ Pace.CALL_LIMP = 0.3                  -- a limp this bad (the game's number): ca
 Pace.HOBBLE = 0.5                     -- a run worth less than this share of a whole one is slower than walking: they walk
 Pace.CALL_QUIET = 15                  -- not with the dead known this near
 Sound.RADIUS.call = 15                -- Joe's number for a voice raised a little (talk 15, shout 30)
+Pace.WALK, Pace.SLOW_WALK = 2.24, 0.55 -- (v0.3.3) tiles a second at a whole walk (measured in game), and what the game's slow walk is of it
 -- the one in front (distances for the first behind them; each one further back in the file is
 -- allowed Party.EACH more, or somebody in their right place would be waited for)
 Pace.LEAD = 0.9                       -- with somebody behind them they walk at this share
 Pace.SLOW, Pace.SLOW_SHARE = 4.5, 0.6  -- somebody this far behind: this share
 Pace.SLOWER, Pace.SLOWEST = 0.15, 0.3  -- each time they had to wait on this walk: so much slower from then on ...
 Pace.PICK_UP_MS = 10000               -- ... and a step faster again for each time this long with everybody in place
+Pace.DROP, Pace.CRAWL = 0.3, 0.3        -- (v0.3.3) slower by this for each tile the furthest one is behind their place, down to this
 Pace.WAIT, Pace.WAIT_END = 7, 4       -- this far: stand and wait, until this near
 Pace.HEAR = 9                         -- steps behind them are heard this far
 Pace.SEEN_MS = 2500                   -- seen this lately: they know where
@@ -159,6 +161,7 @@ local function knows(st, body, id, b, now)
 end
 
 local function goOn(st) st.pwait, st.pwaitFor = nil, nil end
+local function plain(body, st) if st.stride ~= nil then HN.tryOnce("pace.stride", Body.setStride, body, st, 1) end end
 
 -- Back along the way they came.
 local function lookBack(body, rec)
@@ -171,15 +174,16 @@ end
 -- Once a second for somebody who does not go with anybody (HN_Party.step). l: who goes with them.
 function Pace.lead(body, rec, st, l, now)
     if l == nil or #l == 0 or not Pace.ON then
-        if st.lead ~= nil then st.lead, st.ease = nil, nil goOn(st) end
+        if st.lead ~= nil then st.lead, st.ease = nil, nil goOn(st) plain(body, st) end
         return
     end
     local L = st.lead
     if L == nil then L = { heardAt = {} } st.lead = L end
     if L.gone == nil then L.gone = {} end
-    if Goals.urgent(st) then goOn(st) st.ease, L.called = nil, nil return end
+    if Goals.urgent(st) then goOn(st) plain(body, st) st.ease, L.called, L.go = nil, nil, nil return end
     if rec.goalX == nil and st.pwait == nil then -- (standing about: nobody is left behind)
-        st.ease, L.called, L.waits = nil, nil, nil
+        st.ease, L.called, L.waits, L.go = nil, nil, nil, nil
+        plain(body, st)
         for i = 1, #l do L.heardAt[l[i]] = now end
         return
     end
@@ -195,14 +199,16 @@ function Pace.lead(body, rec, st, l, now)
             local d = knows(st, body, id, b, now)
             if d ~= nil then
                 L.heardAt[id] = now
-                local off = (i - 1) * HN.Party.EACH
-                if d > math.min(Pace.WAIT + off, Pace.HEAR - Pace.EDGE) and not L.gone[id] then late = id end
+                -- (v0.3.3: how far off their place in the shape is, so a rear guard is no straggler)
+                local far0 = HN.Form ~= nil and HN.Form.reach(rec.id, id) or nil
+                local off = far0 ~= nil and math.max(0, far0 - HN.Party.GAP) or (i - 1) * HN.Party.EACH
+                if d > math.max(math.min(Pace.WAIT + off, Pace.HEAR - Pace.EDGE), math.min(off + HN.Party.GAP + 3, Pace.HEAR - 0.1)) and not L.gone[id] then late = id end
                 d = d - off
-                if d <= Pace.WAIT_END then L.gone[id] = nil end
+                if d <= Pace.WAIT_END + (far0 ~= nil and HN.Form.LOOSE + HN.Form.BAND or 0) then L.gone[id] = nil end
             end
             if L.gone[id] then -- (off on business of their own, or lost: they have waited once)
             elseif d ~= nil then
-                if d > Pace.WAIT_END then all = false end
+                if d > Pace.WAIT_END + (far0 ~= nil and HN.Form.LOOSE + HN.Form.BAND or 0) then all = false end -- (in their place, as well as they keep it)
                 if d > far then far, farId = d, id end
             else
                 all = false
@@ -244,7 +250,14 @@ function Pace.lead(body, rec, st, l, now)
             L.waits = L.waits > 1 and L.waits - 1 or nil
         end
     else L.allAt = nil end
-    if farId ~= nil and farCare < Pace.CARES then st.ease = Pace.LEAD
+    if HN.Form ~= nil and HN.Form.ON then
+        -- (v0.3.3) eased toward what the one furthest back can do, not by steps: no stop and start
+        local v = Pace.LEAD
+        if farId ~= nil and farCare >= Pace.CARES then v = math.max(Pace.CRAWL, math.min(Pace.LEAD, Pace.LEAD - (far - HN.Party.GAP - 0.6) * Pace.DROP)) end
+        L.go = (L.go or 1) + (v - (L.go or 1)) * 0.35
+        st.ease = math.max(Pace.SLOWEST, math.min(1, L.go))
+        Body.setStride(body, st, L.go >= 0.75 and 1 or math.max(0.6, 0.6 + (L.go - Pace.CRAWL) * 0.9))
+    elseif farId ~= nil and farCare < Pace.CARES then st.ease = Pace.LEAD
     elseif L.waits ~= nil then st.ease = math.max(Pace.SLOWEST, Pace.SLOW_SHARE - L.waits * Pace.SLOWER)
     elseif far > Pace.SLOW then st.ease = Pace.SLOW_SHARE else st.ease = Pace.LEAD end
     if (L.called ~= nil or late ~= nil or missing ~= nil) and HN.Turns.atDoor(body) then return end -- (not in a doorway: a step on)
@@ -308,6 +321,21 @@ Sound.oursHook = function(rec, who, id)
         return p ~= nil and HN.Party.with(rec, Grudge.key(p))
     end
     return id ~= nil and HN.Party.with(rec, id)
+end
+
+-- A walk at this share of a whole one: the stride (Body.setStride), and the share of the game's own
+-- slow walk to blend in (st.ease), or nil for none.
+function Pace.stride(v)
+    if v >= 0.8 then return v, nil end
+    local ease = (v / 0.8 - Pace.SLOW_WALK) / (1 - Pace.SLOW_WALK)
+    if ease >= 0.1 then return 0.8, HN.round(ease * 20) / 20 end
+    return math.max(0.55, v / (Pace.SLOW_WALK + 0.1 * (1 - Pace.SLOW_WALK))), 0.1
+end
+
+-- Does the one in front (an id, or your key) stand waiting for somebody?
+function Pace.waits(w)
+    local st = Store.get(w) ~= nil and HN.RT.walk[w] or nil
+    return st ~= nil and st.pwait ~= nil
 end
 
 function Pace.reset()

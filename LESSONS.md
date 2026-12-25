@@ -7291,3 +7291,31 @@ The one walking through writes it again four times a second. The moment they are
 **A second pair of eyes.** With every test green, somebody who had not written it read the code and found seven faults. The best one: walk three rings round a house and leave, and your companion ran the three rings again before coming after you, because the *oldest* step near them won. My test had missed it by standing them in the very middle of the ring. Each of the seven has its own check now, and each check was tried once with its fix taken out.
 
 **Try it.** In `HN_Pace.lua`, set `Pace.CARES = 100`. Now nobody cares enough to wait. Press "Walk-together test" on the Routes page and see who gets left.
+
+## 274. A shape is a few places, and walking is not a list of orders (v0.3.3)
+
+**What we built.** People who go together walk in a shape, and each shape has one job: a line toward the dead ahead, a screen on the side they are on, a rear guard when they are behind, a box round somebody hurt. Eleven of them, and no code for any one of them walking. A shape is only a list of places: so far back, so far to one side.
+
+```lua
+elseif kind == "line" then out[i] = { back = 0.3, side = Form.SIDE * rank * sign * k }
+```
+
+**The trick that did the most.** A place lies beside *the ground that was walked*, not beside the one in front. So a wedge bends round a corner by itself. And each place ends at whatever stands in its way. At a door there is wall on both sides, so everybody's "to one side" shrinks to nothing, one after another, and the wedge has become a file. Nobody wrote a rule about doors.
+
+**"It's a little clunky still."** Joe said that, and he was right. Before changing anything the test learned to count it: every person stalled 15 times a minute and changed between a walk and a jog 16 times. The cause was how we thought about it. Once a second we told them where to stand. Each order is a small stop, and each time they were a bit behind they ran a bit. Now one long walk leads well past their place, and they hold the place by the length of their stride:
+
+```lua
+k, ease = HN.Pace.stride(math.max(0.35, math.min(1, (f.speed or HN.Pace.WALK) / HN.Pace.WALK)) + lag * Party.STRIDE)
+```
+
+`f.speed` is how fast the one in front really goes, `lag` how far behind their place this one is. Behind: a longer stride. Ahead: a shorter one. That is all anybody does when they walk with a friend.
+
+**What went wrong.**
+- The first run was perfect, and in the second one the leader's feet were nailed to the floor. The game uses old zombie bodies again. The new stride number reads 1 on a body that never had it, and 0 on one that had it in an earlier life. We now set it on every body. If a thing has a good value "by itself", set it anyway.
+- The one in front took their own rear guard for stragglers and stood waiting for them.
+- Right after a turn, everybody set out for the wrong side of the one in front, then came back. Where the walked track folds back on itself, "to the right of the way" is on the left. For a second, right and left had changed places.
+- A friend three steps behind saw the one in front go into a house, then "knew no way in" and walked round the building. Now a door you see used is a door you know.
+- "Yo I'm getting body blocked." People had been told to step aside since the day they could travel with you, and the test said they were told. They never moved. One of our walks counts as arrived from one tile away, so a step of *one tile* was over before it began. The test looked at the order. It should have looked at the feet.
+- Force-closing a test game left its people in the world as zombies, and Joe saw them. A survivor *is* a zombie underneath, and only a proper save takes the bodies out. So every body made now writes one line in a small file at once, and a proper save wipes it. Lines still there when a world loads are people left behind.
+
+**Try it.** In `HN_Form.lua` set `Form.SIDE = 3` and press "Shape test" on the Routes page: the same shapes, wide enough to lose each other in.

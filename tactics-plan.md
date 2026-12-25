@@ -1,6 +1,6 @@
 # Squads: moving as a group, tactics and counter-tactics
 
-Written 2026-12-24 at Human Nature v0.2.89, before Interaction. **Checked against what Interaction built on 2026-12-24, at v0.3.1 (section 3), and begun: T1 is built, v0.3.2.** T2 is next.
+Written 2026-12-24 at Human Nature v0.2.89, before Interaction. **Checked against what Interaction built on 2026-12-24, at v0.3.1 (section 3), and begun: T1 is built, v0.3.2, and T2, v0.3.3.** T3 is next.
 
 Joe, 2026-12-24: "I also want you to plan something for later. Essentially, it helps groups move as a group, use squad tactics that actually play out, and counter tactics. For pvp or pve." And: "Make sure it covers human limitations, movement and formations, multi squad heirarchy for when groups get larger".
 
@@ -282,7 +282,7 @@ Each stage ends with a test button, and with the Stress test in a form that suit
 | # | Stage | You will see | Waits for |
 | --- | --- | --- | --- |
 | T1 | **Two together** | **Built** (v0.2.113 and v0.3.2). One follows another by the ground they walked; they keep pace; one at a time through a door | Nothing |
-| T2 | **A squad moves** | Three to six in a file, a line, a wedge, a ring at a halt; the shape changes with the ground; they keep it loosely | T1 |
+| T2 | **A squad moves** | **Built** (v0.3.3). Three to six in a file, a line, a wedge, a ring at a halt; the shape changes with the ground; they keep it loosely | T1 |
 | T3 | **Saying and hearing** | Orders as messages: range, noise, signs, delay, missed, refused. The "been through together" number | Voice and signs |
 | T4 | **Roles** | Who goes first, who stays back, who carries, who takes over | T2, T3 |
 | T5 | **Against zombies, standing** | Sharing them out; holding a doorway; swapping out; covering the busy one; quiet first | T4 |
@@ -303,6 +303,29 @@ Each stage ends with a test button, and with the Stress test in a form that suit
 | Voices they know | `HN_Sound`, `HN_Pace` | The steps and calls of those they go with are no strange noise |
 
 Every number is at the top of its file, Joe's to change. Test: "Walk-together test", Routes page. **For T2:** `Party.place` gives a spot along the steps; a shape needs a spot beside the way they are heading, and `Pace` needs only how far somebody is from it.
+
+**T2 as built (v0.3.3, 2026-12-24), `HN_Form.lua`.** Joe, as it was being built: "more formations t han that", "but not too much", "give differnet tacticcal purposes, like flank, line forwards, line sideways, rear guard". So a shape is picked for what is so, and each has one job:
+
+| Shape | When | Looks like |
+| --- | --- | --- |
+| File | Indoors, between walls, creeping | One behind another |
+| Two loose files | A street, when wary or only three of them | Out of step, one to each side |
+| Pairs | A street, nothing about, four or more | Two by two |
+| Wedge | Open ground | Back and out to each side |
+| Line | The dead ahead | Side by side, everybody with a clear way forward |
+| Flank | The dead ahead but some way off, four or more following | A short line, and two well out to one side |
+| Screen (a line sideways) | The dead to one side | Strung out on that side, between it and whoever leads |
+| Rear guard | The dead behind | The last one or two hang back and look behind them now and then |
+| Diamond | The dead on more than one side | One to each side, one behind |
+| Box | One of them badly hurt, or the one in front (you, too) | The hurt one in the middle, wherever they have got to |
+| Ring | A halt | Round whoever leads, facing out; with the dead on one side they keep the shape for that and face it |
+
+- **"The dead" are those somebody of them knows of**, within 18 tiles. People are not counted as a threat yet: that is T7, and `dead()` in the file is where they go in.
+- **A place lies beside the steps, not beside the leader**, so a shape bends round a corner; and it ends at whatever stands there, so at a door everybody falls into file one after another, with no rule about doors.
+- **How well it is kept** goes by how long they have been together (`Form.practice`, T3's number goes there). **An order** would be points in `Form.more` (T3).
+- **It is walked, not ordered** (Joe: "its a little clunky still"; after: "Much better"): one long walk past their place, held by the length of their stride. When the others turn right about they step aside and let them through.
+- **Who takes which place:** whoever is nearest (T4: by role). Only the hurt one has a place of their own.
+- Every number is at the top of the file, Joe's to change. Test: "Shape test", Routes page. The rest of the wheel (V, echelons) was left out on his "not too much".
 
 ### How a squad thinks
 

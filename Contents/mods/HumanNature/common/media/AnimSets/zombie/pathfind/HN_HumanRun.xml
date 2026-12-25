@@ -7,7 +7,9 @@
 	<m_Name>HN_HumanRun</m_Name>
 	<m_AnimName>Bob_Run</m_AnimName>
 	<m_BlendTime>0.30</m_BlendTime>
-	<m_SpeedScale>1.00</m_SpeedScale>
+	<!-- (v0.3.3) the whole move a little faster or slower, step length and all: somebody keeping pace with others
+	     (Body.setStride). The game takes a name here for an animation variable, 1 while it is not set. -->
+	<m_SpeedScale>HNStride</m_SpeedScale>
 	<!-- (v0.1.132) the game's own injured run (player AnimSets run/defaultRun.xml): its light and heavy limps blend in
 	     by WalkInjury (left or right by the sign) and WalkSpeed (1 = full pace), both set from the
 	     survivor's wounds (HN_Health.lua). Unhurt: WalkInjury 0, WalkSpeed 1, the plain run. -->

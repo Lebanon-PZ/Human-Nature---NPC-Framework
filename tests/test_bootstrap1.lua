@@ -844,6 +844,7 @@ local function placePlayer(x, y, z)
             return (dx * playerFwd[1] + dy * playerFwd[2]) / len
         end,
         getPlayerNum = function() return 0 end,
+        getForwardDirectionX = function() return playerFwd[1] end, getForwardDirectionY = function() return playerFwd[2] end, -- (v0.3.3: out of your way)
         -- (v0.2.48) being hit by a person: the game's own hit on a player, as far as HN_Fight
         -- asks. playerHit.wound = { part (1 to 17), "sc" | "cu" | "de" }: what the roll gives;
         -- playerHit.throws / rollThrows: the game's hit / the wound roll alone throws.
@@ -1123,7 +1124,7 @@ local function startSession()
     package.loaded["HumanNature/HN_Give"] = nil -- (v0.2.112: giving)
     package.loaded["HumanNature/HN_Tend"] = nil -- (v0.2.112: treating somebody else)
     package.loaded["HumanNature/HN_Party"] = nil -- (v0.2.113: together)
-    package.loaded["HumanNature/HN_Pace"], package.loaded["HumanNature/HN_Turns"] = nil, nil -- (v0.3.2: keeping pace; doors)
+    package.loaded["HumanNature/HN_Pace"], package.loaded["HumanNature/HN_Turns"], package.loaded["HumanNature/HN_Form"], package.loaded["HumanNature/HN_Left"], package.loaded["HumanNature/HN_Way"] = nil, nil, nil, nil, nil -- (v0.3.2: keeping pace; doors; v0.3.3: shapes)
     package.loaded["HumanNature/HN_Feud"] = nil -- (v0.2.114: falling out)
     package.loaded["HumanNature/HN_House"] = nil -- (v0.2.115: sharing a home)
     package.loaded["HumanNature/HN_Chat"] = nil -- (v0.2.116: talking to each other)
@@ -1164,6 +1165,9 @@ local function startSession()
     -- has the real one (H.turns).
     if not REAL_TALK and HumanNature.Talk ~= nil then HumanNature.Talk.mannerHook, HumanNature.Thread.JITTER, HumanNature.Thread.HAD, HumanNature.Thread.grave = nil, 0, 0, function() return false end end -- (v0.2.120: three voices, as that writing has)
     if not REAL_TALK and HumanNature.Flow ~= nil then HumanNature.Flow.ON = false end if not REAL_TALK and HumanNature.Gab ~= nil then HumanNature.Gab.ON = false end -- (v0.3.0: the same; section 144 has it)
+    if HumanNature.RT ~= nil then HumanNature.RT.FIRST_MS = 0 end -- (v0.3.3: section 148 has the first sweeps)
+    if HumanNature.Way ~= nil then HumanNature.Way.ON = false end -- (v0.3.3: section 149 has it)
+    if HumanNature.Form ~= nil then HumanNature.Form.ON = false end -- (v0.3.3: section 147 has it)
     if HumanNature.Mood ~= nil then HumanNature.Mood.ON = false end -- (v0.2.121: the same)
     if HumanNature.FarFolk ~= nil then HumanNature.FarFolk.ON = false end -- (v0.2.122: the same)
     if HumanNature.WalkUp ~= nil then HumanNature.WalkUp.ON = false end -- (v0.2.119: the same)
@@ -11549,7 +11553,7 @@ local function section50()
                 "job " .. name .. " has a call rate: " .. tostring(job.rate))
         end
     end
-    H.expect(#names == 29, "29 background jobs registered (v0.2.106: who sees whom) (" .. #names .. ")")
+    H.expect(#names == 30, "30 background jobs registered (v0.3.3: the sweep just after loading) (" .. #names .. ")")
     H.expect(#(handlers.OnTick or {}) == 1, "one OnTick hook in the whole mod")
     for _, name in ipairs({ "sense.update", "sound.hear", "flee.update", "sound.steps", "walk.step" }) do
         H.expect(S.jobs[name] ~= nil and S.jobs[name].perNpc, name .. " is per survivor, staggered")
@@ -33969,6 +33973,14 @@ local function section146()
     clean(); H.expect(hears() == true, "a stranger's shout is a noise to look into")
     for _, k in ipairs({ "hAway", "hWaitAt", "hWho", "hWhat" }) do a.st[k] = nil end
     clean(); goes(b, a); H.expect(hears() == false, "their friend's is not")
+    local what9 = "sneeze"
+    local make9 = realMake
+    realMake = function(b1, r1, s1, _, ...) return make9(b1, r1, s1, what9, ...) end
+    clean(); goes(b, a); H.expect(hears() == false, "nor their sneeze")
+    what9 = "cough"
+    clean(); goes(b, a); H.expect(hears() == false, "nor their cough")
+    clean(); H.expect(hears() == true, "(a stranger's is)")
+    realMake = make9
     HN.Sound.on = ears
 
     -- by the way they walked
@@ -34161,6 +34173,662 @@ local function section146()
     timeOfDay = nil
     HN.removeAll()
 end
+-- 147. v0.3.3: the shape they walk in (HN_Form; tactics-plan.md stage T2)
+---------------------------------------------------------------------------
+local function section147()
+    live = {}
+    for i = #zombieList, 1, -1 do zombieList[i] = nil end
+    playerInvisible, playerGod, playerDown = false, false, nil
+    worldHours, timeOfDay = 12, 12
+    placePlayer(33500.5, 33500.5)
+    HN = startSession()
+    HN.Grey.exact = true
+    local RT, P, Q, F, S, Go, B, W = HN.RT, HN.Party, HN.Pace, HN.Form, HN.Store, HN.Goals, HN.Body, HN.Walk
+    F.ON = true
+    HN.Stock.ON, HN.Home.ON, HN.Stance.ON = false, false, false
+    HN.Defend.testHostile = false
+    local clock = HN.now() + 1000
+    local realNow, realText, realCell, realStand, realGo, realHalt = HN.now, getText, getCell, B.isStandable, Go.go, W.halt
+    HN.now = function() return clock end
+    getText = function(k) return k end
+    -- the ground: walls(x, y) = nobody can stand there; door between (x, y) and the next one east
+    local tree, fence = function() return false end, nil
+    local wall, doorAt, room = function() return false end, nil, function() return nil end
+    local door = H.java("IsoDoor", { IsOpen = function() return true end })
+    getCell = function() return H.java("IsoCell", { getGridSquare = function(_, x, y, z)
+        return { x = x, y = y, getX = function() return x end, getY = function() return y end, getZ = function() return z end, getRoom = function() return room(x, y) end, bad = wall(x, y),
+            isBlockedTo = function() return false end, HasTree = function() return tree(x, y) end, isHoppableTo = function(_, o) return fence ~= nil and x == o.x and math.min(y, o.y) == fence and y ~= o.y end, getDoorTo = function(_, o) if doorAt ~= nil and y == doorAt[2] and o.y == y and math.min(x, o.x) == doorAt[1] and x ~= o.x then return door end return nil end }
+    end }) end
+    B.isStandable = function(sq) return sq ~= nil and not sq.bad end
+    local function person(x, y)
+        local rec = { id = S.newId() }
+        HN.Look.newLook(rec); HN.Look.newName(rec)
+        rec.x, rec.y, rec.z, rec.born, rec.prof, rec.tr = x, y, 0, 7, "none", {}
+        rec.pe = { trust = 50, kindness = 50, caution = 50, loner = 50, nerve = 50, temper = 45, pride = 50, loyalty = 50, ambition = 50, honesty = 50 }
+        S.add(rec)
+        local s = { x = x + 0.5, y = y + 0.5, vars = {} }
+        local body
+        body = H.java("IsoZombie", { getX = function() return s.x end, getY = function() return s.y end, getZ = function() return 0 end, isDead = function() return false end, getHealth = function() return 1 end, faceLocationF = function(_, fx, fy) s.look = { fx, fy } end,
+            setVariable = function(_, k, v) s.vars[k] = v end, getCurrentSquare = function() return getCell():getGridSquare(math.floor(s.x), math.floor(s.y), 0) end, getCurrentStateName = function() return "ZombieIdleState" end })
+        RT.bodies[rec.id] = body
+        return { rec = rec, body = body, st = RT.walkState(rec.id), s = s, id = rec.id }
+    end
+    local alive = B.isAlive
+    B.isAlive = function() return true end
+    Go.go = function(b, r, st, g, x, y, z) g.tx, g.ty, r.goalX, r.goalY = x, y, x, y end
+    W.halt = function(b, r) r.goalX, r.goalY = nil, nil end
+    local a = person(33500, 33500)
+    local l = {}
+    for i = 1, 5 do l[i] = person(33499 - i, 33500 + (i % 2)) end
+    local n = 0
+    local function group(k, min)
+        F.reset(); P.reset(); n = k
+        for i = 1, 5 do
+            local p = l[i]
+            p.rec.party, p.rec.goalX = i <= k and { w = a.id, at = HN.Places.now() - (min or 99999), why = "love" } or nil, nil
+            p.st.pk, p.st.pd, p.st.zk, p.st.ease, p.st.pasideAt, p.st.stride, p.st.formOff = nil
+            p.st.goal = { name = "company", goal = Go.byName.company }
+            p.s.x, p.s.y = a.s.x - 1 - i, a.s.y + (i % 2)
+            B.paces[p.body] = nil
+        end
+        a.st.zk, a.st.pwait = nil, nil
+        P.touch()
+    end
+    -- a second of the world: steps four times, everybody walks, and once each decides
+    local SPEED = 2.2
+    local function second(vx, vy)
+        for _ = 1, 4 do
+            clock = clock + 250
+            a.s.x, a.s.y = a.s.x + vx / 4, a.s.y + vy / 4
+            P.trail(clock); F.step(clock); F.drive(clock)
+            for i = 1, n do
+                local p = l[i]
+                if p.rec.goalX ~= nil and not p.frozen then
+                    local dx, dy = p.rec.goalX + 0.5 - p.s.x, p.rec.goalY + 0.5 - p.s.y
+                    local d = math.sqrt(dx * dx + dy * dy)
+                    local v = ((B.paces[p.body] or 0) >= 1 and SPEED * 2 or SPEED * (0.55 + 0.45 * (p.st.ease or 1)) * (p.st.stride or 1)) / 4
+                    if d <= v then p.s.x, p.s.y, p.rec.goalX, p.rec.goalY = p.rec.goalX + 0.5, p.rec.goalY + 0.5, nil, nil else p.s.x, p.s.y = p.s.x + dx / d * v, p.s.y + dy / d * v end
+                end
+            end
+        end
+        for i = 1, n do
+            local p = l[i]
+            p.st.ppl = { [a.id] = { at = clock, since = clock, x = a.s.x, y = a.s.y, z = 0 } }
+            p.said = P.follow(p.body, p.rec, p.st, p.st.goal, clock)
+        end
+    end
+    local function walk(k, vx, vy) for _ = 1, k do second(vx, vy) end end
+    -- how far from their places, on average and at most
+    local function off()
+        local sum, most = 0, 0
+        for i = 1, n do
+            local p = l[i]
+            local f = F.spot(p.rec, p.st, a.id, P.trails[a.id], a.body)
+            local d = f ~= nil and math.sqrt(HN.dist2(p.s.x, p.s.y, f.x, f.y)) or 99
+            sum, most = sum + d, math.max(most, d)
+        end
+        return sum / n, most
+    end
+    local function kind() return F.groups[a.id] ~= nil and F.groups[a.id].kind or nil end
+    local function apart() local m = 99 for i = 0, n do for k = i + 1, n do local p, q = i == 0 and a or l[i], l[k] m = math.min(m, math.sqrt(HN.dist2(p.s.x, p.s.y, q.s.x, q.s.y))) end end return m end
+    local function sides() local r, lft = 0, 0 for i = 1, n do local d = l[i].s.y - a.s.y if d > 0.7 then r = r + 1 elseif d < -0.7 then lft = lft + 1 end end return r, lft end
+
+    -- the weighing
+    local function w(left, right, more) local s = { left = left, right = right } for k, v in pairs(more or {}) do s[k] = v end return (F.weigh("x", s)) end
+    H.expect(w(4, 4) == "wedge" and w(1, 1) == "file" and w(2, 2) == "pairs" and w(2, 2, { n = 2 }) == "stagger" and w(2, 2, { alert = true }) == "stagger" and w(0, 4) == "file", "open ground a wedge; between walls or along one a file; a street two by two, or two loose files for three or when wary")
+    local function where(k, more) local x = { alert = true, far = 12 } x[k] = true for q1, v in pairs(more or {}) do x[q1] = v end return x end
+    H.expect(w(4, 4, where("ahead", { n = 3 })) == "line" and w(4, 4, where("ahead")) == "flank" and w(4, 4, where("ahead", { far = 5 })) == "line" and w(2, 2, where("ahead")) == "line" and w(1, 1, where("ahead")) == "file", "the dead ahead: a line; four or more, with room and time: a flank")
+    H.expect(w(4, 4, where("side")) == "screen" and w(4, 4, where("behind")) == "guard" and w(1, 1, where("behind")) == "guard" and w(4, 4, where("around")) == "diamond", "to one side: a screen; behind: a rear guard; on more than one side: a diamond")
+    H.expect(w(2, 2, { hurt = "q" }) == "box" and w(4, 4, { hurt = "q", n = 2 }) == "wedge" and w(4, 4, where("ahead", { hurtLead = true })) == "boxed" and w(1, 1, { hurt = "q" }) == "file", "somebody hurt: a box before all else, where there is room and enough of them")
+    H.expect(w(4, 4, { creeps = true }) == "file", "creeping: a file")
+    H.expect(w(4, 4, { kind = "stagger", n = 2 }) == "wedge" and w(3, 3.5, { kind = "stagger", n = 2 }) == "stagger" and w(3, 4, { kind = "wedge" }) == "wedge", "what they are in has a little for it")
+    F.more = function(_, k) return k == "line" and 40 or 0 end
+    H.expect(w(1, 1) == "line", "(an order would count: T3's door)")
+    F.more = nil
+
+    -- four behind one across open ground
+    group(4)
+    walk(12, SPEED, 0)
+    local mean, most = off()
+    H.expect(kind() == "wedge" and mean < 1.3 and most < 2.2, "open ground: a wedge, and they keep it (off by " .. string.sub(tostring(mean), 1, 4) .. ", at most " .. string.sub(tostring(most), 1, 4) .. ")")
+    local r, lft = sides()
+    H.expect(r == 2 and lft == 2 and apart() > 0.9, "two to each side, nobody on anybody's heels (" .. r .. ", " .. lft .. ", " .. string.sub(tostring(apart()), 1, 4) .. ")")
+    local front = 0
+    for i = 1, 4 do if l[i].s.x > a.s.x then front = front + 1 end end
+    H.expect(front == 0, "and nobody before the one who leads")
+    -- round a corner
+    walk(3, 0, SPEED); walk(6, 0, SPEED)
+    mean, most = off()
+    H.expect(kind() == "wedge" and mean < 1.5 and most < 2.8, "round a corner: the wedge comes round with them (" .. string.sub(tostring(mean), 1, 4) .. ", " .. string.sub(tostring(most), 1, 4) .. ")")
+    -- turned right about
+    local east = {}
+    for i = 1, 4 do east[i] = l[i].s.x > a.s.x end
+    walk(8, 0, -SPEED)
+    local kept = 0
+    for i = 1, 4 do if (l[i].s.x > a.s.x) == east[i] then kept = kept + 1 end end
+    H.expect(kept == 4, "and nobody crosses over for it (" .. kept .. ")")
+    -- (they notice it with the first steps of it, whenever they last looked)
+    local latest9 = 0
+    for phase = 0, 3 do
+        group(4); walk(9, SPEED, 0)
+        for _ = 1, phase do clock = clock + 250 a.s.x = a.s.x + SPEED / 4 P.trail(clock) F.step(clock) end
+        local n9 = 0
+        while F.groups[a.id].hx > 0 and n9 < 20 do n9 = n9 + 1 clock = clock + 250 a.s.x = a.s.x - SPEED / 4 P.trail(clock) F.step(clock) end
+        latest9 = math.max(latest9, n9)
+    end
+    H.expect(latest9 <= 4, "a turn is noticed with its first steps (" .. latest9 * 0.25 .. " s at the latest)")
+    -- (nor sets out to: looked at through the first seconds of a turn)
+    group(4); walk(9, SPEED, 0)
+    local side0, crossed = {}, 0
+    for i = 1, 4 do side0[i] = l[i].s.y > a.s.y end
+    for _ = 1, 5 do second(-SPEED, 0) for i = 1, 4 do local f = F.spot(l[i].rec, l[i].st, a.id, P.trails[a.id], a.body) if f ~= nil and (f.y > a.s.y) ~= side0[i] then crossed = crossed + 1 end end end
+    H.expect(crossed == 0, "not for a moment is anybody's place on the other side (" .. crossed .. ")")
+    mean, most = off()
+    H.expect(mean < 1.6, "turned right about: places dealt out again (" .. string.sub(tostring(mean), 1, 4) .. ")")
+
+    -- a halt
+    walk(8, 0, 0)
+    H.expect(kind() == "ring", "a halt: a ring")
+    mean, most = off()
+    H.expect(mean < 1 and most < 1.3, "everybody in it (" .. string.sub(tostring(mean), 1, 4) .. ", " .. string.sub(tostring(most), 1, 4) .. ")")
+    local out = 0
+    for i = 1, 4 do local s = l[i].s if s.look ~= nil and (s.look[1] - s.x) * (s.x - a.s.x) + (s.look[2] - s.y) * (s.y - a.s.y) > 0 then out = out + 1 end end
+    H.expect(out == 4, "facing out (" .. out .. ")")
+    H.expect(l[1].said == nil, "(for a while they stay in it)")
+    walk(4, 0, 0)
+    H.expect(l[1].said ~= nil and P.score(l[1].rec, l[1].st, 0, 0, 0) == 0 or l[1].st.pd == nil, "nothing about: time for things of their own")
+    local function deadAt(dx, dy, ms, dx2, dy2) for i = 1, 4 do l[i].st.zk = i == 2 and { x = { a.s.x + dx, dx2 and a.s.x + dx2 }, y = { a.s.y + dy, dy2 and a.s.y + dy2 }, z = { 0, 0 }, t = { clock + ms, dx2 and clock + ms } } or nil end end
+    local function facing(tx, ty) local k = 0 for i = 1, 4 do local s = l[i].s if s.look ~= nil and (s.look[1] - s.x) * (tx - s.x) + (s.look[2] - s.y) * (ty - s.y) > 0 then k = k + 1 end end return k end
+    group(3); walk(6, SPEED, 0); deadAt(9.5, 0, 60000); walk(1, SPEED, 0); walk(11, 0, 0)
+    H.expect(F.alert(a.id) == true and kind() == "line" and l[1].said == nil and facing(a.s.x + 14, a.s.y) >= 3, "a halt with the dead ahead: a line, facing them, and nobody wanders off (" .. tostring(kind()) .. ")")
+    l[1].st.pd = 2
+    H.expect(P.score(l[1].rec, l[1].st, 0, 0, 0) == P.SCORE, "(before anything of their own)")
+    group(3); walk(4, SPEED, 0); deadAt(30, 0, 60000); walk(9, SPEED, 0)
+    local worst = 0
+    for i = 1, 3 do worst = math.max(worst, math.abs(l[i].s.x - a.s.x)) end
+    H.expect(kind() == "line" and worst < 1.8, "on toward them: side by side (" .. tostring(kind()) .. ", " .. string.sub(tostring(worst), 1, 4) .. ")")
+    -- four of them: a flank
+    group(4); walk(4, SPEED, 0); deadAt(34, 0, 60000); walk(10, SPEED, 0)
+    local wideOut, S1 = 0, F.groups[a.id].toKept
+    for i = 1, 4 do if (l[i].s.y - a.s.y) * S1 > 3.5 then wideOut = wideOut + 1 end end
+    H.expect(kind() == "flank" and wideOut == 2, "four of them, some way off yet: two go well out to one side (" .. tostring(kind()) .. " " .. wideOut .. ")")
+    -- (turned right about, with the dead far ahead now: out they go, and quickly)
+    group(4); walk(9, SPEED, 0); deadAt(-22, 0, 60000)
+    walk(5, -SPEED, 0)
+    local S2, out2 = F.groups[a.id].toKept, 0
+    for i = 1, 4 do if (l[i].s.y - a.s.y) * -S2 > 3.5 then out2 = out2 + 1 end end
+    H.expect(kind() == "flank" and out2 == 2, "right about and toward them: two are out to one side within five seconds (" .. tostring(kind()) .. " " .. out2 .. ")")
+    group(4); walk(4, SPEED, 0); deadAt(34, 0, 60000); walk(10, SPEED, 0)
+    walk(4, SPEED, 0)
+    H.expect(kind() == "line", "close by then: a line (" .. tostring(kind()) .. ")")
+    -- to one side, then the other
+    group(4); walk(3, SPEED, 0)
+    for _ = 1, 7 do deadAt(1, 9, 5000) walk(1, SPEED, 0) end
+    r, lft = sides()
+    H.expect(kind() == "screen" and r == 4, "to the right of them: all of them on that side, between (" .. tostring(kind()) .. " " .. r .. ")")
+    for _ = 1, 8 do deadAt(1, -9, 5000) walk(1, SPEED, 0) end
+    r, lft = sides()
+    H.expect(kind() == "screen" and lft == 4, "to the left: on that one (" .. tostring(kind()) .. " " .. lft .. ")")
+    walk(8, 0, 0)
+    H.expect(facing(a.s.x, a.s.y - 9) == 4, "at a halt they face that way")
+    -- behind
+    group(4); walk(3, SPEED, 0)
+    local looked = 0
+    for _ = 1, 12 do deadAt(-10, 0, 5000) for i = 1, 4 do l[i].s.look = nil end walk(1, SPEED, 0) for i = 1, 4 do if l[i].s.look ~= nil and l[i].s.look[1] < l[i].s.x then looked = looked + 1 end end end
+    local far1, near1 = 0, 0
+    for i = 1, 4 do
+        local gp, back = F.groups[a.id].places[F.groups[a.id].slot[l[i].id]].guard, a.s.x - l[i].s.x
+        if gp and back > 5 then far1 = far1 + 1 elseif not gp and back < 6 then near1 = near1 + 1 end
+    end
+    H.expect(kind() == "guard" and far1 == 2 and near1 == 2 and looked >= 2 and looked <= 8, "behind them: two hang back, and look behind now and then (" .. tostring(kind()) .. " " .. far1 .. " " .. near1 .. ", " .. looked .. " looks)")
+    -- the one in front knows where each of them belongs
+    a.rec.goalX = 33900
+    for _ = 1, 6 do deadAt(-10, 0, 5000) Q.lead(a.body, a.rec, a.st, P.of(a.id), clock) if a.st.pwait == nil then walk(1, SPEED * 0.9, 0) end end
+    H.expect(a.st.pwait == nil and a.st.ease > 0.75, "a rear guard is no straggler: nobody waits for them (" .. tostring(a.st.pwait) .. ", " .. tostring(a.st.ease) .. ")")
+    local g1, last1 = F.groups[a.id], nil
+    for i = 1, 4 do if g1.places[g1.slot[l[i].id]].guard then last1 = l[i] end end
+    last1.s.x, last1.s.y = a.s.x - 8.95, a.s.y
+    clock = clock + 1000; Q.lead(a.body, a.rec, a.st, P.of(a.id), clock)
+    H.expect(a.st.pwait ~= nil, "but further back than that they are waited for")
+    a.st.pwait, a.st.lead, a.st.ease, a.rec.goalX = nil, nil, nil, nil
+    for i = 1, 4 do l[i].st.zk = nil end
+
+    -- the places bend with the way that was walked, and end at a wall
+    group(5); walk(10, SPEED, 0); walk(2, 0, SPEED)
+    local tr, bent = nil, nil
+    tr = P.trails[a.id]
+    for i = 1, 5 do if F.groups[a.id].slot[l[i].id] == 5 then bent = F.spot(l[i].rec, l[i].st, a.id, tr, a.body) end end
+    H.expect(bent ~= nil and bent.dx > 0.8 and bent.y > a.s.y - 2 * SPEED + 0.8, "a turn: those still before the corner keep their place beside the old way (" .. tostring(bent and bent.dx) .. ")")
+    group(5); walk(10, SPEED, 0)
+    for _ = 1, 6 do clock = clock + 250 a.s.y = a.s.y + SPEED / 4 P.trail(clock) F.step(clock) end
+    for i = 1, 5 do local f = F.spot(l[i].rec, l[i].st, a.id, P.trails[a.id], a.body) if F.groups[a.id].slot[l[i].id] == 5 then bent = f end end
+    H.expect(bent.dx > 0.99, "and those well before it not turned at all (" .. tostring(bent.dx) .. ")")
+    group(4); walk(10, SPEED, 0)
+    local hutX, hutY = math.floor(a.s.x) - 1, math.floor(a.s.y) + 1
+    wall = function(x, y) return y >= hutY and x <= hutX end
+    local stuckIn, one1 = 0, nil
+    for i = 1, 4 do local f = F.spot(l[i].rec, l[i].st, a.id, P.trails[a.id], a.body) if wall(math.floor(f.x), math.floor(f.y)) or wall(math.floor((F.onward(f, 7))), math.floor(select(2, F.onward(f, 7)))) then stuckIn = stuckIn + 1 end end
+    H.expect(stuckIn == 0, "a house along one side: no place inside it (" .. stuckIn .. ")")
+    wall = function() return false end
+    -- over a low fence, in among trees: neither
+    group(4); walk(10, SPEED, 0)
+    fence = math.floor(a.s.y)
+    local over = 0
+    for i = 1, 4 do local f = F.spot(l[i].rec, l[i].st, a.id, P.trails[a.id], a.body) if math.floor(f.y) > fence or math.floor(select(2, F.onward(f, 7))) > fence then over = over + 1 end end
+    H.expect(over == 0, "a low fence beside them: no place beyond it (" .. over .. ")")
+    fence = nil
+    tree = function(x, y) return y <= math.floor(a.s.y) - 1 end
+    over = 0
+    for i = 1, 4 do local f = F.spot(l[i].rec, l[i].st, a.id, P.trails[a.id], a.body) if math.floor(f.y) < math.floor(a.s.y) or math.floor(select(2, F.onward(f, 7))) < math.floor(a.s.y) then over = over + 1 end end
+    H.expect(over == 0, "nor in among trees (" .. over .. ")")
+    tree = function() return false end
+    -- smooth: few new orders, no jogging on a straight way, a stride that eases
+    group(4)
+    local orders, jogs, jump = 0, 0, 0
+    local go0 = Go.go
+    Go.go = function(...) orders = orders + 1 return go0(...) end
+    walk(6, SPEED, 0)
+    orders = 0
+    for _ = 1, 20 do local was = {} for i = 1, 4 do was[i] = l[i].st.stride or 1 end second(SPEED, 0) for i = 1, 4 do if (B.paces[l[i].body] or 0) > 0 then jogs = jogs + 1 end jump = math.max(jump, math.abs((l[i].st.stride or 1) - was[i])) end end
+    H.expect(orders <= 4 * 20 / 2.2 and jogs == 0 and jump < 0.3, "a straight way: a new order every few steps only, no jogging, no jerks (" .. orders .. " orders for 80 of their seconds, " .. jogs .. ", " .. string.sub(tostring(jump), 1, 4) .. ")")
+    -- right about: they let the one in front through, and do not run round
+    local ran, inWay = 0, 99
+    for _ = 1, 8 do second(-SPEED, 0) for i = 1, 4 do if (B.paces[l[i].body] or 0) > 0 then ran = ran + 1 end inWay = math.min(inWay, math.sqrt(HN.dist2(l[i].s.x, l[i].s.y, a.s.x, a.s.y))) end end
+    H.expect(ran <= 12 and inWay > 0.5, "right about: they stand aside till the others are past, then walk on (" .. ran .. " looks at a jog, " .. string.sub(tostring(inWay), 1, 4) .. " tiles at the nearest)")
+    Go.go = go0
+    -- hung on something: a while by the steps
+    group(4); walk(4, SPEED, 0)
+    local hung0 = F.count.hung
+    l[1].frozen = true
+    walk(6, SPEED * 0.7, 0)
+    l[1].frozen = nil
+    H.expect(F.count.hung > hung0 and l[1].st.formOff ~= nil, "one who gets nowhere gives up the shape for a while")
+    -- the one in front goes at the pace of the slow one, without stopping and starting
+    group(3); a.st.lead = nil; a.rec.goalX = 33900
+    walk(5, SPEED * 0.9, 0)
+    local eases, waits = {}, 0
+    for k9 = 1, 25 do
+        for i = 1, 3 do if F.groups[a.id].slot[l[i].id] == 3 then l[i].s.x = l[i].s.x - 1.3 end end -- (one who loses ground all the time)
+        Q.lead(a.body, a.rec, a.st, P.of(a.id), clock)
+        if a.st.pwait ~= nil then waits = waits + 1 walk(1, 0, 0) else walk(1, SPEED * (0.55 + 0.45 * (a.st.ease or 1)) * (a.st.stride or 1), 0) end
+        eases[k9] = a.st.ease or 1
+    end
+    local jerk = 0
+    for k9 = 2, 25 do jerk = math.max(jerk, math.abs(eases[k9] - eases[k9 - 1])) end
+    H.expect(waits == 0 and jerk < 0.3 and eases[25] < 0.8, "one who loses ground: the one in front eases down to their pace, and never has to stop (" .. waits .. " waits, " .. string.sub(tostring(eases[25]), 1, 4) .. ")")
+    a.rec.goalX = nil; a.st.lead, a.st.ease, a.st.stride, a.st.pwait = nil, nil, nil, nil
+    -- with one who goes slowly: no stop and start
+    for _, share in ipairs({ 0.45, 0.7, 0.9 }) do
+        group(4); walk(8, SPEED * share, 0)
+        local stops, off9 = 0, 0
+        for _ = 1, 15 do second(SPEED * share, 0) off9 = math.max(off9, (off())) for i = 1, 4 do if l[i].rec.goalX == nil then stops = stops + 1 end end end
+        H.expect(stops <= 3 and off9 < 1.4, "one in front at " .. share .. " of a walk: they walk by it, without stopping and starting (" .. stops .. " stops, off by " .. string.sub(tostring(off9), 1, 4) .. ")")
+    end
+    -- the side a flank goes out to is kept
+    group(4); walk(3, SPEED, 0); deadAt(34, 0, 60000); walk(9, SPEED, 0)
+    local out1 = F.groups[a.id].toKept
+    local fy = math.floor(a.s.y)
+    wall = function(x, y) return out1 > 0 and y > fy + 3 or out1 < 0 and y < fy - 3 end
+    walk(2, SPEED, 0)
+    H.expect(kind() == "flank" and F.groups[a.id].to == out1, "a flank stays on its side, though there is more room on the other now (" .. tostring(kind()) .. ")")
+    wall = function() return false end
+    for i = 1, 4 do l[i].st.zk = nil end
+
+    -- (the review of 2026-12-24) pottering about in a room
+    group(3); walk(5, SPEED, 0); walk(8, 0, 0)
+    local n9, tiles = F.count.shapes, 0
+    for k9 = 1, 8 do
+        local was = {}
+        for i = 1, 3 do was[i] = { l[i].s.x, l[i].s.y } end
+        second(HN.mod(k9, 2) == 0 and 2.4 or -2.4, 0); walk(4, 0, 0)
+        for i = 1, 3 do tiles = tiles + math.sqrt(HN.dist2(l[i].s.x, l[i].s.y, was[i][1], was[i][2])) end
+    end
+    H.expect(F.count.shapes == n9 and tiles < 8, "a step to the next cupboard now and then: nobody is sent about for it (" .. F.count.shapes - n9 .. " changes, " .. string.sub(tostring(tiles), 1, 4) .. " tiles)")
+    walk(3, SPEED, 0)
+    H.expect(kind() == "wedge", "really off: they come (" .. tostring(kind()) .. ")")
+    -- a counter behind the one in front
+    group(4); walk(5, SPEED, 0)
+    local cy9 = math.floor(a.s.y)
+    wall = function(x, y) return y > cy9 end
+    walk(8, 0, 0)
+    local on, near9 = 0, 99
+    for i = 1, 4 do local f = F.spot(l[i].rec, l[i].st, a.id, P.trails[a.id], a.body) if f ~= nil and HN.dist2(f.x, f.y, a.s.x, a.s.y) < 1 then on = on + 1 end near9 = math.min(near9, math.sqrt(HN.dist2(l[i].s.x, l[i].s.y, a.s.x, a.s.y))) end
+    H.expect(kind() == "ring" and on == 0, "at a wall: nobody's place is on top of the one in front (" .. on .. ", " .. string.sub(tostring(near9), 1, 4) .. ")")
+    wall = function() return false end
+    -- one tree on the way
+    group(4); walk(6, SPEED, 0)
+    n9 = F.count.shapes
+    local tx9, ty9 = math.floor(a.s.x) + 6, math.floor(a.s.y) + 1
+    tree = function(x, y) return x >= tx9 and x <= tx9 + 2 and y == ty9 end
+    walk(6, SPEED, 0)
+    H.expect(F.count.shapes == n9 and kind() == "wedge", "one tree beside the way does not make it a passage (" .. F.count.shapes - n9 .. ")")
+    tree = function() return false end
+    -- up to a wall
+    group(4)
+    local wx9, through = math.floor(a.s.x) + 17, 0
+    wall = function(x, y) return x == wx9 end
+    walk(5, SPEED, 0)
+    for _ = 1, 3 do second(SPEED * 0.55, 0) for i = 1, 4 do if l[i].rec.goalX ~= nil and l[i].rec.goalX >= wx9 then through = through + 1 end end end
+    H.expect(through == 0, "up to a wall: nobody is sent to the far side of it (" .. through .. ")")
+    wall = function() return false end
+    -- they made room for you: they stay where they went
+    group(2); walk(5, SPEED, 0)
+    l[1].st.pasideAt = clock; l[1].rec.goalX = nil
+    second(SPEED, 0)
+    H.expect(l[1].rec.goalX == nil, "one who has just stepped out of your way stays there a moment")
+    -- the dead some way off do not keep anybody from their own business; near by they do
+    group(3); walk(4, SPEED, 0)
+    for _ = 1, 9 do deadAt(14, 0, 5000) walk(1, 0, 0) end
+    H.expect(F.alert(a.id) == false, "the dead fourteen tiles off: no reason to drop everything")
+    for _ = 1, 3 do deadAt(6, 0, 5000) walk(1, 0, 0) end
+    H.expect(F.alert(a.id) == true, "six tiles off: that is")
+    room = function() return {} end
+    for _ = 1, 3 do deadAt(6, 0, 5000) walk(1, 0, 0) end
+    H.expect(F.alert(a.id) == false, "(not indoors: they may outside the house)")
+    room = function() return nil end
+    for i = 1, 4 do l[i].st.zk = nil end
+
+    -- a street, a door
+    group(4)
+    local y0 = math.floor(a.s.y)
+    wall = function(x, y) return math.abs(y - y0) > 2 end
+    walk(10, SPEED, 0)
+    r, lft = sides()
+    H.expect(kind() == "pairs" and off() < 1.3, "a street: two by two (" .. tostring(kind()) .. ", " .. string.sub(tostring(off()), 1, 4) .. ")")
+    wall = function() return false end
+    for _ = 1, 6 do deadAt(-9, 0, 5000, 2, 9) walk(1, SPEED, 0) end
+    r, lft = sides()
+    H.expect(kind() == "diamond" and r == 1 and lft == 1, "behind and to one side: a diamond (" .. tostring(kind()) .. " " .. r .. " " .. lft .. ")")
+    for i = 1, 4 do l[i].st.zk = nil end
+    -- somebody hurt, the last of them
+    l[3].s.x = l[3].s.x - 4
+    HN.Health.wound(l[3].rec, 12, "dw"); HN.Health.wound(l[3].rec, 13, "dw")
+    walk(8, SPEED * 0.5, 0)
+    local g3 = F.groups[a.id]
+    H.expect(kind() == "box" and g3.slot[l[3].id] == 1 and math.abs(l[3].s.y - a.s.y) < 0.8, "one with a bad leg: a box, and they are in the middle of it (" .. tostring(kind()) .. ")")
+    r, lft = sides()
+    H.expect(r == 1 and lft == 1, "somebody to each side of them")
+    -- they fall behind: the box stays round them
+    for _ = 1, 8 do walk(1, SPEED * 0.5, 0) l[3].s.x = l[3].s.x - 1.1 end
+    local mx9, n9 = 0, 0
+    for i = 1, 4 do if i ~= 3 then mx9, n9 = mx9 + l[i].s.x, n9 + 1 end end
+    local behind9 = a.s.x - l[3].s.x
+    H.expect(behind9 > 3 and math.abs(mx9 / n9 - l[3].s.x) < 1.2, "they fall behind: the box is round them still, not round an empty place (" .. string.sub(tostring(behind9), 1, 4) .. " behind, the others " .. string.sub(tostring(mx9 / n9 - l[3].s.x), 1, 5) .. " from them)")
+    l[3].rec.hp = nil
+    HN.Health.wound(a.rec, 12, "dw"); HN.Health.wound(a.rec, 13, "dw")
+    walk(8, SPEED * 0.5, 0)
+    r, lft = sides()
+    local ahead = 0
+    for i = 1, 4 do if l[i].s.x > a.s.x + 1.4 then ahead = ahead + 1 end end
+    if os.getenv("DBG9") then for i = 1, 4 do local f = F.spot(l[i].rec, l[i].st, a.id, P.trails[a.id], a.body) io.stderr:write("DBG ", F.groups[a.id].slot[l[i].id], " me ", l[i].s.x - a.s.x, ",", l[i].s.y - a.s.y, " place ", f.x - a.s.x, ",", f.y - a.s.y, " d ", f.dx, ",", f.dy, " goal ", tostring(l[i].rec.goalX and l[i].rec.goalX - a.s.x), " ease ", tostring(l[i].st.ease), " stride ", tostring(l[i].st.stride), "\n") end end
+    H.expect(kind() == "boxed" and r == 1 and lft == 1 and ahead == 1, "the one in front is hurt: they close round them, one before (" .. tostring(kind()) .. " " .. r .. " " .. lft .. " " .. ahead .. ")")
+    a.rec.hp = nil
+    y0 = math.floor(a.s.y)
+    local x0 = math.floor(a.s.x) + 8
+    wall = function(x, y) return x >= x0 and x <= x0 + 13 and y ~= y0 end
+    walk(7, SPEED, 0)
+    H.expect(kind() == "file", "a passage: a file (" .. tostring(kind()) .. ")")
+    local inWall = 0
+    for _ = 1, 9 do second(SPEED, 0) for i = 1, 4 do if l[i].rec.goalX ~= nil and wall(math.floor(l[i].rec.goalX), math.floor(l[i].rec.goalY)) then inWall = inWall + 1 end end end
+    walk(6, SPEED, 0)
+    H.expect(inWall == 0, "nobody is sent into a wall (" .. inWall .. ")")
+    r, lft = sides()
+    H.expect(kind() == "wedge" and r == 2 and lft == 2, "and a wedge again on the far side (" .. tostring(kind()) .. " " .. r .. " " .. lft .. ")")
+    wall = function() return false end
+    -- a halt in a passage: no ring
+    wall = function(x, y) return y ~= math.floor(a.s.y) end
+    walk(8, 0, 0)
+    H.expect(kind() ~= "ring", "no room for a ring in a passage")
+    wall = function() return false end
+
+    -- a door they see the other use is a door they know
+    group(2); walk(3, SPEED, 0)
+    local ix = math.floor(a.s.x) + 4
+    room = function(x) return x >= ix and {} or nil end
+    walk(4, SPEED, 0)
+    local yy = math.floor(a.s.y)
+    H.expect(HN.Know.knowsWay(l[1].rec, { ax = ix - 1, ay = yy, bx = ix, by = yy, z = 0 }) and HN.Know.knowsWay(l[2].rec, { ax = ix - 1, ay = yy, bx = ix, by = yy, z = 0 }), "the one in front goes in by a door: both behind know that door now")
+    H.expect(not HN.Know.knowsWay(l[4].rec, { ax = ix - 1, ay = yy, bx = ix, by = yy, z = 0 }), "(nobody else does)")
+    room = function() return nil end
+
+    -- the one in front stops just inside a door: nobody stops in the doorway
+    local ry9 = math.floor(a.s.y)
+    wall = function(_, y) return y ~= ry9 end
+    group(1); walk(6, SPEED, 0)
+    l[1].s.x, l[1].s.y, l[1].rec.goalX, l[1].st.goal.px = a.s.x - 1.5, a.s.y, nil, nil
+    doorAt = { math.floor(l[1].s.x), ry9 }
+    local steps9, step0 = {}, HN.Way.stepTo
+    HN.Way.stepTo = function(_, r9, sq) steps9[#steps9 + 1] = sq:getX() l[1].s.x = sq:getX() + 0.5 end
+    walk(4, 0, 0)
+    H.expect(#steps9 >= 1 and not HN.Turns.atDoor(l[1].body), "stopped with a friend in the doorway: the friend steps out of it (to " .. tostring(steps9[1]) .. ", the door at " .. doorAt[1] .. ")")
+    local n9b = #steps9
+    walk(3, 0, 0)
+    H.expect(#steps9 == n9b, "(and stays there)")
+    wall = function() return false end
+    HN.Way.stepTo, doorAt = step0, nil
+
+    -- strangers keep it badly, at night all keep closer, two people
+    H.expect(F.loose({ party = { at = HN.Places.now() } }, "x") > F.loose({ party = { at = HN.Places.now() - F.PRACTICE_MIN } }, "x") + 0.5, "new to each other they keep their places badly")
+    group(4); timeOfDay = 23
+    walk(6, SPEED, 0)
+    H.expect(F.groups[a.id].places[4].side == -F.SIDE * 2 * F.NIGHT, "at night they keep closer")
+    timeOfDay = 12
+    group(1); walk(10, SPEED, 0)
+    H.expect(kind() == "wedge" and math.abs(l[1].s.y - a.s.y) > 0.9 and off() < 1.5, "only two: the other walks beside and a little behind (" .. tostring(kind()) .. " " .. string.sub(tostring(l[1].s.y - a.s.y), 1, 5) .. ", " .. string.sub(tostring(off()), 1, 4) .. ")")
+    walk(8, 0, 0)
+    H.expect(kind() ~= "ring" and l[1].rec.goalX == nil, "two make no ring")
+    -- somebody leaves
+    group(4); walk(8, SPEED, 0)
+    l[2].rec.party = nil; P.touch(); walk(6, SPEED, 0); n = 4
+    H.expect(#F.groups[a.id].ids == 3 and F.groups[a.id].slot[l[2].id] == nil, "one goes their own way: the others close up")
+    group(4); walk(5, SPEED, 0)
+    for i = 1, 4 do l[i].rec.party = nil end
+    P.touch(); clock = clock + 5000; F.step(clock)
+    H.expect(F.groups[a.id] == nil, "all of them: no shape left")
+    -- far behind: the steps, not the shape
+    group(4); walk(4, SPEED, 0); l[4].s.x = l[4].s.x - 20; l[4].rec.goalX = nil; l[4].st.goal.px = nil
+    second(SPEED, 0)
+    H.expect(l[4].rec.goalX ~= nil and math.abs(l[4].rec.goalY + 0.5 - a.s.y) < 1.1 and (B.paces[l[4].body] or 0) >= 1, "one far behind comes by the steps, and fast")
+
+    local wrong = nil
+    for k in pairs(HN.disabled) do if string.find(k, "form", 1, true) or string.find(k, "party", 1, true) or string.find(k, "pace", 1, true) then wrong = k end end
+    H.expect(wrong == nil, "nothing failed along the way (" .. tostring(wrong) .. ")")
+    HN.now, getText, getCell, B.isStandable, Go.go, W.halt, B.isAlive = realNow, realText, realCell, realStand, realGo, realHalt, alive
+    for i = 1, 5 do RT.bodies[l[i].id] = nil S.remove(l[i].id) end
+    RT.bodies[a.id] = nil S.remove(a.id)
+    timeOfDay = nil
+    HN.removeAll()
+end
+-- 148. v0.3.3: nobody left behind as a zombie (HN_Left)
+---------------------------------------------------------------------------
+local function section148()
+    live = {}
+    for i = #zombieList, 1, -1 do zombieList[i] = nil end
+    placePlayer(34000.5, 34000.5)
+    HN = startSession()
+    local L, RT, S = HN.Left, HN.RT, HN.Store
+    local files, world = {}, "Mine"
+    local store0, world0 = getModStorage, getWorld
+    getWorld = function() return H.java("IsoWorld", { getWorld = function() return world end }) end
+    local function writer(name, keep)
+        local t = keep and files[name] or ""
+        return H.java("LuaFileWriter", { write = function(_, x) t = t .. x end, close = function() files[name] = t end })
+    end
+    getModStorage = function() return H.java("ModStorage", { exists = function(_, n) return files[n] ~= nil end, writer = function(_, n) return writer(n) end, appender = function(_, n) return writer(n, true) end,
+        reader = function(_, n) local at = 1 local t = files[n] return H.java("BufferedReader", { close = function() end, readLine = function() if at > #t then return nil end local e = string.find(t, "\r\n", at, true) or #t + 1 local l = string.sub(t, at, e - 1) at = e + 2 return l end }) end }) end
+    local function lines() local n = 0 for _ in string.gmatch(files[L.FILE] or "", "\n") do n = n + 1 end return n end
+    H.expect(L.load() == 0 and L.found == nil, "a world with nothing written: nobody was left behind")
+    local rec = { id = S.newId() }
+    HN.Look.newLook(rec); HN.Look.newName(rec)
+    rec.x, rec.y, rec.z, rec.born, rec.prof, rec.tr = 34003, 34000, 0, 7, "none", {}
+    local body = RT.buildBody(rec, true) -- (not in the save yet: they came after it)
+    H.expect(rawget(body, "__state").vars.HNStride == 1, "every new body starts with a plain stride (an old body used again would read 0, and stand)")
+    H.expect(body ~= nil and lines() == 1, "a body is made: one line is written at once")
+    local key = RT.outfitKey(rec.outfitId)
+    local kept = files[L.FILE]
+    fire("OnSave")
+    H.expect(lines() == 0, "a proper save: nobody is out, nothing to look for")
+    -- the game ends without one
+    files[L.FILE] = kept
+    world = "Another"
+    H.expect(L.load() == 0, "another world: not theirs")
+    L.out(777, 5, 5); L.saved()
+    H.expect(files[L.FILE] == kept, "and saving that one leaves this one's lines alone")
+    world = "Mine"
+    H.expect(L.load() == 1 and L.found[key] ~= nil, "this one again: somebody was out")
+    -- the zombies about: one in their clothes near by, one far off, one in others
+    local gone = {}
+    local function zombie(id, x, y, outfit)
+        return H.java("IsoZombie", { getX = function() return x end, getY = function() return y end, getZ = function() return 0 end, isDead = function() return false end, getPersistentOutfitID = function() return outfit end, getVariableBoolean = function() return false end, who = id })
+    end
+    local realRemove, realCell, isOurs = HN.Body.remove, getCell, HN.Body.isNpcBody
+    HN.Body.remove = function(z) gone[#gone + 1] = z.who end
+    HN.Body.isNpcBody = function() return false end
+    local zs = { zombie("far", 34300, 34000, rec.outfitId), zombie("other", 34004, 34000, rec.outfitId + 5), zombie("theirs", 34010, 34003, rec.outfitId) }
+    getCell = function() return H.java("IsoCell", { getZombieList = function() return H.java("ArrayList", { size = function() return #zs end, get = function(_, i) return zs[i + 1] end }) end }) end
+    RT.sweep()
+    H.expect(#gone == 1 and gone[1] == "theirs" and L.count == 1, "the one in their clothes near where they were is taken away, and nobody else (" .. table.concat(gone, " ") .. ")")
+    H.expect(L.found[key] == nil, "found: not looked for any more")
+    gone = {}
+    RT.sweep()
+    H.expect(#gone == 0, "(a zombie who happens to dress like that later is left alone)")
+    -- just after loading: at once, not after ten seconds
+    files[L.FILE] = kept; L.load(); gone = {}
+    RT.FIRST_MS, RT.startedAt = 120000, nowMs
+    local t9 = nowMs
+    while #gone == 0 and nowMs - t9 < 15000 do nowMs = nowMs + 250 fire("OnTick") end
+    H.expect(#gone == 1 and nowMs - t9 <= 2500, "just after loading they are taken away within a second or two (" .. (nowMs - t9) / 1000 .. " s)")
+    RT.FIRST_MS = 0
+    -- not found yet: looked for over a few loads, not for ever
+    files[L.FILE] = kept
+    local n = 0
+    for _ = 1, 10 do if L.load() == 0 then break end n = n + 1 L.saved() end
+    H.expect(n == L.LOADS, "never near them: looked for over " .. L.LOADS .. " loads, then no more (" .. n .. ")")
+    files[L.FILE] = "rubbish\r\n\r\nMine\tx\t1\r\n" .. kept
+    H.expect(L.load() == 1, "a broken line does no harm")
+    getModStorage = nil
+    H.expect(L.load() == 0, "(no storage: nothing)")
+    HN.Body.remove, getCell, HN.Body.isNpcBody = realRemove, realCell, isOurs
+    getModStorage, getWorld = store0, world0
+    L.found = nil
+    local wrong = nil
+    for k in pairs(HN.disabled) do if string.find(k, "left", 1, true) or string.find(k, "sweep", 1, true) then wrong = k end end
+    H.expect(wrong == nil, "nothing failed along the way (" .. tostring(wrong) .. ")")
+    HN.removeAll()
+end
+-- 149. v0.3.3: they get out of your way (HN_Way)
+---------------------------------------------------------------------------
+local function section149()
+    live = {}
+    for i = #zombieList, 1, -1 do zombieList[i] = nil end
+    placePlayer(35000.5, 35000.5)
+    HN = startSession()
+    HN.Grey.exact = true
+    local RT, P, W, S, G, B, Wk, F = HN.RT, HN.Party, HN.Way, HN.Store, HN.Grudge, HN.Body, HN.Walk, HN.Form
+    HN.Stock.ON, HN.Home.ON, HN.Stance.ON = false, false, false
+    HN.Defend.testHostile = false
+    W.ON = true
+    local clock = HN.now() + 1000
+    local realNow, realText, realCell, realStand, realGo, realPlayer, realAlive = HN.now, getText, getCell, B.isStandable, Wk.go, getSpecificPlayer, B.isAlive
+    HN.now = function() return clock end
+    getText = function(k) return k end
+    B.isAlive = function() return true end
+    local wall = function() return false end
+    getCell = function() return H.java("IsoCell", { getGridSquare = function(_, x, y, z)
+        return { x = x, y = y, bad = wall(x, y), getX = function() return x end, getY = function() return y end, getZ = function() return z end, getRoom = function() return nil end, HasTree = function() return false end,
+            isHoppableTo = function() return false end, isBlockedTo = function(_, o) return o.bad == true end, getDoorTo = function() return nil end }
+    end }) end
+    B.isStandable = function(sq) return sq ~= nil and not sq.bad end
+    local you = { x = 35000.5, y = 35000.5, dx = 1, dy = 0, moving = true, run = false }
+    local player = H.java("IsoPlayer", { getX = function() return you.x end, getY = function() return you.y end, getZ = function() return 0 end, isDead = function() return false end, getUsername = function() return "" end, getVehicle = function() return nil end, getPlayerNum = function() return 0 end,
+        isPlayerMoving = function() return you.moving end, isSprinting = function() return false end, isRunning = function() return false end, IsRunning = function() return false end, isBumped = function() return false end, isSneaking = function() return false end,
+        getForwardDirectionX = function() return you.dx end, getForwardDirectionY = function() return you.dy end, setX = function(_, v) you.x = v end, setY = function(_, v) you.y = v end })
+    getSpecificPlayer = function() return player end
+    local who = G.key(player)
+    local function person(x, y)
+        local rec = { id = S.newId() }
+        HN.Look.newLook(rec); HN.Look.newName(rec)
+        rec.x, rec.y, rec.z, rec.born, rec.prof, rec.tr = x, y, 0, 7, "none", {}
+        S.add(rec)
+        local s = { x = x + 0.5, y = y + 0.5, vars = {}, fwd = { -1, 0 } }
+        local body = H.java("IsoZombie", { getX = function() return s.x end, getY = function() return s.y end, getZ = function() return 0 end, isDead = function() return false end, faceLocationF = function() end, setVariable = function(_, k, v) s.vars[k] = v end, setMoving = function() end, pathToLocation = function(_, x9, y9) H.stepped(x9, y9) end,
+            getForwardDirectionX = function() return s.fwd[1] end, getForwardDirectionY = function() return s.fwd[2] end, getCurrentSquare = function() return getCell():getGridSquare(math.floor(s.x), math.floor(s.y), 0) end, getCurrentStateName = function() return "ZombieIdleState" end })
+        RT.bodies[rec.id] = body
+        return { rec = rec, body = body, st = RT.walkState(rec.id), s = s, id = rec.id }
+    end
+    local a = person(35002, 35000)
+    local sent = {}
+    Wk.go = function(_, r, _, x, y) sent[#sent + 1] = { x + 0.5, y + 0.5 } r.goalX, r.goalY = x, y end
+    H.stepped = function(x, y) sent[#sent + 1] = { x + 0.5, y + 0.5 } end
+    local function ease() a.st.stance = { [who] = { k = "ease" } } end
+    local function clean()
+        clock = clock + 100000
+        sent = {}
+        a.rec.party, a.rec.gr, a.rec.goalX = nil, nil, nil
+        a.st.goal, a.st.stance, a.st.pasideAt, a.st.press, a.st.passTill, a.st.asleep, a.st.treat, a.st.feud = nil
+        a.s.x, a.s.y, a.s.fwd = 35002.5, 35000.5, { -1, 0 }
+        you.x, you.y, you.dx, you.dy, you.moving = 35000.5, 35000.5, 1, 0, true
+        P.touch(); W.reset()
+        wall = function() return false end
+    end
+    local function off() return sent[1] ~= nil and math.abs(sent[1][2] - you.y) or 0 end
+
+    clean(); ease(); W.step(clock)
+    H.expect(#sent == 1 and off() >= W.OFF and math.abs(sent[1][1] - a.s.x) <= 1.1, "somebody at ease with you, in your way: off your line before you are there (" .. off() .. ")")
+    a.rec.goalX = nil; W.step(clock + 200)
+    H.expect(#sent == 1, "(not asked over and over)")
+    clean(); W.step(clock)
+    H.expect(#sent == 0, "a stranger who has not made up their mind about you: no")
+    clean(); a.st.stance = { [who] = { k = "wary" } }; W.step(clock)
+    H.expect(#sent == 0, "one who is wary of you: no")
+    clean(); ease(); a.st.feud = { w = who }; W.step(clock)
+    H.expect(#sent == 0, "nor one who has fallen out with you")
+    clean(); G.deed(a.rec, who, "saved"); G.deed(a.rec, who, "saved"); W.step(clock)
+    H.expect(#sent == 1, "a friend")
+    clean(); a.rec.party = { w = who, at = 1, why = "need" }; P.touch(); a.st.goal = { name = "company", goal = HN.Goals.byName.company, tx = 1, ty = 1 }; a.rec.goalX = 1; W.step(clock)
+    H.expect(#sent == 1, "one who goes with you, wherever they were walking to in the shape")
+    clean(); ease(); you.moving = false; W.step(clock)
+    H.expect(#sent == 0, "you stand still: they stay")
+    clean(); ease(); you.dx = -1; W.step(clock)
+    H.expect(#sent == 0, "you walk the other way: they stay")
+    clean(); ease(); a.s.y = 35002; W.step(clock)
+    H.expect(#sent == 0, "beside your line: they stay")
+    clean(); ease(); a.rec.goalX = 35050; a.s.fwd = { 1, 0 }; W.step(clock)
+    H.expect(#sent == 0, "walking the same way ahead of you: they walk on")
+    clean(); a.rec.party = { w = who, at = 1, why = "love" }; P.touch(); a.st.goal = { name = "company", goal = HN.Goals.byName.company, tx = 1, ty = 1 }; a.rec.goalX = 1; a.s.fwd = { 1, 0 }; W.step(clock)
+    H.expect(#sent == 0, "one who goes with you, walking on ahead of you the same way: walks on")
+    clean(); ease(); a.st.asleep = true; W.step(clock)
+    H.expect(#sent == 0, "asleep: not woken for it")
+    -- a passage two tiles on opens to one side
+    clean(); ease(); wall = function(x, y) return y ~= 35000 and not (y == 35001 and x == 35005) end
+    W.step(clock)
+    H.expect(#sent == 1 and sent[1][1] == 35005.5 and sent[1][2] == 35001.5, "a passage: on ahead of you, to the first room there is to the side (" .. tostring(sent[1] and sent[1][1]) .. "," .. tostring(sent[1] and sent[1][2]) .. ")")
+    clean(); ease(); wall = function(x, y) return y ~= 35000 end
+    W.step(clock)
+    H.expect(#sent == 1 and sent[1][1] >= 35008 and sent[1][2] == 35000.5, "none anywhere: well on ahead of you")
+    clean(); ease(); wall = function(x, y) return y ~= 35000 or x >= 35003 end
+    W.step(clock)
+    H.expect(#sent == 0, "a dead end: they can't")
+    -- pressed against
+    local function press(ms) local out = true for _ = 1, ms / 50 do clock = clock + 50 out = HN.Block.hook(a.rec, a.st, player) end return out end
+    H.expect(press(200) == true, "you push against them: a moment ...")
+    H.expect(press(400) == false and W.count.through == 1, "... and they let you squeeze past")
+    clock = clock + W.PASS_MS + 500
+    H.expect(HN.Block.hook(a.rec, a.st, player) == true, "after it they are solid again")
+    clean(); a.st.stance = { [who] = { k = "wary" } }
+    H.expect(press(3000) == true, "somebody wary of you is a wall for as long as you like")
+    W.ON = false; ease()
+    H.expect(press(3000) == true, "(the switch)")
+    W.ON = true
+    -- and in the shape: they stay where they stepped for a moment (Party.keep, section 147)
+
+    local wrong = nil
+    for k in pairs(HN.disabled) do if string.find(k, "way", 1, true) or string.find(k, "block", 1, true) then wrong = k end end
+    H.expect(wrong == nil, "nothing failed along the way (" .. tostring(wrong) .. ")")
+    HN.now, getText, getCell, B.isStandable, Wk.go, getSpecificPlayer, B.isAlive = realNow, realText, realCell, realStand, realGo, realPlayer, realAlive
+    RT.bodies[a.id] = nil S.remove(a.id)
+    HN.removeAll()
+end
 local ok98, err98 = pcall(section98)
 playerBump = { vars = {} }
 playerDown = nil
@@ -34300,6 +34968,15 @@ H.expect(ok145, "section 145 ran to the end (" .. tostring(err145) .. ")")
 local ok146, err146 = pcall(section146)
 if HN.Defend ~= nil then HN.Defend.testHostile = nil end
 H.expect(ok146, "section 146 ran to the end (" .. tostring(err146) .. ")")
+local ok147, err147 = pcall(section147)
+if HN.Defend ~= nil then HN.Defend.testHostile = nil end
+H.expect(ok147, "section 147 ran to the end (" .. tostring(err147) .. ")")
+local ok148, err148 = pcall(section148)
+if HN.Defend ~= nil then HN.Defend.testHostile = nil end
+H.expect(ok148, "section 148 ran to the end (" .. tostring(err148) .. ")")
+local ok149, err149 = pcall(section149)
+if HN.Defend ~= nil then HN.Defend.testHostile = nil end
+H.expect(ok149, "section 149 ran to the end (" .. tostring(err149) .. ")")
 end)()
 
 H.done()

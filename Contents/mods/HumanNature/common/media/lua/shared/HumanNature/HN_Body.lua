@@ -144,6 +144,22 @@ function Body.setHold(body, kind)
     body:setVariable(Body.HOLD_VAR, kind or "")
 end
 
+-- (v0.3.3) How long their stride is: 1 the usual, on a walk or a run (HN_HumanWalk.xml,
+-- HN_HumanRun.xml). For keeping pace with others without breaking into a jog. 1 engine call, only
+-- when it changes by enough to see (the caller remembers it in st).
+-- It must be SET on every body: the game reads 1 for a name nobody ever used, but it uses old zombie
+-- bodies again, and on those a name used before reads 0: they stood with their feet nailed to the
+-- floor (the second Shape test of a game, 2026-12-24).
+Body.STRIDE_VAR = "HNStride"
+function Body.plainStride(body) body:setVariable(Body.STRIDE_VAR, 1) end
+function Body.setStride(body, st, v)
+    v = v or 1
+    local old = st.stride or 1
+    if v ~= 1 and math.abs(v - old) < 0.04 or v == old then return end
+    st.stride = v ~= 1 and v or nil
+    body:setVariable(Body.STRIDE_VAR, v)
+end
+
 -- Creeping (v0.1.52): the quiet walk a survivor uses to get away from a sound or past
 -- a zombie they know is near (HN_HumanSneak.xml: the player's own sneak walk, no
 -- footstep sound). 1 engine call, only when it changes.
@@ -204,6 +220,7 @@ function Body.create(x, y, z)
     if body == nil then return nil, "createZombie returned nothing" end
     Body.quiet(body)
     Body.stepSound(body)
+    HN.tryOnce("body.stride", Body.plainStride, body)
     return body
 end
 

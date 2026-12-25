@@ -24,6 +24,8 @@
 --    invisible:on|off   god:on|off   heal      the debug cheats the tests ask for
 --    hour:<0-23>        the clock is put to this hour (GameTime.setTimeOfDay(float))
 --    place:<tiles>      a new survivor that far off down open ground, facing the player
+--    go:<x>,<y>         (v0.3.3) you are put on this square of the ground floor. Give the map a wait: to load
+--    zeds               (v0.3.3) every zombie body about goes to the console: where, in what, ours or not
 --    clear              (v0.3.0) every zombie about is taken away: tests about talk want peace and quiet
 --    face               the nearest survivor is turned to face the player: several tests
 --                       want to be seen first ("stand in front of them"). Follow it with
@@ -191,11 +193,27 @@ function Auto.begin(step, now, player)
     elseif step == "clock" then
         local h = getGameTime():getTimeOfDay()
         c.kind, c.verdict = "set", "it is " .. math.floor(h) .. ":" .. string.sub("0" .. math.floor((h - math.floor(h)) * 60), -2) .. ", speed " .. tostring(UIManager.getSpeedControls():getCurrentGameSpeed())
+    elseif string.find(step, "^go:%d+,%d+$") ~= nil then -- (v0.3.3) you are put there
+        local gx, gy = string.match(step, "^go:(%d+),(%d+)$")
+        player:teleportTo(tonumber(gx) + 0.5, tonumber(gy) + 0.5, 0)
+        c.kind, c.verdict = "set", "SET"
+    elseif step == "zeds" then -- (v0.3.3) every zombie body about, ours too: what they wear, and whether they are ours
+        local list, n = getCell():getZombieList(), 0
+        for i = 0, list:size() - 1 do
+            local z = list:get(i)
+            if z ~= nil and not z:isDead() then
+                n = n + 1
+                local d = math.sqrt(HN.dist2(z:getX(), z:getY(), player:getX(), player:getY()))
+                HN.dlog("zeds: " .. math.floor(z:getX()) .. "," .. math.floor(z:getY()) .. " (" .. math.floor(d) .. " off), clothes " .. tostring(RT.outfitKey(z:getPersistentOutfitID())) .. (HN.Body.isNpcBody(z) and ", OURS" or "") .. (HN.Left.found ~= nil and HN.Left.found[RT.outfitKey(z:getPersistentOutfitID()) or 0] ~= nil and ", LEFT" or ""))
+            end
+        end
+        c.kind, c.verdict = "set", "THERE ARE " .. n
     elseif step == "clear" then
         local list, n = getCell():getZombieList(), 0
         for i = list:size() - 1, 0, -1 do
             local z = list:get(i)
             if z ~= nil and not z:isDead() and not HN.Body.isNpcBody(z) then
+                HN.dlog("clear: a zombie at " .. math.floor(z:getX()) .. "," .. math.floor(z:getY()) .. ", clothes " .. tostring(RT.outfitKey(z:getPersistentOutfitID())) .. " (" .. tostring(z:getOutfitName()) .. ")")
                 z:removeFromWorld()
                 z:removeFromSquare()
                 n = n + 1
