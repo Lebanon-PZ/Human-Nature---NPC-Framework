@@ -7817,3 +7817,21 @@ That is all that is stored for a month of somebody's life. When you come near, a
 **What went wrong.** I had said "more than 30 tiles from you" and it never happened. The game only loads about 50 tiles round you, and a house has to be loaded *all of it*, so by the time it was, you were nearer than 30. The test showed it: 150 hours on the clock, nothing built. Now each thing is asked by itself: far enough off, and can the player see this square? (`sq:isCanSee(0)`)
 
 **Try it.** In `HN_Settle.lua`, set `Settle.HOURS["Base.Plank"]` to 1. Come back to a street after a week.
+
+## Squads 4. Who tidies up when nobody is left? (the review)
+
+**What happened.** Every test was green, and two people who had not written the code found eighteen faults in it. The best one: a survivor leads one friend, they back off in turns, the friend dies, and the leader stands there with the weapon up for the rest of the game.
+
+**Why?** All the ways a plan could end, even the one-minute limit, were inside a look that only happens for a *group*. With the friend gone there was no group, so nobody looked, so nothing ended. A time limit is worth nothing when nobody reads the clock. Now the person asks as well:
+
+```lua
+local c = Back.seen[b.w]
+if c ~= nil and now - c.at > math.max(Back.LOST_MS, ...) then return Back.over(b.w, "nobody looks after it any more", now) end
+```
+
+**Three more worth keeping.**
+- "Sure enough" is not "still there". Two signs passed the mark in one look, one was called, and the other kept its number. Fourteen seconds later it was called too, about somebody who had long gone, and the error switched off all noticing for the session. Check that a thing is there at the moment you use it.
+- Two parts of the program shared one drawer. You and your friend against one man: the fight with you and the fight with your friend both kept their wall in `st.cov`, and each threw out the other's. He stood in the open.
+- My friends "helped" by leaving: eight zombies on you, and four of them went ten tiles off and called. The numbers I measured (how far apart are they, how many are hurt) were all better that way. Nobody had measured "do they help you?".
+
+**Try it.** In `HN_Back.lua`, set `Back.STAND_R = 0` and stand still with zombies on you: they leave you to it.

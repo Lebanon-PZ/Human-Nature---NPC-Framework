@@ -259,7 +259,8 @@ function Feud.finish(body, rec, st, why)
     if f.hostile then rec.hosAt = Grudge.now() end
     noted(rec, f.w)
     if body ~= nil and body:getCurrentSquare() ~= nil then
-        if Defend.gunEnd ~= nil then HN.tryOnce("feud.gunEnd", Defend.gunEnd, body, rec, st) end
+        if Defend.gunEnd ~= nil and why ~= "zombies are a worse trouble" then -- (T7: then the gun stays where it is: HN_Gun has its own mind about those)
+            HN.tryOnce("feud.gunEnd", Defend.gunEnd, body, rec, st) end
         if not st.swinging then halt(body, rec) end
         HN.tryOnce("feud.pace", Body.setPace, body, 0)
     end

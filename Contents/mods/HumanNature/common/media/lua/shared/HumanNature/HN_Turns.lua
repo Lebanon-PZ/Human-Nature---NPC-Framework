@@ -198,7 +198,7 @@ end
 function Turns.step(body, rec, st, now)
     local w = st.turn
     if w ~= nil and not Turns.fresh(w, now) then st.turn, w = nil, nil end -- (that walk is long over)
-    if not Turns.ON or Goals.urgent(st) or st.smash ~= nil or st.swinging then
+    if not Turns.ON or Goals.urgent(st) or st.part ~= nil and st.part.plan ~= nil or st.smash ~= nil or st.swinging then
         st.turn = nil
         return false
     end

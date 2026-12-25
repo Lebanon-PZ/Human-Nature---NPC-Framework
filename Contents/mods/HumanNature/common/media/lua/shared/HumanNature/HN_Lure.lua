@@ -138,6 +138,7 @@ end
 
 local function over(rec, st, L, why, now)
     Lure.on[rec.id] = nil
+    st.gapping = nil
     if st.part ~= nil and st.part.plan == L then Stand.release(rec.id, st) end
     st.partNo = now + 30000
     if L.led ~= nil and L.led > 0 and L.phase ~= "draw" then
@@ -156,6 +157,7 @@ function Lure.go(rec, body, st, o, now)
     if Lure.on[rec.id] ~= L then return Stand.release(rec.id, st) end
     if st.down ~= nil or st.asleep or st.fleeing or rec.party == nil then return over(rec, st, L, "they can't", now) end
     if st.swinging then return end
+    st.gapping = true -- (no stopping to shoot: HN_Gun)
     local x, y, z = body:getX(), body:getY(), math.floor(body:getZ())
     local n, zx, zy, zz, zo = Flee.zombies()
     local look = L.lookAt == nil or now - L.lookAt >= 1000

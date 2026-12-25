@@ -424,12 +424,14 @@ Every number is at the top of its file, Joe's to change. Test: "Walk-together te
 - **Going round.** Three or more, one of them shooting, nothing gained for six seconds: one goes round the side.
 - **Breaking.** Near misses, wounds, a friend down, dead or running wear on them (0 to 100), and it fades. At three marks they ask themselves again whether to go on. It is not HN_Pressure's number: that one drops to nothing in seconds when no zombies are about.
 - **The next one.** One of theirs is down and his friends fight on: so do they. Friends who see it come in, by the same weighing, and nobody walks off because of the noise while friends are in it.
-- Ten fights of three against three, with and without: 34 percent of the time in some gun's sight where it was 80; 40 hits where it was 74.
+- Ten fights of three against three, with and without (measured again after the review): 47 percent of the time in some gun's sight where it was 80; 53 hits where it was 74, though the fights last longer.
 - **Not built:** ambush, surround, bringing zombies down on them (Joe's call 4), talking first and giving up beyond what the signs do already, picking whom to drop first, a leader calling everybody off at once.
 - Tests: "Firefight test", "Gang-up test", Routes page.
 
 **T8 as built (night of 2026-12-25; `HN_Read.lua`).** Six rows of section 9's table, on the desk, not yet run in the game. Each reads for themselves from what they have seen; a sign adds up over seconds, faster for the lookout, the careful and whoever has lived through it before (saved). Then it is shouted, and those who hear it act. Going round (one or two turn on that one), closing in on three sides (out through the thinnest), a rush with hand weapons (each takes the nearest), pinned down (somebody goes round, or they weigh leaving), shots from nobody knows where (behind something, by a guess that is off), an ambush (out of it, one way; the shaky stand rooted a moment).
-**Not built:** being drawn on (nobody chases so far), zombies brought down on them, a leader who is only knocked down, a night raid; no one-press test in the game yet. **T9 (several squads) is not begun.**
+**Not built:** being drawn on (nobody chases so far), zombies brought down on them, a leader who is only knocked down, a night raid. Test: "Going-round test", Routes page.
+**The review (2026-12-25):** two pairs of fresh eyes found eighteen faults in T6 to T8; all are mended, each with a check (`tests/test_squads.lua eyes`). What it changed in the design: you stand and fight with one of them on you, and it can be done: nobody backs off, they help you. Two fights at once: the nearer one has their feet. Being behind a wall keeps a fight going for twelve seconds unseen, no longer.
+**T9 (several squads) is not begun:** it waits until T6 to T8 have been run in the game.
 
 **Asked for by Joe on 2026-12-24, next after T5, each its own version:**
 

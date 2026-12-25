@@ -74,6 +74,8 @@ Back.PAST = 2.5            -- ... this far behind them already
 Back.CLEAR, Back.CLEAR_MS = 13, 2500 -- none of them nearer for so long: away
 Back.MOST_MS, Back.REST_MS = 60000, 15000
 Back.WALK_R = 5.5          -- the nearest further off than this: at a walk, and they keep their breath
+Back.STAND_R = 3           -- you stand your ground with one of them this near you: while they can (Stand.GO), they stay and help
+Back.LOST_MS = 3000        -- nobody has looked after the plan for so long (the group is gone): it is over
 Back.LEASH, Back.WAIT_R, Back.WAIT_MS = 14, 4.5, 9000 -- so far from you they wait for you, while none of the dead are this near them; so long
 Back.LINE = -11            -- they keep at it: their nerve over this
 Back.NERVE, Back.TOGETHER, Back.TRUST = 0.25, 14, 0.15 -- each point from 50; all they have been through; each point of trust
@@ -219,7 +221,6 @@ local function deal(w, b, m, l, front, now)
         end
     end
     if hn > 0 then hx, hy = hx / hn, hy / hn else hx, hy = gx / gn, gy / gn end
-    z = math.floor(HN.RT.bodies[b.by] ~= nil and HN.RT.bodies[b.by]:getZ() or z)
     local way = Back.way(w, hx, hy, z, l, HN.RT.walkState(b.by), front, b.dx ~= nil and { b.dx, b.dy } or nil, now)
     if way == nil then return false end
     b.dx, b.dy = way.dx, way.dy
@@ -239,7 +240,12 @@ local function deal(w, b, m, l, front, now)
         local s = side < 0 and -1 or 1
         local got = side ~= 0 and Form.room(way.x, way.y, z, px * s, py * s, math.abs(side)) or 0
         local o = list[i].o
-        o.x, o.y, o.z, o.there, o.tries, o.goAt = way.x + px * s * got, way.y + py * s * got, z, nil, 0, nil
+        -- (not in a doorway: the others have to get by)
+        local ox, oy = way.x + px * s * got, way.y + py * s * got
+        for k = 2, 1, -1 do
+            if HN.Turns.nearDoor(ox, oy, z) and Form.room(ox, oy, z, way.dx, way.dy, k) >= k and not HN.Turns.nearDoor(ox + way.dx * k, oy + way.dy * k, z) then ox, oy = ox + way.dx * k, oy + way.dy * k end
+        end
+        o.x, o.y, o.z, o.there, o.tries, o.goAt = ox, oy, z, nil, 0, nil
         o.nx, o.ny = way.dx, way.dy
         n = n + 1
     end
@@ -280,15 +286,24 @@ local function nearest(m, l, half) -- (half: only those who are in it)
     return best ~= nil and math.sqrt(best) or nil
 end
 
+-- You stand and fight, one of them on you, and together it can be done: nobody backs off from that.
+-- (Found in review: with eight on you, four old friends went ten tiles off and called.)
+local function youStand(w, g, m, l, front, now)
+    if m[1] == nil or m[1].rec ~= nil or (g.odds or 99) > Stand.GO or Party.moving(w, now) then return false end
+    for i = 1, #l do if l[i].on == 1 and HN.dist2(front:getX(), front:getY(), l[i].x, l[i].y) <= Back.STAND_R * Back.STAND_R then return true end end
+    return false
+end
+
 -- Is it time? Somebody has to see it, call it, and at least one other has to get it. by: the id of one
 -- who has had enough, and calls it.
 local function begin(w, g, m, l, front, now, by)
     if #l < Back.LEAST or g.odds == nil or g.odds > Back.MOST or Back.rest[w] ~= nil and now < Back.rest[w] then return false end
     local near = nearest(m, l)
-    if near == nil or near > Back.NEAR then return false end
+    if near == nil or near > Back.NEAR or youStand(w, g, m, l, front, now) then return false end
+    local fz = math.floor(front:getZ()) -- (those on this floor: the dead HN_Stand counts are on it)
     local who, whoV = nil, nil
     for i = 1, #m do
-        if fit(m[i], now) then
+        if fit(m[i], now) and math.floor(m[i].body:getZ()) == fz then
             local yes, v = Back.nerve(m[i].rec, m[i].st, w, g.odds, close(m[i].body, l, Back.PRESS_R), now)
             if yes then
                 if by ~= nil then v = m[i].id == by and 1000 or v elseif m[i].id == w then v = v + 100 end -- (the one in front calls it)
@@ -302,7 +317,7 @@ local function begin(w, g, m, l, front, now, by)
     local list = { who }
     for i = 1, #m do
         local p = m[i]
-        if p ~= who and fit(p, now) then
+        if p ~= who and fit(p, now) and math.floor(p.body:getZ()) == fz then
             local got = 1
             if p.rec.party ~= nil then got = Order.reach(p.body, p.rec, p.st, who.id, "shout", bx, by, z, now) end
             if got > 0 and ZombRand(1000) < got * 1000 and Back.nerve(p.rec, p.st, w, g.odds, close(p.body, l, Back.PRESS_R), now) then list[#list + 1] = p end
@@ -348,6 +363,7 @@ function Back.look(w, g, m, l, idle, front, flees, now)
     end
     if front == nil then Back.over(w, "nobody is in front any more", now) return false end
     if flees and m[1].rec == nil then Back.over(w, "you run", now) return false end
+    if #l > 0 and youStand(w, g, m, l, front, now) then Back.over(w, "you stand your ground", now, 4000) return false end
     for z in pairs(b.zeds) do b.zeds[z] = nil end
     for i = 1, #l do b.zeds[l[i].z] = true end
     -- who is still in it
@@ -357,6 +373,8 @@ function Back.look(w, g, m, l, idle, front, flees, now)
         local p = m[i]
         here[p.id] = true
         if p.st ~= nil and p.st.down ~= nil or p.rec == nil and Stand.helpless(p) then down = true end
+        -- (somebody at them, or on other stairs by now: no part in it any more)
+        if b.half[p.id] ~= nil and (p.st.feud ~= nil or p.st.foe ~= nil or p.st.away ~= nil or math.floor(p.body:getZ()) ~= math.floor(front:getZ())) then off(p.id, b) b.half[p.id] = nil end
         if b.half[p.id] ~= nil then
             local o = p.st.part
             if o == nil or o.plan ~= b then
@@ -465,6 +483,10 @@ end
 function Back.go(rec, body, st, o, now)
     local b = o.plan
     if Back.plans[b.w] ~= b then return Stand.release(rec.id, st) end
+    -- (found in review: the last of those who followed was gone, nobody looked at the group any more, and
+    -- the one who led stood there, weapon up, for good)
+    local c = Back.seen[b.w]
+    if c ~= nil and now - c.at > math.max(Back.LOST_MS, 3 * (HN.watchGap or 0)) then return Back.over(b.w, "nobody looks after it any more", now) end
     if o.want ~= o.role and now >= o.wantAt then
         o.role = o.want
         o.goAt = nil
@@ -490,6 +512,17 @@ function Back.go(rec, body, st, o, now)
     -- holding: weapon up, facing them
     st.stand, st.gapping = Fight.weapon(rec.id, body) ~= nil or nil, nil
     if st.swinging or st.finishing or st.backing ~= nil then return end
+    if o.offDoor ~= nil and now - o.offDoor < 900 then return end
+    if b.dx ~= nil and (o.offDoor == nil or now - o.offDoor > 3000) and HN.Turns.atDoor(body) then -- (out of the doorway)
+        local x, y, fz = body:getX(), body:getY(), math.floor(body:getZ())
+        local got = Form.room(x, y, fz, b.dx, b.dy, 2)
+        local sq = got >= 1 and getCell():getGridSquare(math.floor(x + b.dx * got), math.floor(y + b.dy * got), fz) or nil
+        if sq ~= nil then
+            o.offDoor = now
+            HN.Way.stepTo(body, rec, sq)
+            return
+        end
+    end
     if rec.goalX ~= nil then Walk.halt(body, rec) end
     Ask.pace(body, rec, st, o, 0)
     local z = toward(body, b)
@@ -541,6 +574,28 @@ Fight.after = function(z, body, id)
     return o ~= nil and o.k == "back" and o.role == "hold" and o.plan.zeds[z] == true
 end
 Flee.afterHook = Fight.after
+
+-- You have asked them for something else, and they do it (HN_Order.take): out of any plan.
+function Back.leave(id, now)
+    local st = HN.RT.walk[id]
+    local b = st ~= nil and st.part ~= nil and st.part.plan or nil
+    if b == nil then return end
+    if b.half ~= nil then b.half[id] = nil end
+    Stand.release(id, st)
+    st.stand, st.gapping, st.partNo = nil, nil, now + 10000
+end
+-- Is anybody of theirs, or you, still on the near side of this door? Then nobody shuts it. (HN_Walk)
+Back.DOOR_R = 14
+function Back.behind(b, id, near, far)
+    local nx, ny, dx, dy = near:getX() + 0.5, near:getY() + 0.5, far:getX() - near:getX(), far:getY() - near:getY()
+    local function on(q)
+        if q == nil or math.floor(q:getZ()) ~= near:getZ() then return false end
+        local ox, oy = q:getX() - nx, q:getY() - ny
+        return ox * ox + oy * oy <= Back.DOOR_R * Back.DOOR_R and ox * dx + oy * dy < 0.5
+    end
+    for k in pairs(b.half) do if k ~= id and on(HN.RT.bodies[k]) then return true end end
+    return on((Party.front(b.w)))
+end
 
 function Back.reset()
     for k in pairs(Back.plans) do Back.plans[k] = nil end
