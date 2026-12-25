@@ -49,7 +49,7 @@ Order.KINDS.feed = { risk = 0, one = true, own = true }
 Order.KINDS.search = { risk = -15 }
 Order.KINDS.help = { risk = -12, own = true } -- (whether the fight is worth it they judge there)
 Order.KINDS.clear = { risk = 10, own = true }
-Order.LAST.tend, Order.LAST.feed, Order.LAST.search, Order.LAST.help, Order.LAST.clear = 30000, 25000, 90000, 20000, 240000
+Order.LAST.tend, Order.LAST.feed, Order.LAST.search, Order.LAST.help, Order.LAST.clear = 30000, 25000, 180000, 20000, 240000
 Ask.HELP_R = 12       -- what is after you, this near you
 Ask.REACH = 0.9       -- they go in to this
 Ask.SPRINT, Ask.JOG = 7, 3.5 -- so far from it at a sprint, at a jog; then at a walk
@@ -58,9 +58,12 @@ Ask.FOR_YOU = 2       -- "you called": worth so many zombies to them, at full tr
 Ask.CLEAR_MS = 2500   -- nothing after you for so long: done
 Ask.SCORE = 29        -- searching: above keeping company, below real hunger and thirst
 Ask.HOUSE_R = 12      -- the building before you, within this
+Ask.HEARD_R, Ask.AGAIN = 6, 3 -- one heard within this of the middle of a room they have been through: it is gone through again, so often
 Ask.LOOK_MS = 1200    -- a look round in each room
 Ask.ROOM_MS = 40000   -- not there after so long: that room is left
 Ask.LEFT_R = 25       -- you walk on, and are further off than this: they leave off looking round or clearing
+Ask.MEDIC = 12        -- the medic answers before others up to so much nearer
+Ask.POINT_MS = 1800   -- clearing: the point goes in first, the others so long after
 Ask.TRIES = 12        -- patch me up, food: all of them busy (running, fighting): asked again each second, so often
 Ask.on = {}
 
@@ -93,6 +96,7 @@ function Ask.best(l, k, player)
         local rec, b, st = Store.get(m.id), HN.RT.bodies[m.id], HN.RT.walkState(m.id)
         local yes = rec ~= nil and rec.party ~= nil and b ~= nil and not Goals.urgent(st) and HN.tryOnce("ask.would", Ask.would, rec, st, m.who, k, player) == true
         local d = b ~= nil and HN.dist2(x, y, b:getX(), b:getY()) or 0
+        if k == "tend" and rec ~= nil and HN.Role.has(rec, "medic") then d = d - Ask.MEDIC * Ask.MEDIC end -- (v0.3.6)
         m.others = l
         if rec == nil or b == nil or rec.party == nil or free and Goals.urgent(st) then -- (not this one)
         elseif best == nil or yes and not bestYes or yes == bestYes and d < bestD then best, bestD, bestYes = m, d, yes end
@@ -207,6 +211,10 @@ function Ask.begin(rec, st, o)
         if rec.goalX ~= nil then Walk.halt(body, rec) end
         st.prevGoalX = nil
         Flee.standDown(body, st, HN.now())
+    end
+    if o.k == "clear" then
+        local p = HN.Role.who(rec.party.w, "point")
+        if p ~= nil and p ~= rec.id then o.waitTill = HN.now() + Ask.POINT_MS end
     end
     if o.k == "search" then
         o.had = Carry.load(rec)
@@ -370,15 +378,34 @@ function Ask.house(x, y, z, dx, dy)
 end
 local function inRoom(body, r) return r.def:isInside(math.floor(body:getX()), math.floor(body:getY()), math.floor(body:getZ())) end
 local function roomDone(o)
-    if not o.room.done then o.room.done, o.job.n = true, o.job.n + 1 end
+    if not o.room.done then o.room.done, o.room.seen, o.job.n = true, true, o.job.n + 1 end
     o.room, o.inAt, o.roomGoAt = nil, nil, nil
 end
+-- One is heard in a room that was gone through already (it walked in behind them): that room again.
+local function heardIn(st, o)
+    if st.hAt == nil or st.hWho ~= HN.Sound.ZOMBIE or st.hX == nil or o.heardAt == st.hAt or st.hAt < o.at then return end
+    o.heardAt = st.hAt
+    local best, bestD = nil, nil
+    for i = 1, #o.job.rooms do
+        local r = o.job.rooms[i]
+        if r.z == math.floor(st.hZ or r.z) then
+            local d = r.def:isInside(math.floor(st.hX), math.floor(st.hY), r.z) and 0 or math.sqrt(HN.dist2(st.hX, st.hY, r.x, r.y))
+            if bestD == nil or d < bestD then best, bestD = r, d end
+        end
+    end
+    if best ~= nil and bestD <= Ask.HEARD_R and best.done and best.seen and (best.again or 0) < Ask.AGAIN then
+        best.done, best.by, best.again, o.job.n = nil, nil, (best.again or 0) + 1, o.job.n - 1
+        HN.dlog("one is heard in a room they have been in: they look again")
+    end
+end
 local function clearStep(rec, body, st, o, now)
+    heardIn(st, o)
     if goAt(rec, body, st, o, now) then
         o.fought, o.inAt, o.roomGoAt, o.roomAt = true, nil, nil, now
         return
     end
     if st.swinging or st.down ~= nil or st.fleeing or st.finishing or Goals.urgent(st) then return end
+    if o.waitTill ~= nil and now < o.waitTill then return end
     if o.room == nil then
         local x, y, z, bestD = body:getX(), body:getY(), math.floor(body:getZ()), nil
         for i = 1, #o.job.rooms do

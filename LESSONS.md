@@ -7379,3 +7379,27 @@ end
 **What went wrong.** Nothing broke, but silence would have looked like a bug. Ask friends to look around in your own kitchen, and if they just stood there you would think the wheel had failed. So they say it: "This is your place. I'm not going through your things."
 
 **Try it.** In `HN_Feud.lua`, set `Feud.BASE_OFF = false` and ask again at home.
+
+## 277. Nobody is told what they are (v0.3.6)
+
+**What we built.** People who travel together sort out who does what. The bold one walks in front, the steady one last, the nurse in the middle. One scouts, not everybody. The strong one takes what is too heavy for somebody else. And when the one who leads dies, somebody takes over.
+
+**No list of jobs anywhere.** Nobody has `role = "medic"` written on them. Every ten seconds we ask of each person how well they *would* do each thing, as a number from 0 to 1, read from what is already there:
+
+```lua
+f.medic = Treat.pick(rec, false) ~= nil and 0.3 + 0.07 * aid or 0.05 * aid
+```
+
+Something to treat with is worth 0.3, each level of First Aid 0.07. Whoever has the most is the medic, for now. Take her bandages away, and in ten seconds she is not. If we had stored the job, we would need code for giving it out, taking it away, and somebody dying with it. A number that is worked out afresh needs none of that.
+
+**Everything in tiles.** Who gets which place in the line? Being good at it and being near it both count, and they have to be measured in the same thing before you can add them. So a perfect fit is worth five tiles: `Role.PULL = 5`. The nurse ends up in the middle, but nobody runs round the whole group for it.
+
+**What went wrong.**
+- Every time you turned right round, two people swapped sides across your path. In a wedge we had called the right place "front" and the left one "middle", though they are the same row. Turn round, and right is left. Now two people in the same row never change places for that.
+- The new leader could be somebody who was not there: lost, miles away. The list of who goes with whom also has the lost in it. A list is not always what its name says; look at what puts things into it.
+- "They carry too much" happened mostly to people who were hungry or thirsty, because that is when you can carry less. And the first thing they gave away was their only bottle of water.
+- The leader turns right round, and now the whole file stands the wrong way about. The bold one knew where he belonged, and walked straight into the nurse's back for four seconds. Nobody had ever taught them to overtake. Now they step half a pace to one side, pass, and step back in. The rule for it was easy. The bug was that the walk already under way was not given afresh, because half a pace to the side hardly changes the direction.
+- One good run in the game proved nothing. The order in the file was right in one run, wrong in the next: it went by who happened to stand where when they set out. Four runs in a row, or it does not count.
+- "Somebody will do it" is how nobody does it. The nurse is spared from clearing a house when others go. In one case nobody else had heard, and there was silence. A rule that lets somebody off must make sure somebody else is on.
+
+**Try it.** In `HN_Role.lua`, set `Role.PULL = 0` and press "Role test" on the Routes page. Then try 20.

@@ -177,8 +177,10 @@ function Order.give(who, front, kind, way, dx, dy, only)
         HN.tryOnce("order.noise", function() addSound(front, math.floor(x), math.floor(y), z, Order.NOISE[way], Order.NOISE[way]) end)
     end
     local got, all, miss = 0, 0, {}
-    local heard = k.one and {} or nil -- (HN_Ask: one of them answers)
+    local send = kind == "ahead" and HN.Role.ON -- (v0.3.6: one scouts, not everybody)
     local job = kind == "clear" and HN.Ask.house(x, y, z, dx, dy) or nil
+    local house = kind == "clear" and job ~= nil
+    local heard = (k.one or send or house) and {} or nil -- (HN_Ask: one of them answers)
     local l = Party.of(who) or {}
     local ahead = kind == "ahead" and Order.spots(x, y, z, dx, dy, #l) or nil
     for i = 1, #l do
@@ -204,7 +206,16 @@ function Order.give(who, front, kind, way, dx, dy, only)
             end
         end
     end
-    if heard ~= nil and #heard > 0 then Order.pending[#Order.pending + 1] = HN.Ask.best(heard, kind, front) end
+    if send and #heard > 0 then
+        local out = HN.Role.send(heard, kind, who)
+        for i = 1, #out do
+            out[i].gx, out[i].gy, out[i].miss = ahead[i][1], ahead[i][2], nil
+            Order.pending[#Order.pending + 1] = out[i]
+        end
+    elseif house then -- (v0.3.6: the medic stays with you, when there are others to go)
+        HN.Role.spare(heard)
+        for i = 1, #heard do Order.pending[#Order.pending + 1] = heard[i] end
+    elseif heard ~= nil and #heard > 0 then Order.pending[#Order.pending + 1] = HN.Ask.best(heard, kind, front) end
     return got, all
 end
 
@@ -322,11 +333,15 @@ end
 
 function Order.take(m, now)
     local rec, body = Store.get(m.id), HN.RT.bodies[m.id]
-    if rec == nil or body == nil or rec.party == nil or rec.party.w ~= m.who then return end
+    if rec == nil or body == nil or rec.party == nil or rec.party.w ~= m.who then
+        if m.k == "ahead" and m.others ~= nil then HN.Role.next(m, now) end -- (gone meanwhile: somebody else)
+        return
+    end
     local st = HN.RT.walkState(m.id)
     if Order.KINDS[m.k].one then return HN.Ask.take(m, rec, body, st, now) end
     if st.asleep or Goals.urgent(st) and m.k ~= "run" and m.k ~= "help" and m.k ~= "with" and m.k ~= "quiet" and m.k ~= "fire" then
         note(m.id, "busy", "has other things to do")
+        if m.others ~= nil then HN.Role.next(m, now) end
         return
     end
     -- (v0.3.5) in your own base: they do not go through your cupboards (HN_Feud.BASE_OFF)
@@ -342,6 +357,7 @@ function Order.take(m, now)
         note(m.id, "no", why)
         HN.log(Store.fullName(rec) .. " will not (" .. m.k .. "): " .. why .. " (" .. HN.round(v) .. " for it, " .. HN.round(cost) .. " against)")
         answer(body, rec, st, m, "orderno_" .. why)
+        if m.others ~= nil then HN.Role.next(m, now) end -- (then somebody else)
         return
     end
     Order.count.yes = Order.count.yes + 1

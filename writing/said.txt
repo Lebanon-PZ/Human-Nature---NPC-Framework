@@ -254,6 +254,14 @@ words toomany
   plain  There are too many in here. I'm getting out.
   sweet  There's too many! I can't, I'm sorry!
 
+words takeover
+  rough  Listen up. We keep moving. You're with me now.
+  rough  No time to cry. Come with me.
+  plain  We can't stay here. Stick with me.
+  plain  I'll take us from here. Come on.
+  sweet  I know. I know. But we have to go. Stay with me.
+  sweet  We'll get through this together. Come with me.
+
 words orderline
   rough  Dead ahead. Line up, all of you.
   rough  They're in front. Spread out beside me.

@@ -36,7 +36,7 @@
 --   * A place is a band and not a spot. People who have not been together long keep it badly
 --     (Form.practice), each in their own way. At night they keep closer.
 --   * Who takes which place: whoever is nearest to it, from the front back. Dealt out again when
---     the shape, the people or the way they are heading changes. (By what they are good at: T4.)
+--     the shape, the people or the way they are heading changes. By what they are good at, too: HN_Role.
 --   * Far from their place they come by the steps, as ever; the shape is for those who are there.
 --
 -- For the session only: Form.groups[with whom] = { kind, at, slot = { [id] = number }, hx, hy ... }.
@@ -86,6 +86,8 @@ Form.GUARD = 1.8            -- a rear guard hangs back this much more ...
 Form.LOOK_MS, Form.LOOK_FOR = 6000, 800 -- ... and looks behind them this often, for this long
 Form.PUTTER = 3             -- about in a room: this far from the middle of the ring is no setting off
 Form.HALT_MS = 4000         -- stood still so long: a halt (a short stop is no reason to run about)
+Form.PASS_ROOM = 3           -- room to both sides together: under this nobody changes places, or overtakes
+Form.PASS, Form.PASS_AT = 0.95, 2.4 -- overtaking: this far to one side, from this near behind them
 Form.BAND = 0.9             -- in their place at a halt: this near
 Form.GO, Form.GO_SIDE = 7, 4                 -- their walk leads this far on from their place
 Form.AIM = 3              -- on the move they walk toward where their place will be in a moment
@@ -287,11 +289,24 @@ local function spotOf(g, t, p, fx, fy, fz, more, dBack, dSide)
 end
 
 -- Each place to whoever is nearest to it, from the front back.
-local function deal(g, t, ids, fx, fy, fz)
+local function deal(g, t, ids, fx, fy, fz, calm)
     local free, slot = {}, {}
     for i = 1, #ids do free[ids[i]] = true end
     local from = 1
     if g.places[1] ~= nil and g.places[1].mid and free[g.hurt or ""] then free[g.hurt], slot[g.hurt], from = nil, 1, 2 end
+    -- (v0.3.6: by what they are good at, too: HN_Role)
+    if HN.Role ~= nil and g.kind ~= "ring" and #ids > 1 then
+        local at = {}
+        for k = from, #g.places do local x, y = spotOf(g, t, g.places[k], fx, fy, fz) at[k] = { x, y } end
+        local function dist(id, k)
+            local b = HN.RT.bodies[id]
+            return b ~= nil and at[k] ~= nil and math.sqrt(HN.dist2(b:getX(), b:getY(), at[k][1], at[k][2])) or nil
+        end
+        if HN.tryOnce("role.deal", HN.Role.deal, g.w, g.kind, g.places, from, free, dist, g.dealt == g.kind and g.slot or nil, slot, calm) == true then
+            g.slot, g.ax, g.ay, g.dealt = slot, g.hx, g.hy, g.kind
+            return
+        end
+    end
     for k = from, #g.places do
         local x, y = spotOf(g, t, g.places[k], fx, fy, fz)
         local best, bestD = nil, nil
@@ -335,7 +350,7 @@ function Form.think(w, now)
     end
     if #ids == 0 then Form.groups[w] = nil return end
     local g = Form.groups[w]
-    if g == nil then g = { at = now - Form.HOLD_MS, hx = 0, hy = 1, turn = 0, ids = {}, slot = {} } Form.groups[w] = g end
+    if g == nil then g = { w = w, at = now - Form.HOLD_MS, hx = 0, hy = 1, turn = 0, ids = {}, slot = {} } Form.groups[w] = g end
     local fx, fy, fz = front:getX(), front:getY(), math.floor(front:getZ())
     g.k = Goals.isNight() and Form.NIGHT or 1
     -- (a step or two at a halt, to the next cupboard, is a halt still: nobody is dealt a new place)
@@ -420,7 +435,10 @@ function Form.think(w, now)
         g.shift = g.shift ~= nil and not new and g.shift + (s - g.shift) * 0.5 or s
     else g.shift = nil end
     if new or g.kk ~= g.k then g.places, g.kk = Form.places(kind, #ids, g.k, g.toKept), g.k end
-    if new or (kind ~= "file" and kind ~= "ring" and g.hx * g.ax + g.hy * g.ay < Form.TURN) then deal(g, t, ids, fx, fy, fz) end
+    local roles = HN.Role ~= nil and HN.tryOnce("role.step", HN.Role.step, w, ids, halt, g.alert, now) == true -- (v0.3.6)
+    local turned = not new and kind ~= "file" and kind ~= "ring" and g.hx * g.ax + g.hy * g.ay < Form.TURN
+    roles = roles and kind ~= "ring" and not g.inside and g.left + g.right >= Form.PASS_ROOM -- (nobody changes places in a passage or a doorway)
+    if new or turned or roles then deal(g, t, ids, fx, fy, fz, not new and not turned) end
     if kind == "ring" and not new and HN.dist2(fx, fy, g.cx, g.cy) >= Form.PUTTER * Form.PUTTER then g.cx, g.cy = fx, fy end
 end
 
@@ -471,6 +489,30 @@ local function practice(rec, w)
 end
 function Form.loose(rec, w) return Form.LOOSE + (Form.TIGHT - Form.LOOSE) * practice(rec, w) end
 
+-- (v0.3.6, seen in game: the leader turned about, and the one who belongs right behind them could not
+-- get past the others) Somebody whose place is further back walks before this one, on the same line:
+-- they go by on the side with more room. Returns the way to that side, or nil.
+local function overtake(g, rec, st, f)
+    if #g.ids < 2 or g.inside or g.left + g.right < Form.PASS_ROOM then st.passSide = nil return nil end
+    local b, mine = HN.RT.bodies[rec.id], g.slot[rec.id]
+    if b == nil then return nil end
+    local x, y = b:getX(), b:getY()
+    for i = 1, #g.ids do
+        local id = g.ids[i]
+        local q = g.slot[id] ~= nil and g.slot[id] > mine and HN.RT.bodies[id] or nil
+        if q ~= nil then
+            local ox, oy = q:getX() - x, q:getY() - y
+            local along, across = ox * f.dx + oy * f.dy, ox * -f.dy + oy * f.dx
+            if along > -0.6 and along < Form.PASS_AT and math.abs(across) < Form.PASS + 0.25 then
+                if st.passSide == nil then st.passSide = math.abs(across) > 0.3 and (across > 0 and -1 or 1) or g.right >= g.left and 1 or -1 end
+                return -f.dy * st.passSide, f.dx * st.passSide
+            end
+        end
+    end
+    st.passSide = nil
+    return nil
+end
+
 -- Their place in the shape: { x, y, z, n (the step it lies by), dx, dy (the way there), kind,
 -- back, ax, ay (where it will be in a moment) }, or nil: they just follow. t: the steps.
 function Form.spot(rec, st, w, t, front)
@@ -492,6 +534,13 @@ function Form.spot(rec, st, w, t, front)
     if HN.dist2(f.x, f.y, fx, fy) < 1 then return nil end -- (pressed onto them by a wall: they just follow)
     f.g, f.t, f.p, f.fx, f.fy, f.fz, f.db, f.ds = g, t, p, fx, fy, fz, db, ds -- (for Form.onward)
     f.guard, f.flank, f.speed = p.guard, p.flank, g.speed
+    if (g.kind == "file" or g.kind == "guard") and p.side == 0 and not g.halt then
+        local sx, sy = overtake(g, rec, st, f)
+        if sx ~= nil then
+            local got = Form.room(f.x, f.y, f.z, sx, sy, Form.PASS)
+            if got >= 0.5 then f.x, f.y, f.sx, f.sy = f.x + sx * got, f.y + sy * got, sx * got, sy * got end
+        end
+    end
     if g.halt then -- (standing in it: they face the dead they know of, or out)
         if g.alert and not g.around and g.tx ~= nil then f.dx, f.dy = g.tx - f.x, g.ty - f.y
         else f.dx, f.dy = f.x - fx, f.y - fy end
@@ -510,6 +559,7 @@ function Form.onward(f, go)
     local x, y = spotOf(g, f.t, f.p, f.fx, f.fy, f.fz, math.min(f.p.side == 0 and go or Form.AIM, math.max(0, f.back) + 0.5), f.db, f.ds)
     local more = go - math.min(f.p.side == 0 and go or Form.AIM, math.max(0, f.back) + 0.5)
     if g.inside then more = math.min(more, 1) end
+    if f.sx ~= nil and Form.room(x, y, f.fz, f.sx, f.sy, 1) >= 1 then x, y = x + f.sx, y + f.sy end -- (going by somebody)
     local got = more > 0 and Form.room(x, y, f.fz, g.hx, g.hy, more) or 0
     return x + g.hx * got, y + g.hy * got
 end

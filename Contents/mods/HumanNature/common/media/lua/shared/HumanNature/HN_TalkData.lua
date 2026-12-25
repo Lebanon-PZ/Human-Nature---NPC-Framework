@@ -2073,6 +2073,7 @@ return {
     swapsour = { plain = 2, rough = 2, sweet = 2 },
     swapstart = { plain = 2, rough = 2, sweet = 2 },
     takeit = { plain = 2, rough = 2, sweet = 2 },
+    takeover = { plain = 2, rough = 2, sweet = 2 },
     ["telling.aboutto"] = { blunt = 2, careful = 2, cold = 2, dry = 2, nervous = 2, talkative = 2, terse = 2, warm = 2 },
     ["telling.ahead"] = { blunt = 2, careful = 2, cold = 2, dry = 2, nervous = 2, talkative = 2, terse = 2, warm = 2 },
     ["telling.aheadbad"] = { blunt = 2, careful = 2, cold = 2, dry = 2, nervous = 2, talkative = 2, terse = 2, warm = 2 },

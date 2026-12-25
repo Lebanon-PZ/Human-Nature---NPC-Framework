@@ -6,7 +6,7 @@
 --   1. You sign "freeze" (the game's own sign): they stay where they are as you walk off.
 --   2. "Come on": they come.
 --   3. "Behind me", and you walk: a file, though there is room for more.
---   4. "Go ahead": the two go on past you and hold; the third will not, and says why.
+--   4. "Scout ahead": one of the two goes on past you and holds; the others stay (v0.3.6).
 --   5. "Come on": back with you.
 --   6. The same while you walk on without stopping: "go ahead" (they get past you), "hold here"
 --      (they stop there and then).
@@ -125,22 +125,24 @@ local function step()
         pick("ahead")
         c.gave = now
     elseif n == 8 then
-        local on, no, why = 0, 0, nil
+        -- (v0.3.6: one goes; the others stay)
+        local on, off, who = 0, 0, nil
         for i = 1, 3 do
-            local w, y = what(c, i)
             local st = RT.walkState(c.made[i])
-            if i <= 2 and st.ord ~= nil and st.ord.there ~= nil then on = on + 1 end
-            if i == 3 and w == "no" then no, why = 1, y end
+            if st.ord ~= nil and st.ord.k == "ahead" then off = off + 1 end
+            if st.ord ~= nil and st.ord.there ~= nil then on, who = on + 1, i end
         end
         if not c.pic2 and now - c.gave > 2300 then c.pic2 = true shot("order2") end
         if not c.pic3 and on >= 1 then c.pic3 = true shot("order3") end
-        if on < 2 or no < 1 then
+        if on < 1 then
             if now - c.gave > 9000 and not c.thrice then c.thrice = true Order.speak(p, "ahead", true) end
-            if now - c.gave > 20000 then return fail("told to go ahead: " .. on .. " of the 2 friends went, and the third: " .. what(c, 3)) end
+            if now - c.gave > 20000 then return fail("told to scout ahead, and nobody did: " .. what(c, 1) .. ", " .. what(c, 2) .. ", " .. what(c, 3)) end
             return again()
         end
-        if dist(c, 1) < 5 then return fail("gone ahead only " .. HN.round(dist(c, 1)) .. " tiles") end
-        c.did[#c.did + 1] = "go ahead: both friends did, " .. HN.round(dist(c, 1)) .. " tiles; the third would not (" .. tostring(why) .. ")"
+        if off > 1 then return fail("scout ahead: " .. off .. " of 3 went, not one") end
+        if who == 3 then return fail("the shaky one, who hardly knows you, was the one to go") end
+        if dist(c, who) < 5 then return fail("gone ahead only " .. HN.round(dist(c, who)) .. " tiles") end
+        c.did[#c.did + 1] = "scout ahead: one went, " .. HN.round(dist(c, who)) .. " tiles; the others stayed"
         Order.speak(p, "with", true)
         c.gave = now
     elseif n == 9 then
@@ -157,7 +159,7 @@ local function step()
         -- on the move: "go ahead", and you do not stop
         if not c.ahead and now - c.legAt > 800 then c.ahead, c.most = true, -99 pick("ahead") end
         if c.ahead then
-            for i = 1, 2 do
+            for i = 1, 3 do
                 local b = RT.bodies[c.made[i]]
                 c.most = math.max(c.most, (b:getX() - p:getX()) * c.dx + (b:getY() - p:getY()) * c.dy)
             end

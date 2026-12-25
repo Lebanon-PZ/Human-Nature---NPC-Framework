@@ -13,7 +13,7 @@
 --  * PASS: all five. FAIL: which. NOT RUN: no building of 3 to 14 rooms within 40 tiles; no room.
 -- Your arm, god mode and place are as before at the end.
 --
--- Call rate: on command only; a look every quarter second for at most seven minutes.
+-- Call rate: on command only; a look every quarter second for at most nine minutes.
 
 require "HumanNature/HN_Core"
 require "HumanNature/HN_Runtime"
@@ -26,7 +26,7 @@ local PT = HN.PeopleTest
 
 local AT = {}
 HN.AskTest = AT
-AT.MOST_S, AT.R = 420, 40
+AT.MOST_S, AT.R = 520, 40
 
 -- As the wheel does it: as loud as it has to be.
 local function say(p, kind) local w = {} Wheel.read(p, w) Wheel.say(p, kind, w.far) end
@@ -184,7 +184,11 @@ local function step()
             return again()
         end
         shot("ask4")
-        if not c.dead then return fail("they were done, with a live zombie in there: " .. both(c) .. " of " .. c.rooms .. " rooms") end
+        -- (shoved out of the door and shut out: then it is clear)
+        local sq = not c.dead and c.zed:getCurrentSquare() or nil
+        local inside = sq ~= nil and sq:getBuilding() ~= nil and sq:getBuilding():getDef():getIDString() == c.def
+        if inside then HN.dlog("ask test: the zombie is at " .. sq:getX() .. "," .. sq:getY() .. (c.zed:isOnFloor() and ", on the floor" or "")) end
+        if inside then return fail("they were done, with a live zombie in there: " .. both(c) .. " of " .. c.rooms .. " rooms") end
         c.did[#c.did + 1] = "clear building: " .. c.rooms .. " rooms and a zombie in " .. HN.round((now - c.at) / 1000) .. " s"
         c.at = now
     elseif n == 11 then
@@ -200,13 +204,15 @@ local function step()
         if not string.find(both(c), "base", 1, true) then return fail("in your own base they said nothing of it: " .. both(c)) end
         c.did[#c.did + 1] = "look around, in your base: no"
         HN.Store.houses("yb")[HN.Grudge.key(p)] = nil
+        for i = 1, 2 do HN.Stock.quiet[c.made[i]] = nil end -- (standing by for the test kept them from any searching)
         say(p, "search")
         c.at = now
     elseif n == 13 then
         if not string.find(both(c), "searched", 1, true) then
-            if now - c.at > 110000 then return fail("asked to look around, they never came to an end: " .. both(c)) end
+            if now - c.at > 200000 then return fail("asked to look around, they never came to an end: " .. both(c)) end
             return again()
         end
+        if now - c.at > 175000 and not string.find(both(c), "got", 1, true) then return fail("asked to look around, they only ran out of time") end
         c.did[#c.did + 1] = "look around, elsewhere: " .. both(c) .. ", " .. HN.round((now - c.at) / 1000) .. " s"
         return done(c, "ASK TEST PASS")
     end
@@ -253,7 +259,7 @@ function AT.ask(player)
     end
     player:setGodMod(true)
     RT.talkTesting = c
-    RT.say(player, "Ask test: hands off the keys; you call for help, for a bandage, and to clear a building. Up to seven minutes")
+    RT.say(player, "Ask test: hands off the keys; you call for help, for a bandage, and to clear a building. Up to nine minutes")
     RT.after(0.5, step)
 end
 

@@ -1,4 +1,4 @@
-# Human Nature (v0.3.5.1)
+# Human Nature (v0.3.6)
 
 Stage 1 (Walkers), first two pieces. Bootstrap 1: spawn, look, walk, doors, save and reload. Bootstrap 2: windows, low fences, stairs, keeping away from zombies. Single player only. Fresh saves only. Built and checked against game 42.23.0.
 
@@ -271,7 +271,9 @@ Asking the people with you (v0.3.4, `tactics-plan.md` T3; `HN_Order.lua`, `HN_As
 
 Your base is off limits (v0.3.5; `HN_Feud.lua`): friends do not go through the cupboards of your base for supplies, asked to look around or not. It is your base when you live there together, when they have seen you live there, or when you have spent six hours in it. Those who live with you eat there as before. One switch: `Feud.BASE_OFF`. Cost: one look a game hour, and a table read before a house is searched.
 
-Loaded line: `[HumanNature] loaded v0.3.5.1`.
+Who does what (v0.3.6, `tactics-plan.md` T4; `HN_Role.lua`): in a group each person leans toward what they are good at, read from what they carry, their skills and their nature: point, rear, shooter, lookout, medic, carrier. It decides who walks where in a formation, who scouts ahead (one; two from five people on), who goes to the hurt first, who takes a load that is too heavy for somebody else, and who leads when a leader dies. Nobody is given a role, and nothing is saved. Cost: every ten seconds for each group, about ten table reads and one pass over what they carry for each person.
+
+Loaded line: `[HumanNature] loaded v0.3.6`.
 
 Everything below this line was written for the 0.1 builds (walking, doors, sight, sound) and is kept as it was.
 

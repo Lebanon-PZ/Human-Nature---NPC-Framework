@@ -557,6 +557,7 @@ Party.mine = mine
 --     run round to change places: they stand, out of the way, till the others are past.
 Party.STRIDE, Party.LONG_STRIDE = 0.22, 1.28 -- for each tile behind; the longest
 Party.JOG_AT, Party.JOG_TO = 3, 0.6   -- jog from so far behind their place, until this near
+Party.PAST = 0.7                      -- going by somebody, and this far behind their place: at a jog
 Party.HOLD = 0.9                      -- this far ahead of it they stand
 Party.HUNG_MS = 1500                  -- getting nowhere for so long: a while by the steps
 function Party.keep(body, rec, st, g, f, off, w, front, fr, d, creeps, now, x, y, z)
@@ -618,6 +619,7 @@ function Party.keep(body, rec, st, g, f, off, w, front, fr, d, creeps, now, x, y
     local want = with
     if with == 0 then want = lag > (cur > 0 and Party.JOG_TO or Party.JOG_AT) and 1 or 0
     elseif lag < -0.3 then want = 0 end
+    if f.sx ~= nil and lag > Party.PAST then want = math.max(want, 1) end -- (v0.3.6: going by somebody: a few quick steps)
     if HN.Order.runs(st) and off > 1.5 then want = 2 end -- (v0.3.4: "Run!")
     want = math.min(want, Breath.maxPace(st))
     if creeps or want > 0 and not HN.Pace.runs(rec) then want = 0 end
@@ -646,6 +648,7 @@ function Party.keep(body, rec, st, g, f, off, w, front, fr, d, creeps, now, x, y
         local cos = left > 0.3 and far > 0.3 and (gx * bx + gy * by) / (left * far) or 1
         again = left < 1.6 or cos < 0.96 and (g.goAt == nil or now - g.goAt >= 700)
     end
+    if (f.sx ~= nil) ~= (g.past == true) then g.past, again = f.sx ~= nil or nil, true end -- (v0.3.6: out to go by somebody, or back in: at once, not when this walk runs out)
     if again then
         local gx, gy = HN.Form.onward(f, reach)
         g.px, g.py, g.pz, g.goAt, g.fails = gx, gy, z, now, 0

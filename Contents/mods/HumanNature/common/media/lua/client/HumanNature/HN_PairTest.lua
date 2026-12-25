@@ -36,6 +36,7 @@ local function shot(name) if HN.Auto ~= nil and HN.Auto.run ~= nil then getCore(
 local function one(v) return HN.round(v * 10) / 10 end
 local function done(c, text)
     HN.Stance.test, Party.testing = nil, false
+    if QT.walkUp ~= nil then HN.WalkUp.ON, QT.walkUp = QT.walkUp, nil end
     if c.soundOn ~= nil then HN.Sound.on = c.soundOn end
     if c.stanceOn ~= nil then HN.Stance.ON = c.stanceOn end
     for i = 1, #c.made do
@@ -282,11 +283,12 @@ function QT.pair(player)
         end
     end
     HN.Defend.testHostile, HN.Stance.test, Party.testing = false, "ease", true
+    QT.walkUp, HN.WalkUp.ON = HN.WalkUp.ON, false -- (one of them turned back to talk to you, and was "left behind")
     for i = 1, 3 do
         local sq = i == 1 and a or open(a:getX(), a:getY(), z, 1, 3)
         local rec, body = nil, nil
         if sq ~= nil then rec, body = RT.newPerson(sq) end
-        if body == nil then RT.dropPeople(c.made) HN.Defend.testHostile, HN.Stance.test, Party.testing = nil, nil, false return no("no room for three people") end
+        if body == nil then HN.WalkUp.ON, QT.walkUp = QT.walkUp, nil RT.dropPeople(c.made) HN.Defend.testHostile, HN.Stance.test, Party.testing = nil, nil, false return no("no room for three people") end
         c.made[i] = rec.id
         plain(rec)
         RT.standBy(rec.id)

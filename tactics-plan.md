@@ -1,6 +1,6 @@
 # Squads: moving as a group, tactics and counter-tactics
 
-Written 2026-12-24 at Human Nature v0.2.89, before Interaction. **Checked against what Interaction built on 2026-12-24, at v0.3.1 (section 3), and begun: T1 is built, v0.3.2, T2, v0.3.3, and T3, v0.3.4.** T4 is next.
+Written 2026-12-24 at Human Nature v0.2.89, before Interaction. **Checked against what Interaction built on 2026-12-24, at v0.3.1 (section 3), and begun: T1 is built, v0.3.2, T2, v0.3.3, T3, v0.3.4, and T4, v0.3.6.** T5 is next.
 
 Joe, 2026-12-24: "I also want you to plan something for later. Essentially, it helps groups move as a group, use squad tactics that actually play out, and counter tactics. For pvp or pve." And: "Make sure it covers human limitations, movement and formations, multi squad heirarchy for when groups get larger".
 
@@ -284,7 +284,7 @@ Each stage ends with a test button, and with the Stress test in a form that suit
 | T1 | **Two together** | **Built** (v0.2.113 and v0.3.2). One follows another by the ground they walked; they keep pace; one at a time through a door | Nothing |
 | T2 | **A squad moves** | **Built** (v0.3.3). Three to six in a file, a line, a wedge, a ring at a halt; the shape changes with the ground; they keep it loosely | T1 |
 | T3 | **Saying and hearing** | **Built** (v0.3.4). Orders as messages: range, noise, signs, delay, missed, passed on, refused. The "been through together" number | Voice and signs |
-| T4 | **Roles** | Who goes first, who stays back, who carries, who takes over | T2, T3 |
+| T4 | **Roles** | **Built** (v0.3.6). Who goes first, who stays back, who carries, who takes over | T2, T3 |
 | T5 | **Against zombies, standing** | Sharing them out; holding a doorway; swapping out; covering the busy one; quiet first | T4 |
 | T6 | **Against zombies, moving** | Backing off in turns; pulling them away; getting someone up; shutting it behind; a meeting place and regrouping | T5 |
 | T7 | **Against people** | Cover; keep their heads down and go round; ambush; surround; break away | Survivor against survivor |
@@ -381,6 +381,15 @@ Every number is at the top of its file, Joe's to change. Test: "Walk-together te
 - "Run" is after you for twelve seconds. The place agreed on comes with T6.
 - A survivor in front says the shape they want when the dead are about, at most every 20 seconds, in a whisper.
 - Tests: "Order test" and "Ask test", Routes page. Harness sections 150, 151.
+
+**T4 as built (v0.3.6; `HN_Role.lua`).** As section 6 has it, with these choices of mine where the plan was open (all numbers at the top of the file, Joe's to change):
+
+- **"Scout ahead" sends one**, two when there are five or more with you: the best fitted who will. A no, or somebody who is gone by then, passes it to the next.
+- **The medic is not sent into a house** when at least two others heard the order; with fewer she goes too.
+- **Whoever carries too much** hands the strong one the heaviest thing at a halt: never the weapon they fight with, guns, rounds for a gun they have, bandages, tools for wounds, or their last food and water.
+- **The second** is whom the others trust most, with a little for nerve and ambition; asked only when a survivor who leads dies. They take nobody along whom they can't stand, and whoever would not follow them goes their own way.
+- **Not built:** somebody taking over while the leader is only down for a moment or out of sight (they get up, or the others look for them, as before), and nobody takes over from you: your friends look for you as they did.
+- Test: "Role test", Routes page. Harness section 152.
 
 ### How a squad thinks
 

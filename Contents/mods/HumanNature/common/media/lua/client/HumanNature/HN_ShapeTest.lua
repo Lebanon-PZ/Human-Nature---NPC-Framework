@@ -242,6 +242,8 @@ local function strip(x, y, z)
     return best
 end
 
+ST.strip = strip -- (HN_RoleTest)
+
 function ST.shape(player)
     player = player or getSpecificPlayer(0)
     if player == nil or not RT.active then return end

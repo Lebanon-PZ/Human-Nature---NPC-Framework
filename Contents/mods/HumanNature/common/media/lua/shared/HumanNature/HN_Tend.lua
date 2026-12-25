@@ -607,7 +607,7 @@ function Tend.look(body, rec, st, now)
             local hurt = Tend.shows(o)
             if hurt == nil or ost.treat ~= nil then e.hurtAt = nil elseif e.hurtAt == nil then e.hurtAt = now end
             local taken = ost.tended ~= nil or ost.talk ~= nil or Goals.urgent(ost) or ost.asleep
-            if not taken and hurt ~= nil and e.hurtAt ~= nil and now - e.hurtAt >= Tend.WAIT_MS then
+            if not taken and hurt ~= nil and e.hurtAt ~= nil and now - e.hurtAt >= HN.Role.aidWait(rec, Tend.WAIT_MS, id) then
                 if Tend.would(rec, st, id, o) then
                     if Tend.lets(o, ost, rec.id) then best, bestD, bestKind, bestE = id, d2, "tend", nil else e.noHelp = now + Tend.AGAIN_MS end
                 end
@@ -640,6 +640,7 @@ local function endHelp(body, rec, st, now, why)
     st.help = nil
     if h == nil then return end
     if h.giveAt ~= nil then Meal.stop(st) end
+    if h.kind == "load" then st.loadNo = now + (why ~= nil and Tend.AGAIN_MS or 0) end -- (v0.3.6: could not get there: not again at once)
     local e = st.ppl ~= nil and st.ppl[h.id] or nil
     if e ~= nil then e.noHelp = now + Tend.AGAIN_MS end
     if why ~= nil then HN.dlog(Store.fullName(rec) .. " gives up helping: " .. why) end
@@ -656,7 +657,7 @@ local function helping(body, rec, st, now)
     local x, y, ox, oy = body:getX(), body:getY(), ob:getX(), ob:getY()
     local d2 = HN.dist2(x, y, ox, oy)
     if now - h.at > Tend.GO_MS and h.giveAt == nil then return endHelp(body, rec, st, now, "they could not get there") end
-    if d2 <= Tend.CALL_R * Tend.CALL_R then
+    if d2 <= Tend.CALL_R * Tend.CALL_R and (h.kind ~= "load" or Tend.touch(body, ob)) then
         if ost.tended == nil then
             hold(h.id, ost, ob, o, now, rec.id)
             Talk.say(rec.id, body, Talk.wording(h.kind == "tend" and "holdstill" or "hereyou", Talk.manner(rec, st)))
@@ -700,6 +701,15 @@ local function helping(body, rec, st, now)
         return
     end
     if now - h.giveAt < Tend.GIVE_MS then return end
+    if h.kind == "load" then -- (v0.3.6: too much for one, so the strong one takes it: HN_Role)
+        if Carry.fits(o, h.e) and Carry.drop(rec, h.e) then
+            Carry.put(o, h.e)
+            Carry.touch(o)
+            Give.last = { id = h.id, from = rec.id, kind = "load", d = h.e.d }
+            HN.log(Store.fullName(o) .. " carries " .. tostring(h.e.d) .. " for " .. Store.fullName(rec) .. " now")
+        end
+        return endHelp(body, rec, st, now)
+    end
     local ok, _, need, kind = Give.offer(o, ost, h.e)
     if ok and Carry.drop(rec, h.e) then
         Give.take(ob, o, ost, h.e, need, kind, rec.id, Store.fullName(rec))
