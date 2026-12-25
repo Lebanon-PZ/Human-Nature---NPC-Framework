@@ -1,4 +1,4 @@
-# Human Nature (v0.3.10)
+# Human Nature (v0.3.11)
 
 Stage 1 (Walkers), first two pieces. Bootstrap 1: spawn, look, walk, doors, save and reload. Bootstrap 2: windows, low fences, stairs, keeping away from zombies. Single player only. Fresh saves only. Built and checked against game 42.23.0.
 
@@ -281,7 +281,9 @@ Flanking by the ground (v0.3.9; `HN_Flank.lua`): "go round" (or zombies ahead, w
 
 A base of your own (v0.3.10, `bases-plan.md`; `HN_Base.lua`, `HN_BaseMode.lua`, `HN_Watch.lua`, `HN_Build.lua`, `HN_Ghost.lua`, `HN_Work.lua`, `HN_Module.lua`): press `;` (in the options) and you are in the base mode. Make the house you stand in your base, or draw your own land. Tabs along the foot: build, zones, people, stores, others, plans, land. Pick a picture and place it on the ground: anything the game lets you build, boards over a window, or a whole piece (a bunk, a gate, a stretch of wall, a kitchen yard), dragged for a row or a room. It stands there as a ghost until somebody builds it: whoever lives with you and knows how, by day, with real planks and nails out of your cupboards or off your ground, a hammer in hand, for as long as it takes a player; or you ("Build it myself"). Guard posts are stood at in turns, day and night; whoever stands there calls out the dead. Food goes to the cupboard you choose. Cost: the mode while it is open; a look every two seconds for plans near you; one job a second for somebody building. Tests: "Base test", "Build test" on the Routes page.
 
-Loaded line: `[HumanNature] loaded v0.3.10`.
+Other people's homes (v0.3.11; `HN_Settle.lua`): whoever has lived somewhere for a day claims it, and makes it better by what they lack: boards over the windows but one, beds, rain barrels, a store, a fire, a lookout. Near you they build it by hand. Far away an hour of somebody free counts as an hour's work, and when you come near, out of your sight, it is turned into what they would have done with it. Cost: two table reads a game hour for each survivor; for a home you come near, one thing a second until it is done. Test: "Homes test".
+
+Loaded line: `[HumanNature] loaded v0.3.11`.
 
 Everything below this line was written for the 0.1 builds (walking, doors, sight, sound) and is kept as it was.
 

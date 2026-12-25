@@ -7512,3 +7512,21 @@ local infos = SpriteConfigManager.GetObjectInfoList()
 **What went wrong.** In the first test nobody built anything: four planks and a hammer weigh more than one person can carry. A player goes twice. So do they now: too much for one go is laid down at the site, and what lies there counts.
 
 **Try it.** In `HN_Work.lua`, set `Work.DAY = { 0, 24 }` and watch them build through the night. (And count who comes to the noise.)
+
+## 283. One number instead of a month (v0.3.11)
+
+**What we built.** Other people make their homes better: boards, beds, a rain barrel. Even when you are nowhere near.
+
+**The problem.** Fifty homes, each worked on for weeks, a thousand planks. Building all of that in places that are not even loaded is impossible: the squares do not exist while you are away.
+
+**The idea: save the hours, not the planks.** Far away, an hour of somebody free adds one to a number:
+
+```lua
+base.h = math.min(Settle.MOST, (base.h or 0) + 1)
+```
+
+That is all that is stored for a month of somebody's life. When you come near, and the house is loaded but out of your sight, the number is spent: a plank costs four hours of looking, a wall so long to put up, one thing after the other, until the hours are gone. A house they have held for weeks looks like it. One they moved into yesterday does not.
+
+**What went wrong.** I had said "more than 30 tiles from you" and it never happened. The game only loads about 50 tiles round you, and a house has to be loaded *all of it*, so by the time it was, you were nearer than 30. The test showed it: 150 hours on the clock, nothing built. Now each thing is asked by itself: far enough off, and can the player see this square? (`sq:isCanSee(0)`)
+
+**Try it.** In `HN_Settle.lua`, set `Settle.HOURS["Base.Plank"]` to 1. Come back to a street after a week.
