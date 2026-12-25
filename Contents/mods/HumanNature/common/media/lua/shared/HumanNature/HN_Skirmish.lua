@@ -48,6 +48,7 @@ local Talk = require "HumanNature/HN_Talk"
 local Sound = require "HumanNature/HN_Sound"
 local Party = require "HumanNature/HN_Party"
 local Form = require "HumanNature/HN_Form"
+local Goals = require "HumanNature/HN_Goals"
 local Feud = require "HumanNature/HN_Feud"
 local Cover = require "HumanNature/HN_Cover"
 
@@ -61,6 +62,7 @@ Skirmish.FADE = 2.5            -- a second; twice that behind cover
 Skirmish.MARKS = { 32, 56, 80 } -- they ask themselves again at each
 Skirmish.WEIGHS = 0.5          -- each point of it, against going on
 Skirmish.BROKE_MS = 30000      -- who ran does not come back to it sooner than this
+Skirmish.LOST_MS = 12000        -- not seen for so long: being behind something keeps no fight going any more
 Skirmish.UNDER_MS = 6000       -- shot at so lately: under fire
 -- behind something
 Skirmish.COVER_MS, Skirmish.COVER_MIN = 3500, 3 -- looked for so often; not with the other nearer than this
@@ -379,6 +381,7 @@ local function fighter(body, rec, st, f, target, key, d, sees, now, ex, ey, thei
         if not Grey.over(rec, st, "skirmish.rush", v, Skirmish.RUSH_GREY, now) then
             local c = st.cov
             if c ~= nil and c.f ~= f then drop(st, now) c = nil end
+            if c ~= nil and c.phase == "out" then c.phase = "to" end -- (out there with nothing left to shoot: back behind it)
             if c == nil or c.phase == "in" and now - c.inAt > 2200 + Skirmish.shaken(st, now) * 60 and (st.covAt == nil or now - st.covAt >= Skirmish.COVER_MS) then
                 if st.covAt ~= nil and now - st.covAt < 1200 then return true end
                 st.covAt = now
@@ -560,12 +563,25 @@ end
 -- One look of somebody's fight with a person. target: the body, or you; key: an id, or your key. d: how
 -- far they are, as far as they know; sees: now. True: that was all for this look.
 function Skirmish.look(body, rec, st, target, f, key, d, sees, now)
-    if not Skirmish.ON or st.swinging or d == nil then return false end
+    if not Skirmish.ON or d == nil then return false end
+    f.skAt = now -- (also in the middle of a shot: this fight is on)
+    if st.swinging then return false end
     local you = Store.get(key) == nil
     local e = not you and st.ppl ~= nil and st.ppl[key] or nil
     local ex, ey = e ~= nil and e.x or st.seenX, e ~= nil and e.y or st.seenY
     if you and sees then ex, ey = target:getX(), target:getY() end
     if ex == nil then return false end
+    if sees then f.skSeen = now end
+    f.skD, f.skAt = d, now
+    -- (two fights at once, with you and with somebody of yours: one of them has their feet, the nearer. Found
+    -- in review: each threw away the other's place to hide)
+    local o = f == st.feud and st.foe or f == st.foe and st.feud or nil
+    if o ~= nil and o.skAt ~= nil and now - o.skAt < 700 and (o.mode == nil or o.mode == "fight") then
+        local mine, theirs2 = d - (f.owns and 2 or 0) + (sees and 0 or 15), (o.skD or 99) - (o.owns and 2 or 0) + (o.skSeen ~= nil and now - o.skSeen < 1500 and 0 or 15)
+        if mine > theirs2 or mine == theirs2 and f == st.foe then f.owns = nil return true end
+        f.owns, o.owns = true, nil
+        if st.cov ~= nil and st.cov.f == o then st.cov.f = f end -- (the wall is as good against this one, or Cover says no at the next look)
+    end
     -- (your shots come by nobody's word but their ears: a bang, and your gun on them)
     if you and st.loudAt ~= nil and st.loudAt ~= st.skLoud and now - st.loudAt < 700 then
         st.skLoud = st.loudAt
@@ -600,6 +616,10 @@ function Skirmish.look(body, rec, st, target, f, key, d, sees, now)
     end
     if st.goRound ~= nil and round(body, rec, st, f, d, now) then return true end
     local theirs = shows(key, target)
+    if not gun and Gun.out[rec.id] and st.gun == nil and not f.gunDone and not f.fists then -- (the last round is gone: it goes away)
+        f.sees = sees
+        HN.tryOnce("feud.gun", Defend.gunHook, body, rec, st, target, f, d * d, now)
+    end
     if gun then return shooter(body, rec, st, f, target, key, d, sees, now, ex, ey, theirs, r) end
     return fighter(body, rec, st, f, target, key, d, sees, now, ex, ey, theirs, r, S)
 end
@@ -641,7 +661,7 @@ end
 local thinks = Feud.think
 Feud.think = function(body, rec, st, now)
     local did = thinks(body, rec, st, now)
-    if did ~= nil or not Skirmish.ON or st.feud ~= nil or st.foe ~= nil or st.away ~= nil or st.swinging or st.talk ~= nil or st.tend ~= nil or st.tended ~= nil or st.part ~= nil then return did end
+    if did ~= nil or not Skirmish.ON or Goals.urgent(st) or st.meal ~= nil or st.help ~= nil or st.treat ~= nil or Goals.zombieNear(st, now, body:getX(), body:getY(), Defend.ZOMBIE_R) or st.feud ~= nil or st.foe ~= nil or st.away ~= nil or st.swinging or st.talk ~= nil or st.tend ~= nil or st.tended ~= nil or st.part ~= nil then return did end
     if Skirmish.mateFights(rec, st, now) and Skirmish.next(body, rec, st, "", now) then return "joins" end
     return did
 end
@@ -664,8 +684,11 @@ end
 function Skirmish.stillOn(st, f, now)
     if not Skirmish.ON or f == nil then return false end
     if Skirmish.underFire(st, now) then return true end
-    local c = st.cov
-    if st.goRound ~= nil and st.goRound.f == f then return true end
+    local c, seen = st.cov, f.skSeen ~= nil and now - f.skSeen or 99999
+    -- (one who only defends themself, HN_Defend: you are far off, or went off: that is enough)
+    if f == st.foe and not f.hostile and ((f.skD or 0) > Defend.BACK_R or seen > 5000) then return false end
+    if seen > Skirmish.LOST_MS then return false end
+    if st.goRound ~= nil and st.goRound.f == f and now < st.goRound.till then return true end
     return c ~= nil and c.f == f and now - c.at < 40000 and (c.phase ~= "out" or c.outAt == nil)
 end
 

@@ -488,7 +488,7 @@ function Ask.step(now)
     for id, o in pairs(Ask.on) do
         local rec, body, st = Store.get(id), HN.RT.bodies[id], HN.RT.walk[id]
         if rec == nil or body == nil or st == nil or st.ord ~= o and st.part ~= o then
-            Ask.on[id] = st ~= nil and st.ord ~= nil and st.ord.k == "search" and st.ord or nil -- (back to what they were asked, before they went in for somebody)
+            Ask.on[id] = st ~= nil and st.ord ~= nil and st.ord.k == "search" and st.ord or st ~= nil and st.part ~= nil and st.part.plan ~= nil and st.part or nil -- (back to what they were asked, before they went in for somebody)
             if body ~= nil and st ~= nil and o.k ~= "search" then
                 if not Goals.urgent(st) and st.ord == nil and st.part == nil then -- (another order in hand: that has their feet now)
                     if rec.goalX ~= nil then Walk.halt(body, rec) end

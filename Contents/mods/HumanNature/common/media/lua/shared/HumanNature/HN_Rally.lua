@@ -136,7 +136,7 @@ local function wanted(rec, st)
     if not Rally.ON or p == nil or p.z == nil then return nil end
     local nowMin = Places.now()
     if rec.party ~= nil then
-        if rec.party.lost == nil or p.no ~= nil then return nil end
+        if rec.party.lost == nil or p.no ~= nil or rec.party.why == "fear" then return nil end -- (held by fear: this is their chance)
         return p, Rally.WAIT_MIN
     end
     local who, care = missing(rec, st)

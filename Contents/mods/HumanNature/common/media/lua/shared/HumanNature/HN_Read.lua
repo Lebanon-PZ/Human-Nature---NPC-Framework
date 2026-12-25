@@ -185,8 +185,8 @@ function Read.look(body, rec, st, key, r, ex, ey, S, now)
     for kind, s in pairs(Read.SIGNS) do
         local v = q.ev[kind] or 0
         if seen[kind] > 0 then v = v + s * seen[kind] * Read.quick(rec, kind) * dt else v = math.max(0, v - Read.FADE * dt) end
-        q.ev[kind] = v
-        if v >= sureV then sure, sureV = kind, v end
+        q.ev[kind] = math.min(v, 1.5)
+        if v >= sureV and seen[kind] > 0 then sure, sureV = kind, v end -- (only what is there to be seen now)
     end
     if sure == nil then return end
     q.ev[sure] = 0
@@ -357,6 +357,12 @@ Gun.firedHook = function(body, rec, target, hit)
     local o, st, now = Store.get(id), HN.RT.walkState(id), HN.now()
     if st.feud ~= nil and st.feud.mode == "fight" or st.foe ~= nil or st.asleep or st.down ~= nil or st.part ~= nil and st.part.k == "hide" then return end
     local g = o.party ~= nil and o.party.w or o.id
+    -- (a fight they are in already is no surprise)
+    local gl = HN.Party.of(g)
+    for i = 0, gl ~= nil and #gl or 0 do
+        local w = HN.RT.walk[i == 0 and g or gl[i]]
+        if w ~= nil and (w.feud ~= nil or w.foe ~= nil) then return end
+    end
     local s = Read.shots[g]
     if s == nil or now - s.at > Read.TWO_MS then s = { at = now, from = {}, n = 0 } Read.shots[g] = s end
     local x, y, tx, ty = body:getX(), body:getY(), target:getX(), target:getY()

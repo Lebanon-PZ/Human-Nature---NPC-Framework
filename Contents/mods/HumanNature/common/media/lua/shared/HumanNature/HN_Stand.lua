@@ -474,7 +474,7 @@ function Stand.look(w, f, now)
         -- (seen in game: three came in sight, after nobody yet, and three people with bats and somebody
         -- they care for ran off. A few that only stand about are held like any; a crowd is not.)
         g.odds = idle > 0 and Stand.odds(m, l, idle) or nil
-        for i = 1, #m do if m[i].rec ~= nil and m[i].st.part ~= nil and (flees or m[i].st.part.k == "mates") then release(m[i].id, m[i].st) end end
+        for i = 1, #m do if m[i].rec ~= nil and m[i].st.part ~= nil and m[i].st.part.plan == nil and (flees or m[i].st.part.k == "mates") then release(m[i].id, m[i].st) end end
         if flees then
             if HN.Back ~= nil then
                 -- (T6: the one in front has run, and they are a survivor: the others may still keep together)
