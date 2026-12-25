@@ -132,6 +132,8 @@ require "HumanNature/HN_Pace" -- (v0.3.2: keeping pace with each other)
 require "HumanNature/HN_Turns" -- (v0.3.2: one at a time through a door)
 require "HumanNature/HN_Form" -- (v0.3.3: the shape they walk in)
 require "HumanNature/HN_Way" -- (v0.3.3: out of your way)
+require "HumanNature/HN_Order" -- (v0.3.4: orders)
+require "HumanNature/HN_Ask" -- (v0.3.4: patch me up, food, look around, help, clear)
 require "HumanNature/HN_Feud" -- (v0.2.114: survivors falling out)
 require "HumanNature/HN_House" -- (v0.2.115: sharing a home)
 require "HumanNature/HN_Trade" -- (v0.2.117: swapping things)
@@ -905,7 +907,7 @@ function RT.onZombieDead(z)
         end
         if sees then
             local after = false
-            pcall(function() after = Fight.after(z, body, id) end)
+            pcall(function() after = Fight.onto(z, body, id) end)
             if after then
                 if yours then RT.deedSaved(id, rec, st, killer) else HN.Bond.deed(rec, who, "saved", Store.fullName(Store.get(kid)), body, st) end
             elseif Goals.zombieNear(st, now, body:getX(), body:getY(), RT.BESIDE_R) then
@@ -1330,7 +1332,7 @@ end
 
 job("walk.step", RT.STEP_MS, "game", true, jobWalkStep, "walking bodies open doors ahead and check arrival")
 job("fight.react", RT.STEP_MS, "game", true, jobFight, "shoves a zombie that is on them")
-job("talk.step", RT.STEP_MS, "game", false, function(now) HN.Talk.step(now) HN.Signs.step(now) HN.tryOnce("party.trail", HN.Party.trail, now) HN.tryOnce("form.step", HN.Form.step, now) HN.tryOnce("form.drive", HN.Form.drive, now) HN.tryOnce("way.step", HN.Way.step, now) HN.tryOnce("chat.step", HN.Chat.step, now) if HN.YouKnow ~= nil then HN.YouKnow.step(now) end end, "someone being talked to: do they stay?") -- (v0.2.105)
+job("talk.step", RT.STEP_MS, "game", false, function(now) HN.Talk.step(now) HN.Signs.step(now) HN.tryOnce("party.trail", HN.Party.trail, now) HN.tryOnce("form.step", HN.Form.step, now) HN.tryOnce("form.drive", HN.Form.drive, now) HN.tryOnce("way.step", HN.Way.step, now) HN.tryOnce("order.step", HN.Order.step, now) HN.tryOnce("chat.step", HN.Chat.step, now) if HN.YouKnow ~= nil then HN.YouKnow.step(now) end end, "someone being talked to: do they stay?") -- (v0.2.105)
 job("meet.look", RT.STEP_MS, "game", false, function(now) HN.Meet.step(now) end, "who sees whom among the survivors, a few pairs at a time") -- (v0.2.106)
 job("treat.step", RT.STEP_MS, "game", true, jobTreat, "bandages a wound with what they carry")
 job("routemap.update", RT.STEP_MS, "game", false, jobRouteMap, "builds waiting room-and-door maps, a few rooms at a time")
@@ -1457,6 +1459,7 @@ local function onGameStart()
     HN.Turns.reset()
     HN.Form.reset()
     HN.Way.reset()
+    HN.Order.reset()
     HN.House.reset()
     HN.Chat.reset()
     HN.Flow.reset()
@@ -8956,8 +8959,8 @@ function RT.amendsTest(player)
         if math.abs(b1 - 20) > 0.01 then no("ten deeds should leave the 20 of 80 that never goes, and left " .. HN.round(b1)) end
         -- unseen: through the door the game's zombie deaths come through
         rec.gr = { [who] = { h = 20, at = now, n = 1, k = "struck", what = "a test" } }
-        local realAfter = Fight.after
-        Fight.after = function() return true end
+        local realAfter = Fight.onto
+        Fight.onto = function() return true end
         local was = st.seesPlayer
         st.seesPlayer = false
         local stand = { getAttackedBy = function() return player end }
@@ -8966,7 +8969,7 @@ function RT.amendsTest(player)
         st.seesPlayer = was
         pcall(RT.onZombieDead, stand)
         local seen = Grudge.level(rec, who, now)
-        Fight.after = realAfter
+        Fight.onto = realAfter
         if math.abs(unseen - 20) > 0.01 then no("a deed they could not see was counted") end
         if math.abs(seen - 10) > 0.01 then no("a deed they could see, of a zombie after them, was not counted (" .. HN.round(seen) .. ")") end
     end)

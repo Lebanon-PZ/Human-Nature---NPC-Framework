@@ -101,6 +101,15 @@ Form.count = { shapes = 0, hung = 0 }
 
 -- How far out from (x, y) along (dx, dy) one can walk, up to most: clear floor, no wall between.
 -- Returns the distance.
+local function over(a, b) return a == nil or b == nil or a:isBlockedTo(b) or a:isHoppableTo(b) end
+-- (v0.3.4, seen in game: sent ahead, two friends climbed a fence) From corner to corner the game
+-- names no fence between two squares: ask round both sides of the corner.
+local function slant(cell, a, b, z)
+    local ax, ay, bx, by = a:getX(), a:getY(), b:getX(), b:getY()
+    if ax == bx or ay == by then return false end
+    local p, q = cell:getGridSquare(bx, ay, z), cell:getGridSquare(ax, by, z)
+    return (over(a, p) or over(p, b)) and (over(a, q) or over(q, b))
+end
 function Form.room(x, y, z, dx, dy, most)
     local cell = getCell()
     local from = cell:getGridSquare(math.floor(x), math.floor(y), z)
@@ -112,7 +121,7 @@ function Form.room(x, y, z, dx, dy, most)
         if sq == nil then break end
         if sq ~= from then
             -- (nor over a low fence, nor in among trees: they would hang there)
-            if not Body.isStandable(sq) or from:isBlockedTo(sq) or from:isHoppableTo(sq) or sq:HasTree() then break end
+            if not Body.isStandable(sq) or from:isBlockedTo(sq) or from:isHoppableTo(sq) or sq:HasTree() or slant(cell, from, sq, z) then break end
             from = sq
         end
         got = k
@@ -373,11 +382,15 @@ function Form.think(w, now)
         g.hurtLead = you ~= nil and you.hp ~= nil and you.hp < Form.HURT_HP
     end
     local kind
-    if halt and not (g.ahead or g.side or g.behind) and not g.hurtLead and g.hurt == nil then
+    local asked = HN.Order ~= nil and HN.Order.asked(ids)
+    if halt and not (g.ahead or g.side or g.behind) and not g.hurtLead and g.hurt == nil and not asked then
         -- (a ring wants two people and room for it; otherwise they stand as they came)
         kind = #ids >= 2 and g.left + g.right >= 4 and "ring" or g.kind == "ring" and "file" or g.kind or "file"
     else
+        local was = g.ids
+        g.ids = ids -- (Form.more asks who is there now)
         kind = Form.weigh(w, g)
+        g.ids = was
         if kind ~= g.kind and g.kind ~= "ring" and kind ~= "file" and now - g.at < Form.HOLD_MS then kind = g.kind or kind end
     end
     local new = kind ~= g.kind or not sameIds(ids, g.ids) or kind == "box" and g.hurt ~= g.mid or kind == "screen" and g.to ~= g.toKept
@@ -386,6 +399,7 @@ function Form.think(w, now)
             Form.count.shapes = Form.count.shapes + 1
             HN.dlog("the " .. (#ids + 1) .. " with " .. (fr ~= nil and Store.fullName(fr) or "you") .. ": " .. kind .. " (room " .. HN.round(g.left) .. " and " .. HN.round(g.right) .. (g.inside and ", inside" or "") .. (g.alert and ", the dead " .. (g.ahead and "ahead" or g.side and "to one side" or g.behind and "behind" or "all round") or "") .. ")")
             g.kind, g.at = kind, now
+            if HN.Order ~= nil and not asked then HN.tryOnce("order.lead", HN.Order.lead, w, kind) end
         end
         g.ids, g.mid, g.toKept = ids, g.hurt, g.to
         if kind == "ring" then
@@ -483,7 +497,7 @@ function Form.spot(rec, st, w, t, front)
         else f.dx, f.dy = f.x - fx, f.y - fy end
         local l2 = math.sqrt(f.dx * f.dx + f.dy * f.dy)
         if l2 > 0.1 then f.dx, f.dy = f.dx / l2, f.dy / l2 else f.dx, f.dy = g.hx, g.hy end
-        f.stand = g.alert or g.kind == "box" or g.kind == "boxed"
+        f.stand = g.alert or HN.Order ~= nil and HN.Order.asked(g.ids) or g.kind == "box" or g.kind == "boxed"
         if f.stand and byDoor(f.x, f.y, f.z) then return nil end
     end
     return f

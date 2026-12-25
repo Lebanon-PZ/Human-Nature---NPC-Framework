@@ -223,7 +223,7 @@ for _, row in ipairs(Win.ROWS) do
         seen[row[2]] = true
     end
 end
-H.expect(rows == 151, "151 buttons (v0.3.3: the shapes they walk in; out of your way) (" .. rows .. ")")
+H.expect(rows == 153, "153 buttons (v0.3.4: orders; the useful things) (" .. rows .. ")")
 local okLayout = true
 for id, b in pairs(w.buttons) do
     if b.x < 0 or b.x + b.width > w.width or b.y + b.height > w.height then okLayout = false end
@@ -1026,6 +1026,115 @@ end)()
     modOpts.talk.key = 36; tick()
     H.expect(p.chips[1].key == "J", "another Talk key in the options: it is on the button")
     modOpts.talk.key = 20; tick()
+
+    -- the wheel of things to say (v0.3.4, HN_Wheel)
+    do
+        local keepWorld = newWorld -- (UI.reset, which the end of this section fires)
+        local W = require "HumanNature/HN_Wheel"
+        newWorld = keepWorld
+        local ms, realMs, keyDown, told = 100000, getTimestampMs, {}, {}
+        getTimestampMs = function() return ms end
+        isKeyDown = function(k) return keyDown[k] == true end
+        isMouseButtonDown = function(k) return keyDown[10000 + k] == true end
+        getMouseX, getMouseY = function() return mouse.x end, function() return mouse.y end
+        HN.Order = HN.Order or {}
+        HN.Order.ON, HN.Order.REACH = true, { word = 15, whisper = 6 }
+        HN.Grudge = HN.Grudge or { key = function() return "you" end }
+        local give, read0 = HN.Order.give, W.read
+        HN.Order.give = function(_, _, k, way) told[#told + 1] = k .. " " .. way end
+        local no = {}
+        W.read = function(_, w) w.no, w.note, w.far, w.any = no, { tend = "bleeding" }, 3, 2 end
+        local sneak = false
+        rawset(me, "addLineChatElement", function(_, s) told.line = s end)
+        rawset(me, "playerVoiceSound", function(_, s) told.voice = s end)
+        rawset(me, "isSneaking", function() return sneak end)
+        local function toward(i, r) -- (the mouse, toward slice i)
+            local w, t9 = W.win, (i - 1) / 8 * 2 * math.pi
+            mouse.x, mouse.y = w.x + w.width / 2 + math.sin(t9) * w.width * r, w.y + w.height / 2 - math.cos(t9) * w.height * r
+        end
+        local function open(key) mouse.x, mouse.y = 900, 500; keyDown[key] = true; H.fire("OnKeyStartPressed", key) end
+        local function letGo(key) ms = ms + 400; W.win:prerender(); keyDown[key] = nil; W.win:prerender() end
+        H.expect(options.wheelKey() == 58 and options.wheelMouse() == 10002, "Caps Lock, or the middle mouse button; both in the options")
+        open(58)
+        local w = W.win
+        H.expect(W.up and uiManager[w] and math.abs(w.x + w.width / 2 - 900) <= 1 and math.abs(w.y + w.height / 2 - 500) <= 1, "held: the wheel, its middle under the mouse")
+        drawn = {}; w:prerender()
+        local tex, hot1 = 0, 0
+        for _, d in ipairs(drawn) do if d[1] == "tex" then tex = tex + 1 end end
+        H.expect(tex == 17 and w.hot == nil and not HN.disabled["wheel.draw"] and not HN.disabled["wheel.watch"], "eight slices, eight pictures and the middle; none picked yet (" .. tex .. ")")
+        local names = {}
+        for i = 1, 8 do toward(i, 0.4); w:prerender(); names[i] = w.hot end
+        H.expect(table.concat(names, ",") == "1,2,3,4,5,6,7,8", "the mouse toward each: that one (" .. table.concat(names, ",") .. ")")
+        open(58); open(58) -- (away, and up again)
+        toward(5, 0.4); letGo(58)
+        H.expect(told[1] == "hold word" and told.line == words["IGUI_HN_say_hold_" .. math.floor(HN.mod(W.n, 3) + 1)] and not W.up and uiManager[w] == nil, "down and let go: Wait here, said aloud, and the wheel is gone (" .. tostring(told[1]) .. ")")
+        open(10002); toward(7, 2); letGo(10002)
+        H.expect(told[2] == "run shout" and told.line == string.upper(told.line) and told.voice == "ShoutHey", "the mouse button, a push well past the edge: Run!, shouted, in your own voice (" .. tostring(told[2]) .. ")")
+        sneak = true; open(58); toward(1, 0.4); letGo(58); sneak = false
+        H.expect(told[3] == "with whisper" and told.voice == "ShoutHey", "creeping: whispered (" .. tostring(told[3]) .. ")")
+        open(58); letGo(58)
+        H.expect(told[4] == nil and not W.up, "let go in the middle: nothing said")
+        -- a quick press: it stays for a click
+        open(58); ms = ms + 60; w:prerender(); keyDown[58] = nil; w:prerender()
+        H.expect(W.up, "a quick press: it stays up")
+        ms = ms + 900; w:prerender()
+        w:onMouseDown(w.width / 2, w.height * 0.9)
+        H.expect(told[4] == "hold word" and not W.up, "and a click says it")
+        open(58); ms = ms + 60; keyDown[58] = nil; w:prerender(); H.fire("OnKeyStartPressed", 58)
+        H.expect(not W.up and told[5] == nil, "or the key again puts it away")
+        open(58); keyDown[58] = nil; w:prerender(); w:onMouseDownOutside(5, 5)
+        H.expect(not W.up, "or a click beside it")
+        -- what is no use now
+        no = { tend = "tend" }
+        open(58); toward(6, 0.4); w:prerender()
+        drawn = {}; w:prerender()
+        local why1 = false
+        for _, d in ipairs(drawn) do if d[1] == "text" and d[4] == words.IGUI_HN_wheel_no_tend then why1 = true end end
+        letGo(58)
+        H.expect(why1 and told[5] == nil and not W.up, "not hurt: Patch me up is dim, the middle says why, and nothing is said")
+        no = {}
+        -- the second wheel
+        open(58); toward(2, 0.4); w:prerender()
+        H.expect(W.LIST == W.MAIN, "(More: not for just passing over it)")
+        ms = ms + 200; w:prerender()
+        H.expect(W.LIST == W.NICHE and math.abs(w.x + w.width / 2 - mouse.x) <= 1, "resting on More: the second wheel, its middle under the mouse")
+        toward(2, 0.4); letGo(58)
+        H.expect(told[5] == "clear word" and not W.up, "on to Clear building without letting go once (" .. tostring(told[5]) .. ")")
+        open(58)
+        H.expect(W.LIST == W.MAIN, "next time it begins with the first")
+        toward(2, 0.4); w:prerender(); keyDown[58] = nil; w:prerender()
+        H.expect(W.up and W.LIST == W.NICHE, "let go on More: the second wheel, and it stays")
+        ms = ms + 900; w:prerender(); w:onMouseDown(w.width * 0.2, w.height * 0.2)
+        H.expect(W.up and W.LIST == W.MAIN, "Back: the first again")
+        W.hide()
+        mouse.x, mouse.y = 5, 5; keyDown[58] = true; H.fire("OnKeyStartPressed", 58)
+        H.expect(w.x >= 0 and w.y >= 0, "in a corner: whole on the screen all the same")
+        local n0 = #told
+        w:prerender(); ms = ms + 60; w:prerender(); keyDown[58] = nil; w:prerender()
+        H.expect(#told == n0 and W.up, "and a mere tap there says nothing")
+        W.hide()
+        open(58); ms = ms + 50; w:prerender(); toward(7, 0.4); w:prerender(); mouse.x, mouse.y = w.x + w.width / 2, w.y + w.height / 2; w:prerender(); ms = ms + 500; keyDown[58] = nil; w:prerender()
+        H.expect(#told == n0 and not W.up, "out and back to the middle: thought better of it")
+        open(58); toward(7, 0.4); w:prerender(); ISChat = { instance = {}, focused = true }; keyDown[58] = nil; w:prerender()
+        H.expect(#told == n0 and not W.up, "the chat opens meanwhile: nothing said")
+        ISChat = nil
+        open(58); inCar = "car"; w:prerender(); inCar = nil
+        H.expect(not W.up, "into a car with it open: gone")
+        keyDown = {}
+        local missing2 = nil
+        for _, l in ipairs({ W.MAIN, W.NICHE }) do for _, k in ipairs(l) do
+            if words["IGUI_HN_wheel_" .. k] == nil then missing2 = k end
+            if k ~= "more" and k ~= "back" then for n = 1, 3 do if words["IGUI_HN_say_" .. k .. "_" .. n] == nil then missing2 = k .. n end end end
+            local f9 = io.open("Contents/mods/HumanNature/common/media/ui/HumanNature/" .. k .. ".png", "rb")
+            if f9 == nil then missing2 = k .. ".png" else f9:close() end
+        end end
+        H.expect(missing2 == nil, "each has its name, three ways to say it, and its picture (" .. tostring(missing2) .. ")")
+        inCar = "car"; H.fire("OnKeyStartPressed", 58)
+        H.expect(not W.up, "in a car: no wheel")
+        inCar = nil; keyDown = {}
+        HN.Order.give, W.read, getTimestampMs = give, read0, realMs
+        mouse.x, mouse.y = -10, -10
+    end
 
     -- the window
     H.fire("OnKeyPressed", 20)

@@ -290,6 +290,9 @@ function Fight.after(z, body, id)
     -- (v0.2.31) the list first: a table read, and the answer for nearly all of them
     return Chase.chasing(z) == id or z:getTarget() == body
 end
+-- (v0.3.4) HN_Ask widens Fight.after: those a friend was called to fight. This one stays as it is:
+-- who may bite them, and whose death saved them.
+Fight.onto = Fight.after
 -- (v0.2.31) leaving, they ask this of the zombies they know of (see HN_Flee: followed)
 Flee.afterHook = Fight.after
 
@@ -2237,7 +2240,7 @@ function Fight.onThem(body, rec)
         if zz[i] == z and HN.dist2(x, y, zx[i], zy[i]) <= look2 then
             local zom = zo[i]
             if not zom:isDead() and zom:getCurrentSquare() ~= nil
-                and HN.dist2(x, y, zom:getX(), zom:getY()) <= on2 and Fight.after(zom, body, rec.id) then
+                and HN.dist2(x, y, zom:getX(), zom:getY()) <= on2 and Fight.onto(zom, body, rec.id) then
                 k = k + 1
             end
         end
@@ -2351,7 +2354,7 @@ function Fight.bitten(body, rec, st, now)
             end
             if b == nil and lines > 0 and not zom:isDead() and zom:getCurrentSquare() ~= nil then
                 local reach = zom:isCrawling() and Fight.CRAWL_REACH or Fight.BITE_REACH
-                if HN.dist2(x, y, zom:getX(), zom:getY()) <= reach * reach and Fight.after(zom, body, rec.id)
+                if HN.dist2(x, y, zom:getX(), zom:getY()) <= reach * reach and Fight.onto(zom, body, rec.id)
                     and not zom:isStaggerBack() and not zom:isKnockedDown()
                     and Fight.PUSHED[tostring(zom:getCurrentStateName())] == nil then
                     lines = lines - 1

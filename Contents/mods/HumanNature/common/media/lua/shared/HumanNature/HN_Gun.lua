@@ -1239,10 +1239,13 @@ function Gun.choose(q)
     q.carry, q.spend = carry, spend
     q.rounds = Gun.roundsCost(stock, spend)
     q.noise = (Gun.NOISE * q.radius / 100 + Gun.HEARD * q.idle) * (q.loud and Gun.LOUD or 1)
+    if q.asked == "yes" then q.noise = q.noise * HN.Order.GUN_LOUD end
     q.net = carry - q.noise - q.rounds
     q.cg = math.max(0, q.heavy - carry) + q.noise + q.rounds
     local past = math.min(q.cq - q.cg, q.need - q.cg)
     if q.up then past = past + Gun.EASE end
+    -- (no way out, and the other weapon falls short: their life comes before it)
+    if q.asked == "no" then past = past - HN.Order.GUN_QUIET * (q.last and math.max(0, 1 - q.cq) or 1) end
     return past
 end
 
@@ -1322,6 +1325,7 @@ function Gun.inputs(body, rec, st, now, e, dist, idle, up)
     q.winded = Pressure.winded(rec, st)
     q.quiet = q.winded and quiet * Gun.WINDED or quiet
     q.lean = Gun.NERVE * (Gun.nerve(rec) - Pressure.DARE)
+    q.asked = HN.Order ~= nil and HN.Order.guns(rec, st) or nil -- (v0.3.4: "no guns", "shoot")
     -- the gun
     local spec = Gun.spec(e.t)
     q.dist = dist
@@ -1336,6 +1340,7 @@ function Gun.inputs(body, rec, st, now, e, dist, idle, up)
     if (st.hCrowd or 0) > 0 and st.hAt ~= nil and now - st.hAt < Pressure.LOUD_MS then q.idle = q.idle + st.hCrowd end
     q.ready, q.spare = Gun.stock(rec, e)
     q.need = Pressure.need(body, rec, st, now)
+    q.last = st.prWays == 0 or HN.Form.bad(rec) == true
     return q
 end
 

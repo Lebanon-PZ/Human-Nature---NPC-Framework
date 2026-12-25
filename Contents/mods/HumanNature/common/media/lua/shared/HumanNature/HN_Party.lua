@@ -260,6 +260,7 @@ function Party.leave(rec, why, quiet)
     local p = rec.party
     if p == nil then return end
     rec.party = nil
+    HN.Order.free(rec.id) -- (v0.3.4)
     rec.partyNo = rec.partyNo or {}
     rec.partyNo[p.w] = Places.now()
     Party.touch()
@@ -438,6 +439,18 @@ local function easy(g)
     if not Goals.urgent(st) and body:getCurrentSquare() ~= nil then HN.tryOnce("party.pace", Body.setPace, body, 0) end
 end
 
+Party.setPace = pace
+-- (v0.3.4) Is whoever is followed on the move?
+function Party.moving(w, now) return trails[w] ~= nil and trails[w].movedAt ~= nil and now - trails[w].movedAt < 900 end
+-- (v0.3.4) They were called: from where the other is now, whether they see them or not.
+function Party.heard(st, w)
+    local t = trails[w]
+    if t == nil or t.last < t.first then return end
+    if st.pk == nil then st.pk = {} end
+    st.pk.n, st.pk.at = t.last, HN.now()
+    if st.goal ~= nil then st.goal.lostAt = nil end
+end
+
 local function go(body, rec, st, g, x, y, z)
     Goals.go(body, rec, st, g, math.floor(x), math.floor(y), z)
     g.orders = (g.orders or 0) + 1
@@ -605,6 +618,8 @@ function Party.keep(body, rec, st, g, f, off, w, front, fr, d, creeps, now, x, y
     local want = with
     if with == 0 then want = lag > (cur > 0 and Party.JOG_TO or Party.JOG_AT) and 1 or 0
     elseif lag < -0.3 then want = 0 end
+    if HN.Order.runs(st) and off > 1.5 then want = 2 end -- (v0.3.4: "Run!")
+    want = math.min(want, Breath.maxPace(st))
     if creeps or want > 0 and not HN.Pace.runs(rec) then want = 0 end
     if lag > 1 then HN.tryOnce("pace.call", HN.Pace.call, body, rec, st, w, front, fr, d, now) end
     pace(body, st, g, want)
@@ -698,7 +713,9 @@ function Party.follow(body, rec, st, g, now)
     if st.pasideAt ~= nil and now - st.pasideAt < HN.Way.STAY_MS then return nil end -- (v0.3.3: they have just made room for you)
     local x, y, z = body:getX(), body:getY(), math.floor(body:getZ())
     g.paused, g.rec, g.paceSt, g.paceBody = false, rec, st, body
+    if st.ord ~= nil and HN.Order.own(body, rec, st, g, now) then return nil end -- (v0.3.4: what they were asked to do)
     if p.stay ~= nil then
+        g.keep = nil -- (v0.3.4: or they walk on in their shape first)
         pace(body, st, g, 0)
         local s = p.stay
         if HN.dist2(x, y, s.x + 0.5, s.y + 0.5) > 9 or s.z ~= z then
@@ -803,6 +820,7 @@ function Party.follow(body, rec, st, g, now)
     if behind > 0.5 then st.ease = nil end
     local want = HN.Pace.behind(front, fr, behind, g.pace or 0, not still)
     if front == nil then want = behind > HN.Pace.JOG and 1 or 0 end
+    if HN.Order.runs(st) and behind > 1.5 then want = 2 end -- (v0.3.4)
     if creeps or want > 0 and not HN.Pace.runs(rec) then want = 0 end
     if d ~= nil and not still then HN.tryOnce("pace.call", HN.Pace.call, body, rec, st, w, front, fr, d, now) end
     pace(body, st, g, want)
@@ -838,11 +856,12 @@ end
 function Party.score(rec, st, nowMin, x, y)
     local p = rec.party
     if p == nil or p.lost ~= nil or st == nil or st.asleep or not Party.ON then return 0 end
+    if HN.Ask.seeks(st) then return 0 end -- (v0.3.4: asked to look round)
     if p.stay ~= nil then return Party.SCORE end
     local front = Party.front(p.w)
     local t = trails[p.w]
     if front == nil or t == nil then return 0 end
-    if waited(rec, st.pd) then return Party.SCORE end
+    if waited(rec, st.pd) or HN.Order.busy(st) then return Party.SCORE end
     if st.pd ~= nil and st.pd <= Party.NEAR and HN.now() - t.movedAt >= (HN.Form.rings(p.w) and Party.RING_MS or Party.IDLE_MS) and not HN.Form.alert(p.w) then return 0 end
     return Party.SCORE
 end

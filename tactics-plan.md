@@ -1,6 +1,6 @@
 # Squads: moving as a group, tactics and counter-tactics
 
-Written 2026-12-24 at Human Nature v0.2.89, before Interaction. **Checked against what Interaction built on 2026-12-24, at v0.3.1 (section 3), and begun: T1 is built, v0.3.2, and T2, v0.3.3.** T3 is next.
+Written 2026-12-24 at Human Nature v0.2.89, before Interaction. **Checked against what Interaction built on 2026-12-24, at v0.3.1 (section 3), and begun: T1 is built, v0.3.2, T2, v0.3.3, and T3, v0.3.4.** T4 is next.
 
 Joe, 2026-12-24: "I also want you to plan something for later. Essentially, it helps groups move as a group, use squad tactics that actually play out, and counter tactics. For pvp or pve." And: "Make sure it covers human limitations, movement and formations, multi squad heirarchy for when groups get larger".
 
@@ -283,7 +283,7 @@ Each stage ends with a test button, and with the Stress test in a form that suit
 | --- | --- | --- | --- |
 | T1 | **Two together** | **Built** (v0.2.113 and v0.3.2). One follows another by the ground they walked; they keep pace; one at a time through a door | Nothing |
 | T2 | **A squad moves** | **Built** (v0.3.3). Three to six in a file, a line, a wedge, a ring at a halt; the shape changes with the ground; they keep it loosely | T1 |
-| T3 | **Saying and hearing** | Orders as messages: range, noise, signs, delay, missed, refused. The "been through together" number | Voice and signs |
+| T3 | **Saying and hearing** | **Built** (v0.3.4). Orders as messages: range, noise, signs, delay, missed, passed on, refused. The "been through together" number | Voice and signs |
 | T4 | **Roles** | Who goes first, who stays back, who carries, who takes over | T2, T3 |
 | T5 | **Against zombies, standing** | Sharing them out; holding a doorway; swapping out; covering the busy one; quiet first | T4 |
 | T6 | **Against zombies, moving** | Backing off in turns; pulling them away; getting someone up; shutting it behind; a meeting place and regrouping | T5 |
@@ -327,6 +327,61 @@ Every number is at the top of its file, Joe's to change. Test: "Walk-together te
 - **Who takes which place:** whoever is nearest (T4: by role). Only the hurt one has a place of their own.
 - Every number is at the top of the file, Joe's to change. Test: "Shape test", Routes page. The rest of the wheel (V, echelons) was left out on his "not too much".
 
+**T3, how it would be built (planned 2026-12-24 at v0.3.3; the two choices at the end are Joe's).**
+
+*An order is a message.* It leaves when you make it, arrives if it is seen or heard, is understood a moment later, and is then weighed. Whoever did not get it goes on with the last thing they were told, and their own sense.
+
+| Way | Reaches | Needs | Zombies |
+| --- | --- | --- | --- |
+| A sign | 25 tiles | Them looking your way, light, a free hand | Hear nothing |
+| A whisper | 6 tiles | Creeping | Only the nearest |
+| A word | 15 tiles | Nothing | Hear it (15) |
+| A shout | 30 tiles | Nothing | Come to it (30) |
+
+*What can be asked.* The signs are the ones on the game's own wheel; four of them mean nothing to survivors yet.
+
+| Order | Sign on the wheel | Said | They |
+| --- | --- | --- | --- |
+| Hold here | Stop, Freeze | "Hold here." | Stop where they are, face out, until told to come |
+| With me again | Follow me | "Come on." | Every order is over: the shape by itself again |
+| Close up | Come here | "Stay close." | Close behind you |
+| Behind me | Follow behind (new) | "Behind me." | A file, whatever the ground |
+| Beside me | Come (new) | "Line up." | A line |
+| Go ahead | Move out (new) | "Go on ahead." | On to where you face, about 12 tiles, and hold there |
+| Shoot | Fire (new) | "Shoot!" | Guns may be used, whoever hears them |
+| No guns | Cease fire | "No guns." | Hand weapons only, till told otherwise |
+| Spread out | none | "Spread out." | A wedge, wider |
+| Watch behind | none | "Watch behind us." | A rear guard |
+| Go round | none | "Go round the side." | A flank |
+| Run | none | "Run!" | To the place agreed, or after you |
+
+*From sight of it to doing it:* half a second to two seconds: longer when frightened, winded or new to each other; shorter for old friends. In a panic (the game's third level on) it may not go in at all. They show that they got it: a nod, a thumbs up, or a word when a word is safe. That is how you know who did not.
+
+*Passed on.* Somebody who got it, and sees that a friend did not, tells them. So a shape at the back of a long file changes a moment after the front.
+
+*A no says why* ("I'm not going in there first"), and is remembered on your side only by you: nobody is punished for it by a number.
+
+*Been through together* (0 to 1 for each pair): hours side by side, fights side by side, lives saved; all of it is remembered already. It tightens the shape (`Form.practice`), shortens the wait, and makes a sign more likely to be caught.
+
+*Survivors do the same to each other.* The one in front signs or says it, the others get it or miss it. The shapes that come by themselves today stay; an order only makes one more wanted (`Form.more`).
+
+*An order wears off:* a shape after two minutes or when the ground makes nonsense of it, "hold here" when you are out of sight for long and they are the kind to worry, all of them with "with me again".
+
+*Built in this order:* the message (reach, noise, seen, delay, missed, passed on); the wheel's four signs and the ones that exist; weighing and answering; spoken orders in whatever way Joe picks; survivors to each other. Test: "Order test": five people, each order once seen, once with their backs turned, once too far off, once in a fright. Cost: on the order only; what waits to be understood is a short list looked at four times a second.
+
+**T3 as built (v0.3.4; `HN_Order.lua`, `HN_Ask.lua`, `HN_Wheel.lua`).** As planned above, with these differences:
+
+- **Choice 6 is settled** (Joe, 2026-12-24): they weigh it. For: trust, and what they have been through with you. Against: the risk of it (`Order.KINDS`), the dead they know of, a poor nerve, a bad wound. Holding, coming along, closing up and falling in behind you ask nothing, and are nearly always a yes. One who is with you out of fear does as told.
+- **Choice 7 is settled** (Joe, 2026-12-24, after turning down the emote wheel, a bar of twelve orders, pointing, a five-way wheel and copying you): "a visualized radial menu ... read and see at a glance and access it quickly ... a pinky or mouse button", "useful commands too not just RTS fluff", "main most used actions with one button that > niche/targeted commands". So: hold Caps Lock or the middle mouse button, push, let go. Your character says it.
+- **First wheel:** come on, look around, food or water, wait here, patch me up, run, help me. **More:** scout ahead, clear building, watch behind, go round, stay close, no guns, shoot. A new one: `Order.KINDS`, its place in `Wheel.MAIN` or `Wheel.NICHE`, its words in `writing/ui.txt`, its picture in `tools/make_wheel_art.py`. Line up, spread out and behind me have no slice: the shapes come by themselves, and the game's signs still ask for them.
+- **The useful ones are done, not only said** (`HN_Ask`): one who can comes and treats you, or brings food or water; they go through the cupboards and say what came of it; **they fight what is after you** (until now a friend only fought what was after them); they share out a building's rooms and go through them all.
+- "Scout ahead" goes through a door when there is one within six tiles, and they hold there until you come. Said while you walk, they run till they are well past you.
+- Passed on: whoever does it lets a friend within eight tiles know, if that one missed it (deaf, back turned). One who holds looks outward, and glances back for a sign from near by.
+- "No guns" makes a gun worth much less to them; it ends where there is no way out and the other weapon falls short.
+- "Run" is after you for twelve seconds. The place agreed on comes with T6.
+- A survivor in front says the shape they want when the dead are about, at most every 20 seconds, in a whisper.
+- Tests: "Order test" and "Ask test", Routes page. Harness sections 150, 151.
+
 ### How a squad thinks
 
 - **One plan at a time.** A plan is an aim, who does what, a time limit, the things that end it early (the leader down, too many hurt, the other side gone), and a rest before it is tried again. A member's own brain asks one question of it: what is my part? Their own pressure can still override the answer.
@@ -361,8 +416,8 @@ None is settled. Each has a suggestion; they are his.
 | 3 | Can they hit each other by mistake? | Follow the game's own setting for players hurting players |
 | 4 | How ruthless: bringing zombies onto people, dropping the medic first, shooting someone who has given up | Possible for all; chosen by nature. A kind person will not |
 | 5 | Does everyone know every tactic, or is it learned? | Everyone can try the simple ones. The ones that need timing need practice together |
-| 6 | Do survivors in your squad always obey you? | No: weighed like any order, by how far they trust you. High trust is close to always |
-| 7 | How a player gives orders | The emote wheel for signs, and a few spoken orders |
+| 6 | Do survivors in your squad always obey you? | **Settled 2026-12-24: they weigh it.** No: weighed like any order, by how far they trust you. High trust is close to always |
+| 7 | How a player gives orders | **Settled 2026-12-24: a wheel with pictures** on Caps Lock or a mouse button: everyday things first, "More" for the special ones |
 | 8 | Do squads form by themselves among strangers under attack? | Loosely: people near each other fall in with whoever acts first. A real squad needs trust |
 
 ## 13. Not in this plan

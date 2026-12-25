@@ -1,4 +1,4 @@
-# Human Nature (v0.3.3)
+# Human Nature (v0.3.4)
 
 Stage 1 (Walkers), first two pieces. Bootstrap 1: spawn, look, walk, doors, save and reload. Bootstrap 2: windows, low fences, stairs, keeping away from zombies. Single player only. Fresh saves only. Built and checked against game 42.23.0.
 
@@ -267,7 +267,9 @@ Out of your way (v0.3.3; `HN_Way.lua`): somebody at ease with you steps off your
 
 Nobody left behind (v0.3.3; `HN_Left.lua`): a survivor's body is a zombie underneath, and a game that ends without a save (a crash) can leave it standing there. Each body made is written down at once in a small file outside the save; a proper save wipes it; what is still in it when a world loads is looked for and taken away.
 
-Loaded line: `[HumanNature] loaded v0.3.3`.
+Asking the people with you (v0.3.4, `tactics-plan.md` T3; `HN_Order.lua`, `HN_Ask.lua`, `HN_Wheel.lua`): hold Caps Lock or the middle mouse button (both in the options), push the mouse toward one, let go, and your character says it. First wheel: come on, look around, food or water, wait here, patch me up, run, help me. "More" opens the second: scout ahead, clear building, watch behind, go round, stay close, no guns, shoot. What is no use just now is dim and says why. It is whispered while you creep and shouted when it has to be; the dead hear it that far. The signs on the game's own wheel work too, without a sound. It can be missed, takes a moment to sink in, and is weighed: a risky one needs trust, and a no says why. Cost: on asking only; whoever helps, searches or clears is looked at four times a second.
+
+Loaded line: `[HumanNature] loaded v0.3.4`.
 
 Everything below this line was written for the 0.1 builds (walking, doors, sight, sound) and is kept as it was.
 

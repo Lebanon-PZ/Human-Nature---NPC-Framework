@@ -133,6 +133,7 @@ local function done(c, text)
     Form.testDead = nil
     HN.Stance.test, Party.testing = nil, false
     HN.Sound.on, HN.Stance.ON = c.soundOn, c.stanceOn
+    HN.WalkUp.ON = c.walkUp ~= false
     if HN.Chat ~= nil then HN.Chat.ON = c.chatOn end
     for i = 1, #c.made do
         local r = Store.get(c.made[i])
@@ -249,18 +250,19 @@ function ST.shape(player)
     local s = strip(x, y, z)
     if s == nil then return RT.say(player, "Shape test NOT RUN: no open strip " .. ST.SHORT .. " tiles long and ten wide within 40 tiles") end
     local c = { kind0 = "shape", player = player, made = {}, did = {}, bad = {}, z = z, walk = 1, at = 1, start = HN.now(), ends = { { s[1], s[2] }, { s[3], s[4] } },
-        soundOn = HN.Sound.on, stanceOn = HN.Stance.ON, chatOn = HN.Chat ~= nil and HN.Chat.ON }
+        soundOn = HN.Sound.on, stanceOn = HN.Stance.ON, walkUp = HN.WalkUp.ON, chatOn = HN.Chat ~= nil and HN.Chat.ON }
     if HN.Auto ~= nil and HN.Auto.run ~= nil then -- (a self-run: stood to one side of the middle, where pictures show them)
         c.auto = true
         local mx, my = (s[1] + s[3]) / 2, (s[2] + s[4]) / 2
         player:teleportTo(mx + (s[2] ~= s[4] and 6 or 0) + 0.5, my + (s[1] ~= s[3] and 6 or 0) + 0.5, z)
     end
     HN.Defend.testHostile, HN.Stance.test, Party.testing = false, "ease", true
+    HN.WalkUp.ON = false -- (one of them came over to talk, and spoilt the ring)
     for i = 1, 5 do
         local sq = i == 1 and getCell():getGridSquare(s[1], s[2], z) or Body.findFreeSquare(s[1], s[2], z, 1, 3)
         local rec, body = nil, nil
         if sq ~= nil then rec, body = RT.newPerson(sq) end
-        if body == nil then RT.dropPeople(c.made) HN.Defend.testHostile, HN.Stance.test, Party.testing = nil, nil, false return RT.say(player, "Shape test NOT RUN: no room for five people") end
+        if body == nil then HN.WalkUp.ON = c.walkUp RT.dropPeople(c.made) HN.Defend.testHostile, HN.Stance.test, Party.testing = nil, nil, false return RT.say(player, "Shape test NOT RUN: no room for five people") end
         c.made[i] = rec.id
         for k, v in pairs({ trust = 50, kindness = 60, caution = 45, loner = 45, nerve = 60, temper = 40, pride = 40, honesty = 50, loyalty = 60, ambition = 50 }) do rec.pe[k] = v end
         rec.hp, rec.home, rec.gr, rec.met, rec.party, rec.partyNo = nil, nil, nil, nil, nil, nil

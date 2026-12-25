@@ -321,6 +321,8 @@ end
 
 function Signs.fromPlayer(player, sign)
     if not Signs.ON or player == nil or player:isDead() then return 0 end
+    -- (v0.3.4) those who go with you take it as an order (HN_Order); the others read it as ever
+    local ordered = HN.Order ~= nil and HN.tryOnce("order.sign", HN.Order.sign, player, sign) == true
     local kind = Signs.KIND[sign] or Signs.kindHook ~= nil and HN.tryOnce("signs.kind", Signs.kindHook, sign) or nil
     if kind == nil then return 0 end
     if kind == "hands" then
@@ -332,7 +334,7 @@ function Signs.fromPlayer(player, sign)
     for id, body in pairs(HN.RT.bodies) do
         local st, bx, by = HN.RT.walkState(id), body:getX(), body:getY()
         if st.seesPlayer and not st.asleep and math.floor(body:getZ()) == z and HN.dist2(x, y, bx, by) <= Signs.READ_R * Signs.READ_R
-            and Body.isAlive(body) and Signs.inView(body, x, y)
+            and Body.isAlive(body) and Signs.inView(body, x, y) and not (ordered and Store.get(id).party ~= nil and Store.get(id).party.w == who)
             and (Signs.ALL[kind] or player:getDotWithForwardDirection(bx, by) >= Signs.MEANT_COS) then
             local did = HN.tryOnce("signs.read", Signs.read, body, Store.get(id), st, who, kind, x, y, player)
             Signs.last = { id = id, who = who, kind = kind, did = did }
@@ -384,6 +386,7 @@ end
 
 -- Your shout (HN_Sound). A friend knows the voice. Returns the end of the console line, or nil.
 function Signs.called(body, rec, st, now, x, y, z, felt)
+    if HN.Order ~= nil and HN.Order.said ~= nil and now - HN.Order.said < 6000 and HN.Party.with(rec, Grudge.key(getSpecificPlayer(0))) then return "" end -- (v0.3.4: it was an order, and they have it)
     if not Signs.ON or felt > Signs.CALL_R or busy(st) or Goals.busy(st) then return nil end
     local player = getSpecificPlayer(0)
     if player == nil then return nil end

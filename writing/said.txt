@@ -138,6 +138,146 @@ words iwait
   sweet  I'm right here. Take it slow.
   sweet  Don't push yourself. I'll wait.
 
+words orderok
+  rough  Yeah. On it.
+  rough  Fine.
+  rough  Got it. Go.
+  plain  Got it.
+  plain  Okay. Doing it.
+  plain  All right.
+  sweet  Of course.
+  sweet  Yes. I've got it.
+  sweet  Okay, I'm with you.
+
+words orderno_scared
+  rough  I'm not going first in there. You do it.
+  rough  No way. That's how people die.
+  rough  You want it done, you go.
+  plain  I can't. Not with those things around.
+  plain  No. That's too dangerous for me.
+  plain  I'm sorry, I'm not doing that.
+  sweet  Please don't ask me that. I'm scared.
+  sweet  I can't, I'm sorry. I'm shaking.
+  sweet  Not that. Anything but that, please.
+
+words orderno_hurt
+  rough  Look at me. I can barely walk.
+  rough  With this wound? Forget it.
+  plain  I can't. I'm hurt too badly.
+  plain  Not in this state. I'd slow you down.
+  sweet  I would, but it hurts too much.
+  sweet  I'm sorry. I can't with this wound.
+
+words orderno_trust
+  rough  Who put you in charge?
+  rough  I don't take orders from you.
+  rough  Give me one good reason.
+  plain  I hardly know you. Not that.
+  plain  Not on your word alone.
+  plain  No. I'd rather not.
+  sweet  I'm not sure about you yet. Sorry.
+  sweet  I'd rather not, if that's all right.
+
+words askcoming
+  rough  Yeah, yeah. Coming.
+  rough  Keep your shirt on. I'm coming.
+  plain  Coming over.
+  plain  Hang on, I'm on my way.
+  sweet  I'm coming, hang on.
+  sweet  Of course. One second.
+
+words askno_nokit
+  rough  With what? I've got nothing for that.
+  plain  I don't have anything to treat that with.
+  sweet  I wish I could. I've got nothing to do it with.
+
+words askno_blood
+  rough  No. I can't look at blood.
+  plain  I can't. Blood makes me ill.
+  sweet  I'm sorry, I can't do blood. I'd pass out.
+
+words askno_dontknow
+  rough  Sort yourself out.
+  plain  You'll have to manage that by yourself.
+  sweet  I'd rather not. Sorry.
+
+words askno_none
+  rough  I've got nothing. Look at me.
+  plain  I don't have any on me.
+  sweet  I haven't got any, I'm so sorry.
+
+words askno_short
+  rough  I need what I've got.
+  plain  I've barely enough for myself.
+  sweet  I'm nearly out myself. I'm sorry.
+
+words searchgot
+  rough  Found some stuff. Good enough.
+  plain  I found a few things we can use.
+  sweet  Look, I found something!
+
+words searchnone
+  rough  Nothing. Place is picked clean.
+  plain  There's nothing here we can use.
+  sweet  I looked everywhere. Nothing, sorry.
+
+words nohouse
+  rough  Clear what? I don't see a building.
+  plain  Which building do you mean?
+  sweet  Sorry, which building?
+
+words allclear
+  rough  That's every room. It's clear.
+  plain  We've been through every room. All clear.
+  sweet  All clear! We looked everywhere.
+
+words partclear
+  rough  That's all I could get into. The rest is locked up.
+  plain  It's clear, as far as we could get. Some rooms we couldn't reach.
+  sweet  We looked where we could. We couldn't get into all of it.
+
+words noway
+  rough  No way in. Forget it.
+  plain  We couldn't find a way in.
+  sweet  I'm sorry, there's no way in that I can find.
+
+words toomany
+  rough  Too many of them! Get out!
+  plain  There are too many in here. I'm getting out.
+  sweet  There's too many! I can't, I'm sorry!
+
+words orderline
+  rough  Dead ahead. Line up, all of you.
+  rough  They're in front. Spread out beside me.
+  plain  They're ahead of us. Line up.
+  plain  Beside me, everyone. They're in front.
+  sweet  They're up ahead. Stay beside me, please.
+  sweet  Side by side now. We can do this.
+
+words orderflank
+  rough  You two, go round the side.
+  rough  Two of you, out wide. Move.
+  plain  Two of you go round the side.
+  plain  You two, out to the side of them.
+  sweet  Could two of you go round the side?
+  sweet  You two go wide. Be careful.
+
+words orderside
+  rough  They're to one side. Get between.
+  rough  Watch that side, all of you.
+  plain  They're on that side. Keep it covered.
+  plain  Stay on that side of me. They're there.
+  sweet  Careful, that side. Stay close to it.
+  sweet  They're over there. Watch that side.
+
+words orderrear
+  rough  They're behind us. Somebody watch the back.
+  rough  Last one, keep looking back.
+  plain  They're behind us. Watch the rear.
+  plain  Keep an eye behind us.
+  sweet  Could somebody watch behind us?
+  sweet  They're behind us. Look after each other.
+
 words foundyou
   rough  There you are. Thought you were dead.
   rough  Lose me again and I'm gone.

@@ -265,6 +265,7 @@ end
 ---------------------------------------------------------------------------
 
 function Stock.enough(rec, st, nowMin, body)
+    if HN.Ask ~= nil and HN.Ask.seeks(st) then return false end
     local s = Stock.score(rec, st, nowMin, body:getX(), body:getY(), math.floor(body:getZ()))
     return s < Stock.STOP
 end
@@ -275,6 +276,7 @@ Goals.add({
     keep = Stock.KEEP, squares = Stock.SQUARES, restMin = Stock.REST_MIN,
     score = function(rec, st, nowMin, x, y)
         if not Stock.free(rec) or (st ~= nil and st.asleep) then return 0 end
+        if HN.Ask ~= nil and HN.Ask.seeks(st) and (rec.gNo == nil or rec.gNo.stock == nil) then return HN.Ask.SCORE end -- (v0.3.4: you asked)
         if rec.gNo ~= nil and rec.gNo.stock ~= nil and nowMin < rec.gNo.stock then return 0 end
         local s = Stock.score(rec, st, nowMin, x, y, rec.z)
         if s <= 0 then return 0 end
@@ -289,6 +291,7 @@ Goals.add({
     leave = Stock.leave,
     enough = Stock.enough,
     reach = function(rec, st, nowMin, body)
+        if HN.Ask ~= nil and HN.Ask.seeks(st) then return HN.Party.REACH end
         return Stock.reach(rec, (Stock.score(rec, st, nowMin, body:getX(), body:getY(), math.floor(body:getZ()))))
     end,
 })

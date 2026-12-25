@@ -4,6 +4,7 @@
 --
 --   talk        the Talk key (T; Joe, 2026-12-23: "T Key by default, rebindable to deal with
 --               Multiplayer keybind conflicts": in multiplayer the game's chat is on T too)
+--   wheel, wheelMouse   the wheel of things to ask (HN_Wheel, v0.3.4): Caps Lock, the middle button
 --   look        which look our windows wear: Sleek (first; Joe, 2026-12-23), Vanilla, CleanUI
 --   pause       stop the game while a talk window is open (off; Joe: "player's choice")
 --   place       a button: the talk window goes back to just above the hotbar
@@ -21,6 +22,7 @@ local Options = {}
 HN.Options = Options
 
 Options.TALK_KEY, Options.TEST_KEY = Keyboard.KEY_T, Keyboard.KEY_K
+Options.WHEEL_KEY, Options.WHEEL_MOUSE = Keyboard.KEY_CAPITAL or 58, 10002 -- (the game counts mouse buttons from 10000)
 Options.LOOKS = { "sleek", "vanilla", "cleanui" } -- (the order of the list in the options)
 Options.placeHook = nil -- fn(): the talk window goes home (HN_TalkUI)
 
@@ -28,6 +30,8 @@ local opt = {}
 HN.tryOnce("options.page", function()
     local page = PZAPI.ModOptions:create("HumanNature", "Human Nature")
     opt.talk = page:addKeyBind("talk", "IGUI_HN_opt_talk", Options.TALK_KEY, "IGUI_HN_opt_talk_tip")
+    opt.wheel = page:addKeyBind("wheel", "IGUI_HN_opt_wheel", Options.WHEEL_KEY, "IGUI_HN_opt_wheel_tip")
+    opt.wheelMouse = page:addKeyBind("wheelMouse", "IGUI_HN_opt_wheelMouse", Options.WHEEL_MOUSE, "IGUI_HN_opt_wheel_tip")
     opt.look = page:addComboBox("look", "IGUI_HN_opt_look", "IGUI_HN_opt_look_tip")
     for i = 1, #Options.LOOKS do opt.look:addItem("IGUI_HN_look_" .. Options.LOOKS[i], i == 1) end
     opt.pause = page:addTickBox("pause", "IGUI_HN_opt_pause", false, "IGUI_HN_opt_pause_tip")
@@ -48,6 +52,8 @@ local function read(name, default)
 end
 
 function Options.talkKey() return read("talk", Options.TALK_KEY) end
+function Options.wheelKey() return read("wheel", Options.WHEEL_KEY) end
+function Options.wheelMouse() return read("wheelMouse", Options.WHEEL_MOUSE) end
 function Options.testKey() return read("testWindow", Options.TEST_KEY) end
 function Options.look() return Options.LOOKS[read("look", 1)] or Options.LOOKS[1] end
 function Options.pause() return read("pause", false) == true end

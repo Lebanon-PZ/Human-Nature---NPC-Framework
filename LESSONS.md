@@ -7319,3 +7319,41 @@ k, ease = HN.Pace.stride(math.max(0.35, math.min(1, (f.speed or HN.Pace.WALK) / 
 - Force-closing a test game left its people in the world as zombies, and Joe saw them. A survivor *is* a zombie underneath, and only a proper save takes the bodies out. So every body made now writes one line in a small file at once, and a proper save wipes it. Lines still there when a world loads are people left behind.
 
 **Try it.** In `HN_Form.lua` set `Form.SIDE = 3` and press "Shape test" on the Routes page: the same shapes, wide enough to lose each other in.
+
+## 275. An order is a letter, not a remote control (v0.3.4)
+
+**What we built.** You can ask the people with you to hold, come on, go ahead, fall in behind and more. The easy way would be to write the order straight into them: `friend.order = "hold"`. Then everybody would obey at once, through walls, asleep or deaf. So an order here is a small letter, a table with who, what and *when it is understood*:
+
+```lua
+local m = { id = id, who = who, k = kind, way = way, at = now + Order.delay(rec, st, who), ... }
+Order.pending[#Order.pending + 1] = m
+```
+
+Four times a second we look through the letters. When the time in one has come, that person opens it and decides. Everything else falls out of that. Not heard: no letter was written. You changed your mind: the old letter is torn up before the new one is written. Frightened: `at` is later.
+
+**Deciding is one line of sums.** On one side what they make of you, on the other what it asks of them. "Hold here" costs less than nothing, so it is nearly always a yes. "You go first" costs 13, and more with a poor nerve or a bad wound. The biggest thing against it is also the reason they give, so the sentence is always the true one.
+
+**What went wrong.**
+- The first test in the game failed because one friend would not come however loud you shouted. She was deaf. The game had rolled that trait by chance, and the code was right. It showed what was missing: the friend beside her now passes it on.
+- "Hold here" worked when you stood still. Said while walking, they answered "Got it", walked on with you for eight tiles, and then went back. Two parts were steering the same feet: the order, and the shape they walk in. When something new takes over, tell the old one to let go: `g.keep = nil`.
+- The first way to give orders was a bar with twelve numbered things on it. It worked, every test was green, and Joe said "I don't like the bar". Nobody wants to learn a menu while something is chewing on them. Five drawings later it was a wheel: eight pictures, always in the same places, so your hand learns them.
+- "Go ahead" said to somebody walking beside you did nothing: at a walk nobody can get past a person who is walking too. They jog now, as you would.
+- A second reader found six of these with every test green. The tests had all been run standing still.
+- Because `Fight.after` had learned to say yes to more, two others who ask it got a wrong answer: zombies that were after *you* could bite your helper, and killing them counted as saving your helper's life. When you widen an answer, look up everybody who asks the question. Those two now ask `Fight.onto`, the old narrow one.
+- Sent to clear a house, two friends heard a zombie inside, and stopped outside to wait till it was quiet. That is what a careful person does on any other day. An order has to say which habits it puts aside.
+- "All clear" was said about rooms nobody had been in, when the door was locked. Now they say what they really did.
+
+**"Useful commands too, not just RTS fluff."** That sentence found the best thing in this version. Before offering "Help me!" we looked at what a friend does when a zombie has hold of you. Nothing: they only ever fought what was after *them*. One function decides that, so one function had to change:
+
+```lua
+local after = Fight.after
+Fight.after = function(z, body, id)
+    if after(z, body, id) then return true end
+    local o = Ask.on[id]
+    return o ~= nil and theirs(o, z)
+end
+```
+
+The old function is kept in a local and asked first. Only when it says no do we ask our own question: did somebody call for help, and is this zombie one of those? Everything that fights, shoots or weighs the odds already asks `Fight.after`, so all of it learned to help at once.
+
+**Try it.** In `HN_Order.lua`, set the risk of `ahead` from 13 to 60 and tell a friend to go first. Then set it to -20.

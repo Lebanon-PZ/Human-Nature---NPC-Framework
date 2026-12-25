@@ -865,7 +865,9 @@ function Sound.react(body, rec, st, now, what, felt, hx, hy, hz, x, y, z, who, w
         -- (v0.2.18) standing their ground (HN_Fight): they have chosen to face what is
         -- coming, so hearing it does not walk them off. Where it sounded is still noted
         -- above. (v0.2.23: nor do they turn to it: the one they are fighting comes first.)
-        if go and st.stand then go = false end
+        -- (v0.3.4) nor those who were asked to go in and fight it (HN_Ask)
+        local asked = HN.Ask ~= nil and HN.Ask.helping(st)
+        if go and (st.stand or asked) then go = false end
         if go then
             st.hCloseAt = now
             if st.smash ~= nil then
@@ -899,7 +901,7 @@ function Sound.react(body, rec, st, now, what, felt, hx, hy, hz, x, y, z, who, w
     -- Walking somewhere, and a zombie or a person they KNOW of is on their way: stop
     -- and wait (v0.1.52). Not while already stepping aside for a sound, not mid-swing,
     -- and not for a minute after they waited it out and went on.
-    if rec.goalX ~= nil and not st.hAway and st.smash == nil and felt <= wary
+    if rec.goalX ~= nil and not st.hAway and st.smash == nil and felt <= wary and not (HN.Ask ~= nil and HN.Ask.helping(st))
             and now >= (st.hPassUntil or 0) and Sound.onTheWay(rec, x, y, sx or hx + 0.5, sy or hy + 0.5) then
         st.hAway, st.hWaitAt, st.hCloseAt = true, now, now
         if st.prevGoalX == nil then st.prevGoalX, st.prevGoalY, st.prevGoalZ = rec.goalX, rec.goalY, rec.goalZ end
