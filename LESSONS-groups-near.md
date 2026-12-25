@@ -27,4 +27,16 @@ end
 - Two old checks failed, and they were right to: we had changed what a hook means (it now answers "did anybody really go?"). The checks were updated to say the new rule, and one was added for the answer "no".
 - Breaking the code on purpose 36 ways found six checks that did not look closely enough. Example: "an hour at the door" was never measured, so taking the wait out changed nothing in the checks. Now the minutes are counted.
 
+- **Two readers who had not written it found 22 faults in code with 489 green checks.** The worst: the save keeps a count of how many visits there are, so that "are there any?" costs one compare. We wrote into the table directly and never told the count. After loading a save the count said "none" for the rest of the session, and no caller would ever have arrived. The fix is one line: use the store's own function to add and remove.
+
+```lua
+Store.markHouse("grpVisit", v.id, v)     -- adds it AND tells the count
+-- not:  Store.houses("grpVisit")[v.id] = v   (adds it, and the count never hears)
+```
+
+- The second kind of fault: something counting before it was said. A demand was taken as refused when the callers had not even got to you (you were in a car, or the game was on fast-forward). Now it counts only once it has been said to your face, and if the talk is cut short they say it again.
+- The third kind: one question asked two ways. "Who is the other side?" was sometimes your name and sometimes your household. When somebody moved in with you, your debts and truces were filed under a name nobody looked up any more. Now they move with you.
+
+**The lesson in that.** Checks written by the one who wrote the code test what that one thought of. Somebody else thinks of other things: loading a save, a full backpack, a zombie walking in on a talk.
+
 **Try it yourself.** In `HN_Visit.lua` change `Visit.UPS = 3` to `1`. That is how often a caller tries to speak to you before giving up. Run `lua5.1 tests/test_groups.lua` and read which check notices.

@@ -55,6 +55,21 @@ Shared files touched, as little as can be: `HN_Runtime.lua` (load the files befo
 
 Kept from the draft: stopping before the house on the side they come from, calling, somebody coming to the door, the raid that ends at a third lost, going to the food store, the lines already written, the tab's layout as the window's. Kept from Groups: the groups themselves, shared stores, memory with reasons, debts, promises, truces, prices, what a quarrel costs. Dropped from the draft: its own group and standing files (two ways of saying who is a group would disagree), dice in place of weighing, and its tab in the base mode (that mode is being reworked; the window stands alone and says where it should plug in).
 
+### Built (2026-12-25)
+
+`HN_Visit.lua`, `HN_Parley.lua`, `HN_Others.lua` (the window: period key), `HN_VisitTest.lua` (three buttons on the People page), `writing/groups.txt` (9 threads, 74 thoughts in three voices). Shared files touched: `HN_Talk.lua` (one who came to say something talks, grudge or not), `HN_War.lua` (the raid hook answers whether anybody went), `HN_Watch.lua` (the guard's shout asks HN_Visit), `HN_TestWindow.lua`, `tools/talk.lua`, the two made files, and three test files. Desk: 521 checks in `tests/test_groups.lua`, 36 break-it runs, two readers (22 faults, all mended, each with a check).
+
+Choices made on the way (Joe's to change, numbers at the top of each file):
+
+- They come only when they know where you live: one of them has seen you at home.
+- Callers who find you asleep call, and you wake. Callers who find nobody wait about an hour, then leave a note (not with a demand).
+- A demand is two or three people. Paying is three things of what they ask. They only ask or demand food, water or bandages.
+- A demand you refuse may be taken at once: they weigh what they see of you and yours against themselves, their temper, and their need.
+- A raid ends when one in three of them is out of it (they run), or nobody of the house still stands (they go to the food store). Nobody goes on at you while you lie on the ground. After two minutes with nobody to fight they take the store.
+- Raiders come when you are out, too. What they could carry is missing from your store when you next stand before it. (`Visit.AWAY = false` switches that off.)
+- They do not send to you more often than every two days.
+- The window shows steps to their house and days left of a truce. No other numbers.
+
 ### Not in stage 1
 
 Sending your own people from the window (stage 2, with recruiting: it needs them to say yes or no to you); callers who break a door; prisoners; standing deals.
