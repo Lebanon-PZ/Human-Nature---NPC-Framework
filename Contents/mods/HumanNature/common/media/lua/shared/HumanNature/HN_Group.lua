@@ -520,10 +520,9 @@ local function resettle(gone, now)
     end
 end
 
--- Read the groups off who lives and travels with whom. Returns true when something changed.
-function Group.sync(now)
-    now = now or Group.now()
-    local recs, all = Store.records(), Group.all()
+-- (Group.sync is in three parts: with debug on, the game can not read a function with more than 200 locals.)
+-- The sets of people who live or travel together, the biggest first: { ids, you, hh }.
+local function sets(recs)
     local parent = {}
     local function find(x)
         if parent[x] == nil then parent[x] = x end
@@ -574,10 +573,10 @@ function Group.sync(now)
         if na ~= nb then return na > nb end
         return a.ids[1] < b.ids[1]
     end)
-    -- who was where
-    local was, wasYou = {}, {}
-    for id, r in pairs(recs) do if r.grp ~= nil and all[r.grp] ~= nil then was[id] = r.grp end end
-    for gid, g in pairs(all) do if g.you ~= nil then for key in pairs(g.you) do wasYou[key] = gid end end end
+    return order
+end
+-- Which set is which of the groups there were (c.gid). Returns the groups that go on, how many were in each, and the households.
+local function same(order, all, was, wasYou)
     -- Which set of people is which group. The house keeps the group (and so its stores), whoever
     -- and however many stay in it. A group whose house is no more, or that never had one, goes on
     -- as whichever set holds most of those who were in it: more than half.
@@ -613,6 +612,18 @@ function Group.sync(now)
             if best ~= nil then claimed[best] = true end
         end
     end
+    return claimed, olds, hhs
+end
+-- Read the groups off who lives and travels with whom. Returns true when something changed.
+function Group.sync(now)
+    now = now or Group.now()
+    local recs, all = Store.records(), Group.all()
+    local order = sets(recs)
+    -- who was where
+    local was, wasYou = {}, {}
+    for id, r in pairs(recs) do if r.grp ~= nil and all[r.grp] ~= nil then was[id] = r.grp end end
+    for gid, g in pairs(all) do if g.you ~= nil then for key in pairs(g.you) do wasYou[key] = gid end end end
+    local claimed, olds, hhs = same(order, all, was, wasYou)
     local any = false
     local born, gone, moved = {}, {}, {}
     for _, c in ipairs(order) do

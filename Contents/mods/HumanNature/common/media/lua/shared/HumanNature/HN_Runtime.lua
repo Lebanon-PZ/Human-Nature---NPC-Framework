@@ -587,7 +587,7 @@ local function jobFlee(id, now)
 end
 
 -- do zombies notice them? (every 2 s per survivor, see HN_Chase.lua)
-local function jobChaseNotice(id, now)
+function RT.jobChaseNotice(id, now)
     local body, rec, st = npc(id)
     if body == nil or Chase.holds(body) then return end
     Chase.notice(body, rec, st, now)
@@ -615,7 +615,7 @@ end
 -- (once a game s per survivor, see HN_Voice.lua): one distance sum per player, one
 -- "still playing?" call; a sound call only when a level changed.
 local breathLevels = {}
-local function jobBreath(id, now)
+function RT.jobBreath(id, now)
     local body, rec, st = npc(id)
     if body == nil then return end
     freshPlayers()
@@ -1153,7 +1153,8 @@ Events.OnWeaponHitCharacter.Add(function(wielder, target, weapon, damage)
     HN.tryOnce("rt.weaponHit", RT.onWeaponHit, wielder, target, weapon, damage)
 end)
 
-local function jobCough(id, now)
+-- (on RT, not locals: with debug on the game can not read a file or a function with more than 200 locals, and this file was at 200)
+function RT.jobCough(id, now)
     local body, rec, st = npc(id)
     if body == nil or Chase.holds(body) then return end
     Sound.cough(body, rec, st, now)
@@ -1162,7 +1163,7 @@ end
 -- did they hear a new noise? One compare when nothing is new (see HN_Sound.lua).
 -- Before sense.update: a survivor who turns toward a noise looks that way in the
 -- same turn.
-local function jobHear(id, now)
+function RT.jobHear(id, now)
     local body, rec, st = npc(id)
     if body == nil then return end
     Sound.hear(body, rec, st, now)
@@ -1218,7 +1219,7 @@ end
 
 -- carry.step (v0.2.4, every game s per survivor): on their way to pick a thing up.
 -- One compare for anyone who isn't (see HN_Carry.lua).
-local function jobCarry(id, now)
+function RT.jobCarry(id, now)
     local body, rec, st = npc(id)
     if body == nil then return end
     -- (v0.2.10) the best weapon they carry is in their hand: two compares unless what
@@ -1238,7 +1239,7 @@ end
 
 -- treat.step (v0.2.9, every 1/4 game s per survivor): bandaging a wound. One or two
 -- compares for anyone unhurt or with nothing to bandage with (see HN_Treat.lua).
-local function jobTreat(id, now)
+function RT.jobTreat(id, now)
     local body, rec, st = npc(id)
     if body == nil or Chase.holds(body) then return end
     Treat.step(body, rec, st, now)
@@ -1336,9 +1337,9 @@ local function jobRouteMap(now)
     if RouteMap.busy() then RouteMap.update() end
 end
 
-local function jobSweep(now) RT.sweep() end
+function RT.jobSweep(now) RT.sweep() end
 
-local function jobTimers(now)
+function RT.jobTimers(now)
     if timerCount > 0 then runTimers() end
 end
 
@@ -1371,7 +1372,7 @@ end
 job("talk.step", RT.STEP_MS, "game", false, function(now) HN.Talk.step(now) HN.Signs.step(now) HN.tryOnce("party.trail", HN.Party.trail, now) HN.tryOnce("form.step", HN.Form.step, now) HN.tryOnce("form.drive", HN.Form.drive, now) HN.tryOnce("way.step", HN.Way.step, now) HN.tryOnce("order.step", HN.Order.step, now) HN.tryOnce("stand.step", HN.Stand.step, now) HN.tryOnce("rally.step", HN.Rally.step, now) HN.tryOnce("read.step", HN.Read.step, now) if HN.Store.houseCount("plan") > 0 or #(HN.Ghost.near or {}) > 0 then RT.ghosts(now) end HN.tryOnce("chat.step", HN.Chat.step, now) if HN.YouKnow ~= nil then HN.YouKnow.step(now) end end, "someone being talked to: do they stay?") -- (v0.2.105)
 job("settle.step", 1000, "game", false, function() HN.Settle.step(getSpecificPlayer(0)) end, "the homes of others: the next thing they build") -- (v0.3.11)
 job("meet.look", RT.STEP_MS, "game", false, function(now) HN.Meet.step(now) end, "who sees whom among the survivors, a few pairs at a time") -- (v0.2.106)
-job("treat.step", RT.STEP_MS, "game", true, jobTreat, "bandages a wound with what they carry")
+job("treat.step", RT.STEP_MS, "game", true, RT.jobTreat, "bandages a wound with what they carry")
 job("routemap.update", RT.STEP_MS, "game", false, jobRouteMap, "builds waiting room-and-door maps, a few rooms at a time")
 job("players", RT.WATCH_MS, "game", false, jobPlayers, "where the players are; is any body out")
 job("move.minute", RT.WATCH_MS, "game", false, jobMoveMinute, "movement log line once a minute (debug)")
@@ -1381,17 +1382,17 @@ job("flee.scan", RT.WATCH_MS, "game", false, jobFleeScan, "zombie positions for 
 job("chase.update", RT.WATCH_MS, "game", false, jobChaseUpdate, "zombies that follow survivors")
 job("body", RT.WATCH_MS, "game", true, jobBody, "body still there and in range; saves the tile")
 job("flee.update", RT.WATCH_MS, "game", true, jobFlee, "sees zombies, panics, leaves")
-job("chase.notice", RT.WATCH_MS, "game", true, jobChaseNotice, "do zombies notice them")
+job("chase.notice", RT.WATCH_MS, "game", true, RT.jobChaseNotice, "do zombies notice them")
 job("sound.steps", RT.WATCH_MS, "game", true, jobSteps, "footstep noise; learning and breath ride on it")
 job("sound.zombies", RT.WATCH_MS, "game", true, jobHearZombies, "hears zombies it can't see")
-job("sound.cough", RT.WATCH_MS, "game", true, jobCough, "coughs and sneezes")
-job("voice.breath", RT.WATCH_MS, "game", true, jobBreath, "breathing aloud, heavier when out of breath, scared or tired")
+job("sound.cough", RT.WATCH_MS, "game", true, RT.jobCough, "coughs and sneezes")
+job("voice.breath", RT.WATCH_MS, "game", true, RT.jobBreath, "breathing aloud, heavier when out of breath, scared or tired")
 RT.paceNow = jobMove -- (v0.3.3: at once, for somebody keeping pace)
 job("health.move", RT.WATCH_MS, "game", true, jobMove, "wounds make them limp and slow, as a player's do")
-job("sound.hear", RT.WATCH_MS, "game", true, jobHear, "hears noises")
+job("sound.hear", RT.WATCH_MS, "game", true, RT.jobHear, "hears noises")
 job("sense.update", RT.WATCH_MS, "game", true, jobSight, "sees players")
 job("walk.progress", RT.WATCH_MS, "game", true, jobWalkProgress, "walking progress and stuck checks")
-job("carry.step", RT.WATCH_MS, "game", true, jobCarry, "on their way to pick a thing up")
+job("carry.step", RT.WATCH_MS, "game", true, RT.jobCarry, "on their way to pick a thing up")
 job("goals.step", RT.WATCH_MS, "game", true, jobGoals, "what to do when nothing chases them: a drink, a meal, sleep")
 -- (v0.3.3, Joe: "They were zombies that took a minute or two to go back to NPC and it was glitchy when
 -- they came back") Whoever a crash left standing about is taken away before you see them: for the
@@ -1402,9 +1403,9 @@ job("rt.firstSweep", 1000, "real", false, function()
     if HN.Left.found ~= nil or Store.count() > 0 then RT.sweep() end
 end, "just after loading: nobody stands about as a zombie")
 job("spawn", RT.WATCH_MS, "game", false, jobSpawn, "builds at most one body in range")
-job("rt.sweep", RT.SWEEP_MS, "game", false, jobSweep, "removes stray tagged bodies and dressed-up zombies",
+job("rt.sweep", RT.SWEEP_MS, "game", false, RT.jobSweep, "removes stray tagged bodies and dressed-up zombies",
     { minRealMs = 1000, first = Sched.PACE_MS + 9 * RT.WATCH_MS })
-job("rt.timers", RT.TIMERS_MS, "real", false, jobTimers, "test timers, only while one waits")
+job("rt.timers", RT.TIMERS_MS, "real", false, RT.jobTimers, "test timers, only while one waits")
 -- (v0.1.107) far survivors eat, drink and sleep on paper: once a game hour each,
 -- queued at the hour mark and worked through under the budget (see HN_Paper.lua)
 job("paper.work", 250, "game", false, function() Paper.workStep() end, "far survivors going through a house, two cupboards at a time") -- (v0.2.103)

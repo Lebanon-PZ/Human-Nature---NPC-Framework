@@ -60,7 +60,7 @@ function WT.selfTest(player)
     step("the game knows what can not be worn together", function()
         local a, b, h = D.spot("Base.Jacket_Padded"), D.spot("Base.Jacket_ArmyCamoDesert"), D.spot("Base.Hat_Beany")
         if not a or not a.over or not b or not h or not h.over then return "a jacket or a hat is not known" end
-        if not D.clash(a, a) or D.clash(a, h) then return "a jacket and a hat clash, or two jackets do not" end
+        if not D.clash(a, a) or D.clash(b, h) then return "a jacket and a hat clash, or two jackets do not" end
         return true, a.n .. ", " .. b.n .. ", " .. h.n
     end)
     step("paper and wood burn, a lighter lights", function()
