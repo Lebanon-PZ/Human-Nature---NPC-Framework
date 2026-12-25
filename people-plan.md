@@ -17,6 +17,16 @@
 - Words in `writing/people.txt`, new thoughts in three voices, at most 75 letters. Then `lua5.1 tools/talk.lua`. Slots, facts and effects must be `Thread.slots["x"] = ` lines in a file listed in `T.ENGINE`.
 - Plain data only in the save, every list with an end.
 
+## Seen by the player, or not done
+
+A rule for every chat (passed on by the coordinating chat, 2026-12-25): a feature is done only when a player can see it working: people say it, the world shows it, or the screen shows it. Each report says how. The UI chat builds the shared screens and a proof page; no screen of our own here.
+
+| Piece | People say it | The world shows it |
+|---|---|---|
+| Missed | "Has anybody seen Jorge?", at home and to you | Somebody sets out to look; somebody stops at a friend's body |
+| Bitten and turned | They tell you, or lie; the others talk about it | They keep apart, nurse, or leave; they hold back before a face they know |
+| Real news | The answer itself | A mark on your map |
+
 ## 1. Missed
 
 **Who misses whom.** Those they live or travel with (`Party.kin`), and close friends (as in `Folk.died`).
