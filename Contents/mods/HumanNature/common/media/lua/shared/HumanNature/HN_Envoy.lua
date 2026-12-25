@@ -401,6 +401,12 @@ function Envoy.hour(now)
     for _, id in ipairs(ids) do
         local t = Envoy.trips()[id]
         local who = carriers(t)
+        -- (on the road they see to hunger and thirst as they would at home: HN_Paper leaves them alone meanwhile)
+        for i = 1, #who do
+            if Needs.level(who[i], "hunger") >= 3 or Needs.level(who[i], "thirst") >= 3 then
+                HN.tryOnce("envoy.eat", function() Paper.drink(who[i], now) Paper.eat(who[i], now) end)
+            end
+        end
         if #who == 0 or Group.get(t.from) == nil then
             local alive = false
             for i = 1, #t.who do if Store.get(t.who[i]) ~= nil then alive = true end end

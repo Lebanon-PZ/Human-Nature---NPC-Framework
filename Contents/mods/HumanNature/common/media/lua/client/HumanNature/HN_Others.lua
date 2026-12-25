@@ -75,6 +75,9 @@ local WORDS = { friends = true, good = true, nothing = true, wary = true, afraid
 local KINDS = { food = true, water = true, care = true, arms = true, rounds = true, stuff = true }
 local DID = { ask = true, trade = true, gift = true, pay = true, warn = true, demand = true, truce = true, raid = true }
 local HOW = { ["in"] = true, out = true, told = true }
+-- ... and what goes one way only (HN_Recruit): they ask you to live with them, or to be let in;
+-- you ask them all to come, or to be let in. [how_what it was].
+local DID_ONE = { in_invite = true, told_invite = true, in_join = true, told_join = true, out_comelive = true, out_livewith = true }
 -- What came of it: [how][what it was][Parley's word for the end of it] = which text. Anything that
 -- is not here reads "Nothing came of it."
 local CAME = {
@@ -87,9 +90,13 @@ local CAME = {
         demand = { gave = "you_gaveway", refused = "you_refused", cowed = "you_faced" },
         truce = { truce = "you_truce", no = "you_sent" },
         raid = { looted = "looted", beaten = "beaten", won = "won" },
+        invite = { joined = "you_joined", theycome = "they_instead", stay = "they_stayed", no = "you_stayed" },
+        join = { joined = "they_moved", no = "you_nojoin" },
     },
     out = {
-        ask = { gave = "they_gave", lent = "they_lent", none = "they_none", no = "they_no" },
+        ask = { gave = "they_gave", lent = "they_lent", none = "they_none", no = "they_no", again = "you_again" },
+        comelive = { theycome = "they_yes", no = "they_no", again = "you_again" },
+        livewith = { youcome = "they_yes", no = "they_no", again = "you_again" },
         warn = { promised = "they_promised", cowed = "they_cowed", no = "they_unmoved" },
         truce = { truce = "they_truce", no = "they_no" },
         pay = { paid = "you_paid" },
@@ -164,7 +171,7 @@ function Others.logLine(e, now)
     -- (a nil is never looked up: "" is in none of the lists)
     local k, res = e.k or "", e.res or ""
     local how = HOW[e.how or ""] and e.how or "in"
-    local did = DID[k] and T("did_" .. how .. "_" .. k) or T("did_other")
+    local did = (DID[k] or DID_ONE[how .. "_" .. k]) and T("did_" .. how .. "_" .. k) or T("did_other")
     local by = CAME[how][k]
     local came = by ~= nil and by[res] or nil
     if came == nil and k ~= "raid" then came = CAME_ANY[how][res] end

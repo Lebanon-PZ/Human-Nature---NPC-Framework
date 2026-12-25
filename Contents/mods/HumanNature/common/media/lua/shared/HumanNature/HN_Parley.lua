@@ -70,6 +70,8 @@ Parley.LOG = 4               -- things kept about each group
 Parley.NOTE_R, Parley.STORE_R = 3, 6
 Parley.SEE_R = 20            -- somebody of another group this near, in your sight: you have seen them
 Parley.SEEN_R = 15           -- one of them seen this near their house: you know where they live
+Parley.kinds = {}            -- more kinds of matter: [kind] = fn(m, word, c, now) -> what came of your answer (HN_Recruit)
+Parley.words = {}            -- more things you can say to one of them: [word] = fn(c, gid, key, side, now) -> what came of it
 Parley.last = nil            -- for tests: { k, word, res, from }
 
 local function pe(rec, k) return rec ~= nil and Traits.personality(rec, k) or 50 end
@@ -544,6 +546,8 @@ function Parley.answer(m, word, c)
             War.of(gid, side, true).suedAt = now
             res = "no"
         end
+    elseif Parley.kinds[m.k] ~= nil then
+        res = Parley.kinds[m.k](m, word, c, now)
     end
     m.ans, m.res = word, res
     Parley.mark(key, gid, m.was or m.k, res, "in", now)
@@ -742,6 +746,9 @@ Thread.effects["parley"] = function(c, word)
         end
         ms.youSued = now
         Parley.mark(key, gid, "truce", res, "out", now)
+    elseif Parley.words[word] ~= nil then
+        res = Parley.words[word](c, gid, key, side, now) or "no"
+        Parley.mark(key, gid, word, res, "out", now)
     end
     t.pres = res
     Parley.look(key, gid, now, c.rec)

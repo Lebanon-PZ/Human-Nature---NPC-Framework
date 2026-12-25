@@ -971,7 +971,11 @@ return {
     ["groups.callnopeace"] = { plain = 2, rough = 2, sweet = 2 },
     ["groups.callpeace"] = { plain = 2, rough = 2, sweet = 2 },
     ["groups.callpromise"] = { plain = 2, rough = 2, sweet = 2 },
+    ["groups.calltheycome"] = { plain = 2, rough = 2, sweet = 2 },
+    ["groups.calltogether"] = { plain = 2, rough = 2, sweet = 2 },
+    ["groups.calltogetherno"] = { plain = 2, rough = 2, sweet = 2 },
     ["groups.callwhat"] = { plain = 2, rough = 2, sweet = 2 },
+    ["groups.callyoucome"] = { plain = 2, rough = 2, sweet = 2 },
     ["groups.demandcowed"] = { plain = 2, rough = 2, sweet = 2 },
     ["groups.demanddone"] = { plain = 2, rough = 2, sweet = 2 },
     ["groups.demandfood"] = { plain = 2, rough = 2, sweet = 2 },
@@ -982,6 +986,8 @@ return {
     ["groups.doorask"] = { plain = 2, rough = 2, sweet = 2 },
     ["groups.doordemand"] = { plain = 2, rough = 2, sweet = 2 },
     ["groups.doorgift"] = { plain = 2, rough = 2, sweet = 2 },
+    ["groups.doorinvite"] = { plain = 2, rough = 2, sweet = 2 },
+    ["groups.doorjoin"] = { plain = 2, rough = 2, sweet = 2 },
     ["groups.doornotmine"] = { plain = 2, rough = 2, sweet = 2 },
     ["groups.doorpay"] = { plain = 2, rough = 2, sweet = 2 },
     ["groups.doortell"] = { plain = 2, rough = 2, sweet = 2 },
@@ -990,6 +996,16 @@ return {
     ["groups.giftdone"] = { plain = 2, rough = 2, sweet = 2 },
     ["groups.giftglad"] = { plain = 2, rough = 2, sweet = 2 },
     ["groups.giftkeep"] = { plain = 2, rough = 2, sweet = 2 },
+    ["groups.invitecome"] = { plain = 2, rough = 2, sweet = 2 },
+    ["groups.invitedone"] = { plain = 2, rough = 2, sweet = 2 },
+    ["groups.inviteno"] = { plain = 2, rough = 2, sweet = 2 },
+    ["groups.invitenot"] = { plain = 2, rough = 2, sweet = 2 },
+    ["groups.invitesay"] = { plain = 2, rough = 2, sweet = 2 },
+    ["groups.inviteyes"] = { plain = 2, rough = 2, sweet = 2 },
+    ["groups.joindone"] = { plain = 2, rough = 2, sweet = 2 },
+    ["groups.joinno"] = { plain = 2, rough = 2, sweet = 2 },
+    ["groups.joinsay"] = { plain = 2, rough = 2, sweet = 2 },
+    ["groups.joinyes"] = { plain = 2, rough = 2, sweet = 2 },
     ["groups.newsask"] = { plain = 2, rough = 2, sweet = 2 },
     ["groups.newscame"] = { plain = 2, rough = 2, sweet = 2 },
     ["groups.newsdemand"] = { plain = 2, rough = 2, sweet = 2 },
@@ -10699,6 +10715,14 @@ return {
             { t = "groups.callno" }
           }
         },
+        moved = {
+          they = {
+            { cond = { { "parley.again" } }, t = "groups.callagain" },
+            { cond = { { "parley.theycome" } }, t = "groups.calltheycome" },
+            { cond = { { "parley.youcome" } }, t = "groups.callyoucome" },
+            { t = "groups.calltogetherno" }
+          }
+        },
         need = {
           picks = {
             { does = { { "parley", "askfood" } }, key = "IGUI_HNT_you_groups_call_need_1", to = "asked" },
@@ -10712,9 +10736,17 @@ return {
           picks = {
             { key = "IGUI_HNT_you_groups_call_start_1", to = "need" },
             { does = { { "parley", "warn" } }, key = "IGUI_HNT_you_groups_call_start_2", to = "warn" },
-            { cond = { { "parley.odds" } }, does = { { "parley", "truce" } }, key = "IGUI_HNT_you_groups_call_start_3", to = "peace" }
+            { cond = { { "parley.odds" } }, does = { { "parley", "truce" } }, key = "IGUI_HNT_you_groups_call_start_3", to = "peace" },
+            { key = "IGUI_HNT_you_groups_call_start_4", to = "together" }
           },
           they = { { t = "groups.callwhat" } }
+        },
+        together = {
+          picks = {
+            { cond = { { "you.have.roof" } }, does = { { "parley", "comelive" } }, key = "IGUI_HNT_you_groups_call_together_1", to = "moved" },
+            { does = { { "parley", "livewith" } }, key = "IGUI_HNT_you_groups_call_together_2", to = "moved" }
+          },
+          they = { { t = "groups.calltogether" } }
         },
         warn = {
           they = {
@@ -10799,6 +10831,60 @@ return {
         take = { leave = true, they = { { t = "groups.giftglad" } } }
       },
       when = { { "envoy.gift" } }
+    },
+    ["groups.invite"] = {
+      again = 0,
+      ask = "IGUI_HNT_you_groups_invite",
+      id = "groups.invite",
+      press = { { v = 90 } },
+      raise = { { "envoy.invite" } },
+      start = "start",
+      steps = {
+        mine = { leave = true, they = { { cond = { { "envoy.joined" } }, t = "groups.invitecome" }, { t = "groups.invitenot" } } },
+        no = { leave = true, they = { { t = "groups.inviteno" } } },
+        start = {
+          does = { { "envoy", "said" } },
+          picks = {
+            { cond = { { "-envoy.answered" } }, does = { { "envoy", "yes" } }, key = "IGUI_HNT_you_groups_invite_start_1", to = "yes" },
+            {
+              cond = { { "you.have.roof", "-envoy.answered" } },
+              does = { { "envoy", "mine" } },
+              key = "IGUI_HNT_you_groups_invite_start_2",
+              to = "mine"
+            },
+            { cond = { { "-envoy.answered" } }, does = { { "envoy", "no" } }, key = "IGUI_HNT_you_groups_invite_start_3", to = "no" }
+          },
+          they = { { cond = { { "envoy.answered" } }, t = "groups.invitedone" }, { t = "groups.invitesay" } }
+        },
+        yes = { leave = true, they = { { t = "groups.inviteyes" } } }
+      },
+      when = { { "envoy.invite" } }
+    },
+    ["groups.join"] = {
+      again = 0,
+      ask = "IGUI_HNT_you_groups_join",
+      id = "groups.join",
+      press = { { v = 90 } },
+      raise = { { "envoy.join" } },
+      start = "start",
+      steps = {
+        no = { leave = true, they = { { t = "groups.joinno" } } },
+        start = {
+          does = { { "envoy", "said" } },
+          picks = {
+            {
+              cond = { { "you.have.roof", "-envoy.answered" } },
+              does = { { "envoy", "yes" } },
+              key = "IGUI_HNT_you_groups_join_start_1",
+              to = "yes"
+            },
+            { cond = { { "-envoy.answered" } }, does = { { "envoy", "no" } }, key = "IGUI_HNT_you_groups_join_start_2", to = "no" }
+          },
+          they = { { cond = { { "envoy.answered" } }, t = "groups.joindone" }, { t = "groups.joinsay" } }
+        },
+        yes = { leave = true, they = { { t = "groups.joinyes" } } }
+      },
+      when = { { "envoy.join" } }
     },
     ["groups.news"] = {
       again = 0,

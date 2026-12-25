@@ -332,7 +332,7 @@ function T.main()
 end
 
 -- The modules that say what a fact, a slot or an effect is, all their code in one piece.
-T.ENGINE = { "HN_Thread", "HN_Word", "HN_Press", "HN_Past", "HN_Folk", "HN_Moment", "HN_Mood", "HN_Flow", "HN_Air", "HN_Fame", "HN_LastWords", "HN_Parley" }
+T.ENGINE = { "HN_Thread", "HN_Word", "HN_Press", "HN_Past", "HN_Folk", "HN_Moment", "HN_Mood", "HN_Flow", "HN_Air", "HN_Fame", "HN_LastWords", "HN_Parley", "HN_Recruit" }
 function T.engine()
     local out = {}
     for _, n in ipairs(T.ENGINE) do

@@ -167,6 +167,49 @@ thread truce
     they trucechoice
     leave
 
+thread invite
+  ask   What brings you to me?
+  when  envoy.invite
+  raise envoy.invite
+  press 90
+  again always
+  step start
+    do   envoy said
+    they invitedone if envoy.answered
+    they invitesay
+    pick yes if not envoy.answered do envoy yes : All right. I'll come and live with you.
+    pick mine if you.have.roof and not envoy.answered do envoy mine : Come and live at my place instead.
+    pick no if not envoy.answered do envoy no : No. I'm staying where I am.
+  step yes
+    they inviteyes
+    leave
+  step mine
+    they invitecome if envoy.joined
+    they invitenot
+    leave
+  step no
+    they inviteno
+    leave
+
+thread join
+  ask   What do you need from me?
+  when  envoy.join
+  raise envoy.join
+  press 90
+  again always
+  step start
+    do   envoy said
+    they joindone if envoy.answered
+    they joinsay
+    pick yes if you.have.roof and not envoy.answered do envoy yes : Yes. Come and live with us.
+    pick no if not envoy.answered do envoy no : No. There's no room for you here.
+  step yes
+    they joinyes
+    leave
+  step no
+    they joinno
+    leave
+
 # --- Somebody of yours tells you who came while you were out ---
 
 thread news
@@ -199,6 +242,7 @@ thread call
     pick need : We need help.
     pick warn do parley warn : Keep away from my place.
     pick peace if parley.odds do parley truce : Let's end this, your people and mine.
+    pick together : I've been thinking. Your people and mine, under one roof.
   step need
     they callneed
     pick asked do parley askfood : Food. Whatever you can spare.
@@ -210,6 +254,15 @@ thread call
     they calllent if parley.lent
     they callnone if parley.none
     they callno
+  step together
+    they calltogether
+    pick moved if you.have.roof do parley comelive : Come and live with us. All of you.
+    pick moved do parley livewith : Let me come and live with you.
+  step moved
+    they callagain if parley.again
+    they calltheycome if parley.theycome
+    they callyoucome if parley.youcome
+    they calltogetherno
   step warn
     they callpromise if parley.promised
     they callcowed if parley.cowed
@@ -765,3 +818,139 @@ words callagain
   plain  We talked about this today. Give it a day.
   sweet  You asked earlier today. Let's talk again tomorrow.
   sweet  We just went over that today. Maybe tomorrow?
+
+# --- They ask you to come and live with them ---
+
+words invitesay
+  rough  We need more hands. You'd do. Come live with us.
+  rough  We could use somebody like you. Move in with us.
+  plain  We could use somebody like you. Come and live with us.
+  plain  We want you with us. There's a place for you at ours.
+  sweet  We'd love to have you. Would you come and live with us?
+  sweet  You'd be so welcome with us. Come and make it your home.
+
+words invitedone
+  rough  We asked you to live with us. That's all I came for.
+  rough  You heard our offer of a place with us. I'm done.
+  plain  Asking you to live with us was all I came for.
+  plain  I've made our offer of a home. I'll head back now.
+  sweet  I only came to offer you a home with us. Take care.
+  sweet  Our offer of a home was all I came with. Be well.
+
+words inviteyes
+  rough  Good. Come when you're ready. There's a bed for you.
+  rough  Glad to hear it. Bring your things over when you're ready.
+  plain  Good. We're glad to have you. Come when you're ready.
+  plain  Then it's settled. Come and join us whenever you're ready.
+  sweet  Oh, I'm so glad. Come to us whenever you're ready.
+  sweet  Wonderful. Everybody will be so happy you're joining us.
+
+words inviteno
+  rough  Your call. Our offer stands if you change your mind.
+  rough  Fair enough. You know where we live if that changes.
+  plain  Fair enough. Our offer of a place with us stands.
+  plain  All right. If you change your mind, come and find us.
+  sweet  That's all right. Our door stays open to you.
+  sweet  I understand. You're welcome to live with us any time.
+
+words invitecome
+  rough  Your place, then. Fine. We'll come to you.
+  rough  All right. We pack up and move in with you.
+  plain  All right. We'll come and live at your place.
+  plain  That could work. We'll move over to your place.
+  sweet  Your place? All right. We'll come to you, gladly.
+  sweet  I think we'd like that. We'll come and live with you.
+
+words invitenot
+  rough  No. Our place is our place. We're not leaving it.
+  rough  Not a chance. We stay in our own place.
+  plain  No. Our place is our place. We won't leave it.
+  plain  We can't do that. Our home is where we stay.
+  sweet  I'm sorry, no. Our place is home to us.
+  sweet  We couldn't leave our home. I hope you understand.
+
+# --- They ask to come and live with you ---
+
+words joinsay
+  rough  We can't make it alone any more. Take us in.
+  rough  We're done for on our own. Let us live with you.
+  plain  We can't manage on our own any more. Can we live with you?
+  plain  We came to ask if we could come and live with you.
+  sweet  We can't go on alone. Please, could we live with you?
+  sweet  Would you take us in? We can't manage by ourselves.
+
+words joindone
+  rough  I asked you to take us in. Nothing more to say.
+  rough  You know we asked to live here. I'm heading back.
+  plain  I've asked what I came to ask about living here.
+  plain  Taking us in was all I came to ask about.
+  sweet  I've asked if you'd take us in. Thank you for listening.
+  sweet  A home with you was all I came to ask for. Be safe.
+
+words joinyes
+  rough  Thanks. We'll pull our weight. You'll see.
+  rough  You won't regret taking us in. We work hard.
+  plain  Thank you. We'll pull our weight, I promise you.
+  plain  Thank you. You won't be sorry you took us in.
+  sweet  Oh, thank you. We'll all do our share, you'll see.
+  sweet  Thank God. Thank you. We won't be a burden to you.
+
+words joinno
+  rough  Right. We'll get by without you somehow. We always have.
+  rough  Understood. We'll manage on our own, then.
+  plain  Understood. We'll manage somehow without your roof.
+  plain  All right. We'll find some other way to get by.
+  sweet  I understand. We'll manage somehow. We have to.
+  sweet  Oh. All right. I'm sorry we troubled you by asking.
+
+# --- You raised living together: what they answer ---
+
+words calltogether
+  rough  Under the same roof, huh. Go on. I'm listening.
+  rough  Living together? Say what you've got in mind.
+  plain  Your people and ours together? What do you have in mind?
+  plain  I'm listening. How do you see us living together?
+  sweet  Living together? Tell me what you have in mind.
+  sweet  Oh. Go on, please. I'd like to hear how you see it.
+
+words calltheycome
+  rough  All right. We'll come. Give us time to pack.
+  rough  Fine. We move in with you. We need a while to pack up.
+  plain  All right, we'll come. Give us some time to pack.
+  plain  We'll come and live with you. Let us gather our things.
+  sweet  Yes, we'll come. Just give us a little time to pack.
+  sweet  We'd be glad to. Let us pack up, and we'll come to you.
+
+words callyoucome
+  rough  You'd be welcome. There's room. Bring your own gear.
+  rough  Sure. We've got room for you. Come on over.
+  plain  You'd be welcome. There's room for you with us.
+  plain  Yes. We have room for you. Come when you like.
+  sweet  You'd be so welcome. Of course there's room for you.
+  sweet  We'd love that. There's always room for you with us.
+
+words calltogetherno
+  rough  No. We stay as we are. Nothing against you.
+  rough  Not happening. We keep to ourselves. Don't take it hard.
+  plain  No. We'll stay as we are. Nothing against you.
+  plain  We'd sooner keep things the way they are. No offense.
+  sweet  No, I'm sorry. We'll stay as we are. It's not about you.
+  sweet  I don't think so. We're fine as we are. No hard feelings.
+
+# --- Called out at your door about living together (HN_Visit) ---
+
+words doorinvite
+  rough  Tell them they'd be welcome to live with us.
+  rough  Pass it on. We want them to come and live at our place.
+  plain  Tell them they'd be welcome to come and live with us.
+  plain  We came to ask them to live with us. Let them know.
+  sweet  Please tell them they'd be so welcome to live with us.
+  sweet  Would you tell them we'd love them to come live with us?
+
+words doorjoin
+  rough  We came to ask if we can live here. Tell them.
+  rough  We want to move in here. Pass that on to whoever decides.
+  plain  We came to ask if we could come and live here.
+  plain  Tell them we came asking to live here with you.
+  sweet  We came to ask if we might come and live here, please.
+  sweet  Please tell them we were hoping to live here with you.
