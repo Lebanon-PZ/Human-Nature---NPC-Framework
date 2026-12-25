@@ -1567,6 +1567,11 @@ return {
     ["home.yours"] = { blunt = 2, careful = 2, cold = 2, dry = 2, nervous = 2, talkative = 2, terse = 2, warm = 2 },
     iwait = { plain = 3, rough = 3, sweet = 3 },
     keepoff = { blunt = 2, careful = 2, cold = 2, dry = 2, nervous = 2, talkative = 2, terse = 3, warm = 2 },
+    ["last.alone"] = { plain = 2, rough = 2, sweet = 2 },
+    ["last.kind"] = { plain = 2, rough = 2, sweet = 2 },
+    ["last.short"] = { plain = 2, rough = 2, sweet = 2 },
+    ["last.tell"] = { plain = 2, rough = 2, sweet = 2 },
+    ["last.what"] = { plain = 2, rough = 2, sweet = 2 },
     leavethem = { plain = 2, rough = 2, sweet = 2 },
     left = { blunt = 2, careful = 2, cold = 2, dry = 2, nervous = 2, talkative = 2, terse = 2, warm = 2 },
     ["light.after"] = { blunt = 2, careful = 2, cold = 2, dry = 2, nervous = 2, talkative = 2, terse = 2, warm = 2 },
@@ -4313,6 +4318,15 @@ return {
     IGUI_HNT_home_wouldsay_terse_2 = { "gone" },
     IGUI_HNT_home_wouldsay_warm_1 = { "gone" },
     IGUI_HNT_home_wouldsay_warm_2 = { "gone" },
+    IGUI_HNT_last_tell_plain_1 = { "friend" },
+    IGUI_HNT_last_tell_plain_2 = { "friend" },
+    IGUI_HNT_last_tell_rough_1 = { "friend" },
+    IGUI_HNT_last_tell_rough_2 = { "friend" },
+    IGUI_HNT_last_tell_sweet_1 = { "friend" },
+    IGUI_HNT_last_tell_sweet_2 = { "friend" },
+    IGUI_HNT_last_what_plain_1 = { "from" },
+    IGUI_HNT_last_what_rough_1 = { "from" },
+    IGUI_HNT_last_what_sweet_2 = { "from" },
     IGUI_HNT_light_tell_blunt_1 = { "homeway" },
     IGUI_HNT_light_tell_blunt_2 = { "homeway" },
     IGUI_HNT_light_tell_careful_1 = { "homeway" },
@@ -4858,6 +4872,7 @@ return {
     IGUI_HNT_you_home_plate_leave_1 = { "gone" },
     IGUI_HNT_you_home_plate_say_1 = { "gone" },
     IGUI_HNT_you_home_plate_start_3 = { "gone" },
+    IGUI_HNT_you_last_message = { "from" },
     IGUI_HNT_you_meeting_weapon = { "weapon" },
     IGUI_HNT_you_people_cantrust = { "other" },
     IGUI_HNT_you_people_gone = { "gone" },
@@ -15392,6 +15407,22 @@ return {
           they = { { t = "home.walkabout" } }
         }
       }
+    },
+    ["last.message"] = {
+      again = 0,
+      ask = "IGUI_HNT_you_last_message",
+      id = "last.message",
+      press = { { v = 40 } },
+      start = "start",
+      steps = {
+        kind = { does = { { "bringword" }, { "kind" } }, they = { { t = "last.kind" } } },
+        short = { does = { { "bringword" } }, they = { { t = "last.short" } } },
+        start = {
+          picks = { { key = "IGUI_HNT_you_last_message_start_1", to = "kind" }, { key = "IGUI_HNT_you_last_message_start_2", to = "short" } },
+          they = { { t = "last.what" } }
+        }
+      },
+      when = { { "word.for.them" } }
     },
     ["light.after"] = {
       again = 11520,

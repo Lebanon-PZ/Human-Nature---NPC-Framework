@@ -41,3 +41,22 @@ Written 2026-12-25 at Human Nature v0.3.9, on the branch night/radio. Joe: "I wa
 - A stranger's voice has no name until they say it.
 - Who comes when called comes on foot, in real time.
 - Jobs that had a walkie: police, fire, park ranger, security: 3 in 10, the game's own share.
+
+## Also from the Overhaul: what else is worth bringing, best first
+
+By how much a player notices, for how much work and risk. Groups, squads, bases, travel, weather and food are other chats'.
+
+| # | Feature | In play | State |
+|---|---|---|---|
+| 1 | **They have a name for you** (his "You make the news") | Do enough of one thing in sight of people, and a name goes ahead of you | **Built**, `HN_Fame` |
+| 2 | **Calls for help, answered** (his "Distress") | Real trouble only, with a place, on the air | **Built**, in `HN_Air` |
+| 3 | **The dead man's walkie** | They go on calling whoever you took it from | **Built**, in `HN_Air` |
+| 4 | **Last words** (his LastWords, and "carry a message") | Somebody dying asks you to tell somebody | **Built**, `HN_LastWords` |
+| 5 | **The notebook of channels** | Whose voices you heard where | **Built**, in the window |
+| 6 | **The Voice**: one survivor's nightly show | Same hour, same channel; one night they don't come on | Needs a ham radio somewhere powered: waits for bases (a set that stands in a home) |
+| 7 | **Groups on the dial, an ally asks for a ham radio** | A camp has a channel and a sound of its own | Hook is there (`Radio.groupHook`, `rec.grp`); waits for Groups and bases |
+| 8 | **Questioning a prisoner** (his prisoner ideas) | What they know, in return for what | Needs surrender and prisoners first: his emote wheel plan in combat |
+| 9 | **Heard news written on the map** | Rumours as pencil marks | Half there: what you are told on the air is marked. The rest with Living World |
+| 10 | **Visitors who look round your base** | Friendly, or counting your guns | Waits for bases |
+| 11 | **Camp evenings, jobs people like, breakdowns** (his RimWorld list) | A camp with moods | Waits for bases |
+| 12 | **Talking computer-written lines, spoken voices** | | A separate add-on, not the mod. Hook: `Air.wordHook` |
