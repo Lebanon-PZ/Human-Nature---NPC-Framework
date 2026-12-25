@@ -1244,6 +1244,7 @@ function Gun.choose(q)
     q.cg = math.max(0, q.heavy - carry) + q.noise + q.rounds
     local past = math.min(q.cq - q.cg, q.need - q.cg)
     if q.up then past = past + Gun.EASE end
+    if q.mates ~= nil then past = past - HN.Stand.quiet(q) end
     -- (no way out, and the other weapon falls short: their life comes before it)
     if q.asked == "no" then past = past - HN.Order.GUN_QUIET * (q.last and math.max(0, 1 - q.cq) or 1) end
     return past
@@ -1341,6 +1342,7 @@ function Gun.inputs(body, rec, st, now, e, dist, idle, up)
     q.ready, q.spare = Gun.stock(rec, e)
     q.need = Pressure.need(body, rec, st, now)
     q.last = st.prWays == 0 or HN.Form.bad(rec) == true
+    q.mates = HN.Stand.hands(rec, body) -- (v0.3.7: hand weapons near by that could do it)
     return q
 end
 

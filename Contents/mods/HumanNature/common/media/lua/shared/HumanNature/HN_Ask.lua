@@ -234,9 +234,18 @@ end
 ---------------------------------------------------------------------------
 
 -- (or one to look for, in a house they clear: the same fight, HN_Fight's)
-function Ask.helping(st) return st ~= nil and st.ord ~= nil and (st.ord.k == "help" or st.ord.k == "clear") end
+-- (v0.3.7: or in for a friend, HN_Stand: st.part)
+local function duty(st)
+    if st == nil then return nil end
+    if st.ord ~= nil and (st.ord.k == "help" or st.ord.k == "clear") then return st.ord end
+    return st.part
+end
+Ask.duty = duty
+function Ask.helping(st) return duty(st) ~= nil end
 local function theirs(o, z)
     if o.k == "help" then return o.you ~= nil and z:getTarget() == o.you end
+    if o.k == "mates" then return o.z == z end
+    if o.k == "cover" then return HN.Chase.chasing(z) == o.id or z:getTarget() ~= nil and z:getTarget() == HN.RT.bodies[o.id] end
     if o.k ~= "clear" then return false end
     local sq = z:getCurrentSquare()
     local b = sq ~= nil and sq:getBuilding() or nil
@@ -253,14 +262,15 @@ Flee.afterHook = Fight.after
 -- The nearest of those (in a house: that they know of): it, how far from them, how many.
 function Ask.threat(body, st, now)
     local n, zx, zy, zz, zo = Flee.zombies()
-    local o = st.ord
+    local o = duty(st)
+    if o == nil then return nil, nil, 0 end
     local you = o.you or body
     local x, y, z, px, py = body:getX(), body:getY(), math.floor(body:getZ()), you:getX(), you:getY()
     local best, bestD, count = nil, nil, 0
     for i = 1, n or 0 do
-        if zz[i] == z and (o.k == "clear" or HN.dist2(px, py, zx[i], zy[i]) <= Ask.HELP_R * Ask.HELP_R) then
+        if zz[i] == z and (o.k ~= "help" or HN.dist2(px, py, zx[i], zy[i]) <= Ask.HELP_R * Ask.HELP_R) then
             local q = zo[i]
-            if not q:isDead() and q:getCurrentSquare() ~= nil and theirs(o, q) and (o.k == "help" or Flee.knows(st, now, zx[i], zy[i], HN.dist2(x, y, zx[i], zy[i]), Flee.MEMORY_MS)) then
+            if not q:isDead() and q:getCurrentSquare() ~= nil and theirs(o, q) and (o.k ~= "clear" or Flee.knows(st, now, zx[i], zy[i], HN.dist2(x, y, zx[i], zy[i]), Flee.MEMORY_MS)) then
                 count = count + 1
                 local d = HN.dist2(x, y, q:getX(), q:getY())
                 if bestD == nil or d < bestD then best, bestD = q, d end
@@ -271,17 +281,19 @@ function Ask.threat(body, st, now)
 end
 -- They hold to it as long as they would to a fight of their own; the way out stays theirs.
 -- Is anything they know of after them, besides those? Then it is for the usual rules to say.
-local function hunted(body, rec, st, now)
+local function hunted(body, rec, st, now, r)
+    r = r or Fight.STAND_R
     local n, zx, zy, zz, zo = Flee.zombies()
-    local o, x, y, z = st.ord, body:getX(), body:getY(), math.floor(body:getZ())
+    local o, x, y, z = duty(st), body:getX(), body:getY(), math.floor(body:getZ())
     for i = 1, n or 0 do
         if zz[i] == z then
             local d2 = HN.dist2(x, y, zx[i], zy[i])
-            if d2 <= Fight.STAND_R * Fight.STAND_R and Flee.knows(st, now, zx[i], zy[i], d2, Flee.MEMORY_MS) and not zo[i]:isDead() and Fight.onto(zo[i], body, rec.id) and not theirs(o, zo[i]) then return true end
+            if d2 <= r * r and Flee.knows(st, now, zx[i], zy[i], d2, Flee.MEMORY_MS) and not zo[i]:isDead() and Fight.onto(zo[i], body, rec.id) and (o == nil or not theirs(o, zo[i])) then return true end
         end
     end
     return false
 end
+Ask.hunted = hunted
 local leave = Flee.leaveHook
 Flee.leaveHook = function(body, rec, st, now, radius, standing)
     if Ask.helping(st) and not st.stand then
@@ -294,6 +306,10 @@ Flee.leaveHook = function(body, rec, st, now, radius, standing)
         end
         if yes then return Fight.STAND_RADIUS end
         HN.log(Store.fullName(rec) .. " can't help any longer: too many")
+        if duty(st) ~= st.ord then -- (their own idea, HN_Stand: they leave it to the others for a while)
+            st.part, st.partNo = nil, now + 8000
+            return leave(body, rec, st, now, radius, standing)
+        end
         Order.last[rec.id] = { what = "gave up" }
         if st.ord.k == "clear" then say(rec, body, st, "toomany") end
         Order.drop(rec, st)
@@ -301,7 +317,8 @@ Flee.leaveHook = function(body, rec, st, now, radius, standing)
     return leave(body, rec, st, now, radius, standing)
 end
 Pressure.more[#Pressure.more + 1] = function(body, rec, st, now, on)
-    if Ask.helping(st) then on(Ask.FOR_YOU * math.max(0, math.min(1, 0.4 + HN.Bond.trust(rec, rec.party ~= nil and rec.party.w or "") / 50)), "you asked") end
+    local o = duty(st)
+    if o ~= nil then on(Ask.FOR_YOU * math.max(0, math.min(1, 0.4 + HN.Bond.trust(rec, o.whom or rec.party ~= nil and rec.party.w or "") / 50)), o.whom ~= nil and "a friend needs them" or "you asked") end
 end
 
 -- (a run at a zombie ends on the floor: the last tiles at a walk)
@@ -322,7 +339,7 @@ local function goAt(rec, body, st, o, now)
         body:faceLocationF(z:getX(), z:getY())
         return true
     end
-    local far = o.k == "help" and d or 0
+    local far = o.k ~= "clear" and d or 0
     pace(body, rec, st, o, far > Ask.SPRINT and 2 or far > Ask.JOG and 1 or 0)
     if st.gun ~= nil then return true end -- (shooting: from where they stand, HN_Gun)
     if o.goAt == nil or o.x == nil or now - o.goAt >= 500 and (rec.goalX == nil or HN.dist2(o.x, o.y, z:getX(), z:getY()) > 1) then
@@ -467,15 +484,16 @@ end
 function Ask.step(now)
     for id, o in pairs(Ask.on) do
         local rec, body, st = Store.get(id), HN.RT.bodies[id], HN.RT.walk[id]
-        if rec == nil or body == nil or st == nil or st.ord ~= o then
-            Ask.on[id] = nil
+        if rec == nil or body == nil or st == nil or st.ord ~= o and st.part ~= o then
+            Ask.on[id] = st ~= nil and st.ord ~= nil and st.ord.k == "search" and st.ord or nil -- (back to what they were asked, before they went in for somebody)
             if body ~= nil and st ~= nil and o.k ~= "search" then
-                if not Goals.urgent(st) and st.ord == nil then -- (another order in hand: that has their feet now)
+                if not Goals.urgent(st) and st.ord == nil and st.part == nil then -- (another order in hand: that has their feet now)
                     if rec.goalX ~= nil then Walk.halt(body, rec) end
                     Body.setPace(body, 0)
                 end
                 if st.goal ~= nil then st.goal.pace = nil end
             end
+        elseif o.k == "mates" or o.k == "cover" then HN.Stand.go(rec, body, st, o, now)
         elseif o.k ~= "help" and leftBehind(rec, body, st, now) then
             HN.log(Store.fullName(rec) .. " leaves it: the others are moving on")
             Order.last[rec.id] = { what = "left it" }
@@ -490,6 +508,8 @@ function Ask.step(now)
         end
     end
 end
+Ask.goAt = goAt
+Ask.pace = pace
 function Ask.reset() for id in pairs(Ask.on) do Ask.on[id] = nil end end
 
 return Ask

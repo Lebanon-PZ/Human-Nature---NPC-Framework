@@ -269,6 +269,7 @@ function Goals.busy(st)
         or st.fetch ~= nil -- (v0.2.4: on their way to pick a thing up, HN_Carry)
         or st.treat ~= nil -- (v0.2.9: bandaging a wound, HN_Treat)
         or st.pwait ~= nil -- (v0.2.113: waiting for those behind, HN_Party)
+        or st.part ~= nil -- (v0.3.7: in for a friend, HN_Stand)
         or st.toYou ~= nil -- (v0.2.119: on their way to talk to you, HN_WalkUp)
         or st.help ~= nil or st.tend ~= nil or st.tended ~= nil -- (v0.2.112: helping somebody, or being helped, HN_Tend)
 end
@@ -1504,6 +1505,7 @@ function Goals.leaveBody(rec, st, had)
     st.turn, st.held, st.ease, st.lead, st.callAt = nil, nil, nil, nil, nil -- (v0.3.2)
     st.stride, st.formOff = nil, nil -- (v0.3.3)
     st.ord, st.guns, st.ordSaid = nil, nil, nil -- (v0.3.4)
+    st.part, st.partNo, st.outTill, st.tiredAt, st.standSaid = nil, nil, nil, nil, nil -- (v0.3.7)
     st.feud, st.loot = nil, nil -- (v0.2.114)
     if Needs.asleep(rec) then Needs.wake(rec, Needs.now()) end
     Goals.pending[rec.id] = true

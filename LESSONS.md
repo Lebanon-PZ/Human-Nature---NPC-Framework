@@ -7403,3 +7403,31 @@ Something to treat with is worth 0.3, each level of First Aid 0.07. Whoever has 
 - "Somebody will do it" is how nobody does it. The nurse is spared from clearing a house when others go. In one case nobody else had heard, and there was silence. A rule that lets somebody off must make sure somebody else is on.
 
 **Try it.** In `HN_Role.lua`, set `Role.PULL = 0` and press "Role test" on the Routes page. Then try 20.
+
+## 278. A claim that nobody has to give back (v0.3.7)
+
+**What we built.** People fight side by side for each other now. Somebody with nothing on them takes a zombie that is on a friend, or on you. Each takes a different one. They hold a door together, change places when one is worn out, and step up beside somebody who is reloading.
+
+**How do three people not run at the same zombie?** They claim. A claim is one line in a table: this zombie, this person, and *when*.
+
+```lua
+claims[best.z][p.id] = now
+```
+
+Twice a second everybody says it again. A claim nobody has repeated for a second and a half is thrown away. So when somebody falls, runs, dies or walks out of the world, there is nothing to tidy up. It just stops being said. The same trick keeps two people from jamming in a doorway (lesson 273).
+
+**A friend's zombie counts as four tiles further off.** We do not forbid two on one. If there is only one zombie, or the second one is miles away, two on one is right. So a claimed zombie is just *less attractive*: `v = v + Stand.DOUBLE`. Nobody has to write down the exceptions, because a sum has none.
+
+**What went wrong.** All of this was found by somebody else reading the code, with every test green.
+- Run from zombies with a friend, and from then on no survivor in the world would ever stand and fight again. One number had not been filled in yet: `now > g.till` with `g.till` still `nil`. That is an error, and after an error our safety net switches the broken part off for the session. The net caught the crash and took the fighting with it. Before comparing, ask whether there is anything to compare.
+- After holding a door, friends walked back to that same door every time you stopped. We had tested getting into the shape, and never the danger being over. Test the way out as well as the way in.
+- They walked into fourteen zombies with bare hands, because each of them had counted only the one they had picked. "One zombie" is a different question from "how many are there".
+- One friend covered another who was working a shotgun's pump, by stepping exactly into the line of fire.
+
+**Then the game itself had something to say.** The checks at the desk were all green, and in the game:
+- Friends ran for half a minute before they helped. Each one looked at the zombies alone, half a second before "together we can hold this" had been worked out. Now the group looks first, and then somebody may run.
+- A new line used the name `g.stepAt`. The code for drinking at a sink had been using that name for months, for something else. Three errors later nobody made any decisions any more. Before you add a name to a table that others write in too, search for it.
+- Joe saw zombies with bats in their hands. The game keeps old bodies and hands them out again, and it does not empty the hands. `Body.release` does now. Whoever borrows something has to give it back as it was, and the list of "as it was" is longer than you think.
+- The test stood still in one place, and Joe said: "normally players move". He was right twice over: people take up a shape by your *steps*, so a test that beams you into a room sees no shape at all. A test has to do what a player does.
+
+**Try it.** In `HN_Stand.lua`, set `Stand.DOUBLE = 0` and press "Hold test" on the Routes page: they all want the same one.

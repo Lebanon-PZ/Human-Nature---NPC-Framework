@@ -16,6 +16,8 @@
 --     screen    to one side: strung out along that side, between it and the one in front
 --     guard     behind: the last one or two hang back, and look behind them now and then
 --     diamond   on more than one side: one to each side, one behind, eyes all ways
+--     door      indoors, stopped, with the dead beyond a door: one in the way in, the others behind
+--               them (v0.3.7, HN_Stand)
 --   somebody hurt
 --     box       round the badly hurt one, who is kept in the middle
 --     boxed     round the one in front, when it is they who are hurt (you, too)
@@ -180,19 +182,23 @@ function Form.places(kind, n, k, to)
         elseif kind == "boxed" then -- (round the one in front)
             local at = i == 1 and { 0, 1 } or i == 2 and { 0, -1 } or i == 3 and { 1.9, 0 } or i == 4 and { -1.9, 0 } or { 1.9, HN.mod(i, 2) == 1 and 1 or -1 }
             out[i] = { back = at[1] * k, side = at[2] * Form.ABREAST }
+        elseif kind == "door" then -- (from the square before the door, back into the room)
+            if i == 1 then out[i] = { back = 0, side = 0, door = true }
+            else out[i] = { back = i <= 3 and 1.7 or 1.7 + 1.4 * math.floor((i - 2) / 2), side = HN.mod(i, 2) == 0 and 1 or -1, door = true } end
         elseif kind == "ring" then out[i] = { angle = (i - 0.5) * 2 * math.pi / n }
         else out[i] = { back = Party.GAP + (i - 1) * Party.EACH, side = 0 } end
     end
     return out
 end
 
-Form.KINDS = { "file", "stagger", "pairs", "wedge", "line", "flank", "screen", "guard", "diamond", "box", "boxed" }
+Form.KINDS = { "door", "file", "stagger", "pairs", "wedge", "line", "flank", "screen", "guard", "diamond", "box", "boxed" }
 -- s: { left, right (room to each side), n (how many follow), inside, creeps, alert (the dead
 -- near), ahead, side, behind, around (where they are: one of these), far (how far the nearest is),
 -- hurt (the id of a badly hurt one), hurtLead, kind (now) }. The shape, and its points.
 function Form.weigh(w, s)
     local wide, thin, n = s.left + s.right, math.min(s.left, s.right), s.n or 4
     local v = {
+        door = s.door ~= nil and n >= 2 and 45 or 0,
         file = 10 + (s.creeps and 20 or 0) + (s.inside and 6 or 0) + math.max(0, 3 - thin) * 2 + (wide < 3 and 10 or 0),
         stagger = wide >= 3 and 13 or 0,
         pairs = wide >= 3 and n >= 3 and not s.alert and 14.5 or 0,
@@ -274,6 +280,17 @@ local function spotOf(g, t, p, fx, fy, fz, more, dBack, dSide)
         local x0, y0 = g.cx or fx, g.cy or fy
         local got = Form.room(x0, y0, fz, dx, dy, r)
         return x0 + dx * got, y0 + dy * got, fz, t.last, dx, dy
+    end
+    if p.door and g.dq ~= nil then
+        local q = g.dq
+        local got = Form.room(q.x, q.y, q.z, -q.dx, -q.dy, p.back)
+        local x, y = q.x - q.dx * got, q.y - q.dy * got
+        if p.side ~= 0 then
+            local sx, sy = -q.dy * p.side, q.dx * p.side
+            local side = Form.room(x, y, q.z, sx, sy, 1)
+            x, y = x + sx * side, y + sy * side
+        end
+        return x, y, q.z, t.last, q.dx, q.dy
     end
     -- (a box is round the hurt one where they really are, not where they ought to be)
     local back = p.back + (g.kind == "box" and not p.mid and g.shift or 0)
@@ -387,6 +404,8 @@ function Form.think(w, now)
     g.inside = sq ~= nil and sq:getRoom() ~= nil
     g.creeps = fr == nil and front:isSneaking() == true
     dead(g, ids, w, fx, fy, fz, now)
+    g.door = HN.Stand ~= nil and now - t.movedAt >= 1500 and HN.tryOnce("stand.door", HN.Stand.doorFor, g, front, now) or nil -- (v0.3.7)
+    if g.door ~= nil then halt, g.halt = true, true end
     if g.kind == "flank" and g.toKept ~= nil then g.to = g.toKept elseif g.ahead then g.to = g.right >= g.left and 1 or -1 end
     -- (what anybody walking with them can see: a bad limp, a lot of blood)
     g.n, g.hurt = #ids, nil
@@ -406,9 +425,11 @@ function Form.think(w, now)
         g.ids = ids -- (Form.more asks who is there now)
         kind = Form.weigh(w, g)
         g.ids = was
-        if kind ~= g.kind and g.kind ~= "ring" and kind ~= "file" and now - g.at < Form.HOLD_MS then kind = g.kind or kind end
+        if kind ~= g.kind and g.kind ~= "ring" and kind ~= "file" and kind ~= "door" and now - g.at < Form.HOLD_MS then kind = g.kind or kind end
     end
-    local new = kind ~= g.kind or not sameIds(ids, g.ids) or kind == "box" and g.hurt ~= g.mid or kind == "screen" and g.to ~= g.toKept
+    if kind == "door" and g.door == nil then kind = "file" end -- (the dead are gone, or they walk on: no door any more)
+    local new = kind ~= g.kind or not sameIds(ids, g.ids) or kind == "box" and g.hurt ~= g.mid or kind == "screen" and g.to ~= g.toKept or kind == "door" and (g.dq == nil or g.dq.x ~= g.door.x or g.dq.y ~= g.door.y)
+    if kind == "door" and g.door ~= nil then g.dq = g.door end
     if new then
         if kind ~= g.kind then
             Form.count.shapes = Form.count.shapes + 1
@@ -522,6 +543,7 @@ function Form.spot(rec, st, w, t, front)
     if p == nil then return nil end
     local fx, fy, fz = front:getX(), front:getY(), math.floor(front:getZ())
     local f = { kind = g.kind, back = p.back }
+    if g.kind == "door" and g.dq == nil then return nil end
     if g.kind == "ring" then
         f.x, f.y, f.z, f.n, f.dx, f.dy = spotOf(g, t, p, fx, fy, fz)
         if byDoor(f.x, f.y, f.z) or HN.dist2(f.x, f.y, fx, fy) < 2 then return nil end -- (a wall behind the one in front: no place there)
@@ -547,7 +569,7 @@ function Form.spot(rec, st, w, t, front)
         local l2 = math.sqrt(f.dx * f.dx + f.dy * f.dy)
         if l2 > 0.1 then f.dx, f.dy = f.dx / l2, f.dy / l2 else f.dx, f.dy = g.hx, g.hy end
         f.stand = g.alert or HN.Order ~= nil and HN.Order.asked(g.ids) or g.kind == "box" or g.kind == "boxed"
-        if f.stand and byDoor(f.x, f.y, f.z) then return nil end
+        if g.kind == "door" then f.stand = true elseif f.stand and byDoor(f.x, f.y, f.z) then return nil end
     end
     return f
 end

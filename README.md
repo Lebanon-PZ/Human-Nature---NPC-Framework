@@ -1,4 +1,4 @@
-# Human Nature (v0.3.6)
+# Human Nature (v0.3.7)
 
 Stage 1 (Walkers), first two pieces. Bootstrap 1: spawn, look, walk, doors, save and reload. Bootstrap 2: windows, low fences, stairs, keeping away from zombies. Single player only. Fresh saves only. Built and checked against game 42.23.0.
 
@@ -273,7 +273,9 @@ Your base is off limits (v0.3.5; `HN_Feud.lua`): friends do not go through the c
 
 Who does what (v0.3.6, `tactics-plan.md` T4; `HN_Role.lua`): in a group each person leans toward what they are good at, read from what they carry, their skills and their nature: point, rear, shooter, lookout, medic, carrier. It decides who walks where in a formation, who scouts ahead (one; two from five people on), who goes to the hurt first, who takes a load that is too heavy for somebody else, and who leads when a leader dies. Nobody is given a role, and nothing is saved. Cost: every ten seconds for each group, about ten table reads and one pass over what they carry for each person.
 
-Loaded line: `[HumanNature] loaded v0.3.6`.
+Standing together (v0.3.7, `tactics-plan.md` T5; `HN_Stand.lua`): with zombies on somebody of a group, those with nothing on them go in for them, each for a different one; whether it can be held is judged for all of them together, and everybody's own nerve still has the last word. Indoors with the dead beyond a door, one stands in the way in and the others behind. The worn out change places with the fresh, somebody reloading or being bound is covered, and guns stay quiet while hand weapons will do. Nobody goes into more than one and a half times what they can carry between them; when you run, they run. Cost: nothing with no zombies near; else twice a second for each group, one pass over the zombies already listed.
+
+Loaded line: `[HumanNature] loaded v0.3.7`.
 
 Everything below this line was written for the 0.1 builds (walking, doors, sight, sound) and is kept as it was.
 

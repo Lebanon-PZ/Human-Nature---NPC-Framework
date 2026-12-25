@@ -29,6 +29,9 @@
 --    later as an ordinary-looking zombie that bit nobody, and that our survivors
 --    skipped (the shared scan leaves out useless ones). Body.release takes them back,
 --    every time a body is let go of: put away, dead, or taken by the game.
+--  * (v0.3.7, Joe: "some of the test zombies have weapons in their hands. They don't use them")
+--    Nor does it empty the hands: a new zombie came along with the bat of the survivor who had that
+--    body before. Body.release empties them.
 --  * Bodies stay solid: never setSolid(false). Joe's call, 2026-12-16 (ProjectSurvivors
 --    makes its bodies walk-through; we don't). (v0.1.134 made one exception, while
 --    down after a fall; v0.1.137 took it out again: the game sets a zombie body solid
@@ -280,7 +283,7 @@ end
 
 -- (v0.2.23) This zombie object is not one of our bodies any more: take back what
 -- Body.quiet and the fighting walk set on it and the game would leave on (see the
--- header). 6 engine calls, once per body let go of.
+-- header). 8 engine calls, once per body let go of.
 function Body.release(body)
     Body.paces[body] = nil
     HN.tryOnce("body.release", function()
@@ -292,6 +295,10 @@ function Body.release(body)
     end)
     -- (v0.2.31) on its own, so that a failure here can't stop the five above
     HN.tryOnce("body.unturn", function() body:setTurnDelta(Body.TURN_ZOMBIE) end)
+    HN.tryOnce("body.hands", function()
+        if body:getPrimaryHandItem() ~= nil then body:setPrimaryHandItem(nil) end
+        if body:getSecondaryHandItem() ~= nil then body:setSecondaryHandItem(nil) end
+    end)
 end
 
 function Body.remove(body)

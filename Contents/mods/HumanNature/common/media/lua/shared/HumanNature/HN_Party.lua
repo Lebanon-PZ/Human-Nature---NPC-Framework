@@ -157,6 +157,11 @@ local function rank(rec)
     return 1
 end
 -- Are these two together: one with the other, or both with the same? who: an id or your key.
+-- (v0.3.7) All of them: { [with whom] = { ids } }. Read only.
+function Party.all()
+    if lists == nil then Party.of("") end
+    return lists
+end
 function Party.with(rec, who)
     local p = rec.party
     if p ~= nil and p.lost == nil and p.w == who then return true end
@@ -663,6 +668,20 @@ function Party.ring(body, rec, st, g, f, w, t, now, x, y)
     pace(body, st, g, 0)
     local off = math.sqrt(HN.dist2(x, y, f.x, f.y))
     if st.pasideAt ~= nil and now - st.pasideAt < 3000 then return nil end
+    -- (v0.3.7, seen in game: the one who was to hold a door stopped two steps short of it) To the very
+    -- square: a walk of HN_Walk's is over a tile before it.
+    -- (Four tries at one square; then what is near is near enough. Not g.stepAt: that is Goals.endStep's.)
+    if g.sqX ~= f.x or g.sqY ~= f.y then g.sqX, g.sqY, g.sqN, g.sqAt = f.x, f.y, 0, nil end
+    local toSquare = f.kind == "door" and off > 0.6 and off <= 2.5 and g.sqN < 4
+    if toSquare and (g.sqAt == nil or now - g.sqAt >= 1500) then
+        local sq = getCell():getGridSquare(math.floor(f.x), math.floor(f.y), f.z)
+        if sq ~= nil and Body.isStandable(sq) then
+            g.sqAt, g.sqN, g.px, g.ringTries = now, g.sqN + 1, nil, 0
+            HN.Way.stepTo(body, rec, sq)
+            return nil
+        end
+    end
+    if toSquare then return nil end -- (on that step)
     if off <= HN.Form.BAND or g.ringTries ~= nil and g.ringTries >= 3 then
         if rec.goalX ~= nil then Walk.halt(body, rec) end
         if g.ringAt == nil or now - g.ringAt >= 5000 then
@@ -716,6 +735,7 @@ function Party.follow(body, rec, st, g, now)
     if st.pasideAt ~= nil and now - st.pasideAt < HN.Way.STAY_MS then return nil end -- (v0.3.3: they have just made room for you)
     local x, y, z = body:getX(), body:getY(), math.floor(body:getZ())
     g.paused, g.rec, g.paceSt, g.paceBody = false, rec, st, body
+    if st.part ~= nil then g.keep = nil return nil end -- (v0.3.7: in for a friend, HN_Stand)
     if st.ord ~= nil and HN.Order.own(body, rec, st, g, now) then return nil end -- (v0.3.4: what they were asked to do)
     if p.stay ~= nil then
         g.keep = nil -- (v0.3.4: or they walk on in their shape first)
@@ -859,6 +879,7 @@ end
 function Party.score(rec, st, nowMin, x, y)
     local p = rec.party
     if p == nil or p.lost ~= nil or st == nil or st.asleep or not Party.ON then return 0 end
+    if st.part ~= nil then return Party.SCORE end
     if HN.Ask.seeks(st) then return 0 end -- (v0.3.4: asked to look round)
     if p.stay ~= nil then return Party.SCORE end
     local front = Party.front(p.w)

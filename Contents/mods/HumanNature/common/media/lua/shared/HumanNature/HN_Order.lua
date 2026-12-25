@@ -219,7 +219,8 @@ function Order.give(who, front, kind, way, dx, dy, only)
     return got, all
 end
 
--- A door before you, within so many squares: where to stand past it, or nil.
+-- A door before you, within so many squares: where to stand past it, or nil; then where to stand on
+-- this side of it, and the way through.
 function Order.doorAhead(x, y, z, dx, dy, most)
     local cell = getCell()
     local sx, sy = math.abs(dx) >= math.abs(dy) and (dx > 0 and 1 or -1) or 0, math.abs(dx) >= math.abs(dy) and 0 or (dy > 0 and 1 or -1)
@@ -233,7 +234,7 @@ function Order.doorAhead(x, y, z, dx, dy, most)
             if Walk.asDoor(a:getDoorTo(b)) ~= nil then
                 local bx, by = px + sx * (k + 3) + 0.5, py + sy * (k + 3) + 0.5
                 if not Body.isStandable(cell:getGridSquare(math.floor(bx), math.floor(by), z)) then bx, by = px + sx * (k + 2) + 0.5, py + sy * (k + 2) + 0.5 end
-                return bx, by
+                return bx, by, px + sx * k + 0.5, py + sy * k + 0.5, sx, sy
             end
             if a:isBlockedTo(b) then break end
         end
@@ -321,7 +322,7 @@ end
 -- No longer with whoever asked.
 function Order.free(id)
     local st = HN.RT.walk[id]
-    if st ~= nil then st.ord, st.guns = nil, nil end
+    if st ~= nil then st.ord, st.guns, st.part = nil, nil, nil end
 end
 -- The order is over: as they were.
 function Order.drop(rec, st)

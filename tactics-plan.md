@@ -1,6 +1,6 @@
 # Squads: moving as a group, tactics and counter-tactics
 
-Written 2026-12-24 at Human Nature v0.2.89, before Interaction. **Checked against what Interaction built on 2026-12-24, at v0.3.1 (section 3), and begun: T1 is built, v0.3.2, T2, v0.3.3, T3, v0.3.4, and T4, v0.3.6.** T5 is next.
+Written 2026-12-24 at Human Nature v0.2.89, before Interaction. **Checked against what Interaction built on 2026-12-24, at v0.3.1 (section 3), and begun: T1 is built, v0.3.2, T2, v0.3.3, T3, v0.3.4, T4, v0.3.6, and T5, v0.3.7.** T6 is next.
 
 Joe, 2026-12-24: "I also want you to plan something for later. Essentially, it helps groups move as a group, use squad tactics that actually play out, and counter tactics. For pvp or pve." And: "Make sure it covers human limitations, movement and formations, multi squad heirarchy for when groups get larger".
 
@@ -285,7 +285,7 @@ Each stage ends with a test button, and with the Stress test in a form that suit
 | T2 | **A squad moves** | **Built** (v0.3.3). Three to six in a file, a line, a wedge, a ring at a halt; the shape changes with the ground; they keep it loosely | T1 |
 | T3 | **Saying and hearing** | **Built** (v0.3.4). Orders as messages: range, noise, signs, delay, missed, passed on, refused. The "been through together" number | Voice and signs |
 | T4 | **Roles** | **Built** (v0.3.6). Who goes first, who stays back, who carries, who takes over | T2, T3 |
-| T5 | **Against zombies, standing** | Sharing them out; holding a doorway; swapping out; covering the busy one; quiet first | T4 |
+| T5 | **Against zombies, standing** | **Built** (v0.3.7). Sharing them out; holding a doorway; swapping out; covering the busy one; quiet first | T4 |
 | T6 | **Against zombies, moving** | Backing off in turns; pulling them away; getting someone up; shutting it behind; a meeting place and regrouping | T5 |
 | T7 | **Against people** | Cover; keep their heads down and go round; ambush; surround; break away | Survivor against survivor |
 | T8 | **Reading and answering** | The table in section 9, one row at a time, each with a test where one side does it and the other must notice | T7 |
@@ -390,6 +390,24 @@ Every number is at the top of its file, Joe's to change. Test: "Walk-together te
 - **The second** is whom the others trust most, with a little for nerve and ambition; asked only when a survivor who leads dies. They take nobody along whom they can't stand, and whoever would not follow them goes their own way.
 - **Not built:** somebody taking over while the leader is only down for a moment or out of sight (they get up, or the others look for them, as before), and nobody takes over from you: your friends look for you as they did.
 - Test: "Role test", Routes page. Harness section 152.
+
+**T5 as built (v0.3.7; `HN_Stand.lua`).** The first five rows of section 7, with these choices of mine where the plan was open (numbers at the top of the file, Joe's to change):
+
+- **Friends help unasked**, you too, when the zombie is within 8 tiles of them. "Help me!" still does more: from further off, and whatever they are doing.
+- **Who goes in:** trust + kindness + nerve (`Stand.will`). The badly hurt, the timid and those told to wait do not.
+- **Nobody goes in** when there is more than one and a half times what the group can carry between them (`Stand.GO`), and those with nothing on them stay only while it is no more than about once (`Stand.HOLD`).
+- **When you run, everybody runs.** Nobody stays behind to fight.
+- **The doorway** is held only indoors, stopped for a moment, two or more with you, and the dead on one side beyond a real door. Not windows, stairs or gaps in a fence yet.
+- **Swapping** works at a door only: in a line everybody is in front already.
+- **Covering** is for a reload or a wound being seen to, not for a pump worked after a shot; they stand beside, not in the line of fire.
+- **Quiet first:** a gun has to be worth up to three zombies more while hand weapons near by will do. "Shoot" on the wheel lifts it, and so does having no way out.
+- Test: "Hold test", Routes page. Harness section 153.
+
+**Asked for by Joe on 2026-12-24, next after T5, each its own version:**
+
+1. **Scouting is a trip.** "scouting needs to be further ahead, outside of render. they look around, come back, and give a report". About 50 tiles out (the loaded ground is about 150 across, so they are really there and really see it), a look round, back to you, and a few sentences: how many of the dead and which way, people, what kind of place it is. Only what they saw. Turning back early when it gets too hot is part of it; so is not coming back.
+2. **Flanking by the ground.** "flanking needs to be farther apart, and when not in open field, its done smart, opposite sides of the road, maybe taking cover in a house. as you move up, they move up to a new position". Positions, not places on a string: in the open far out to the side; along a road on the other side of it; by houses a corner, a doorway or a window. They stay in one while you stay, and go up to the next as you go up.
+3. **Two people who meet head-on in a narrow place** make way for each other.
 
 ### How a squad thinks
 

@@ -160,6 +160,7 @@ function Role.nature(kind, i, n, p)
     if kind == "screen" then return i == 1 and "front" or i == n and "rear" or "wing" end
     if kind == "wedge" then return i <= 2 and (i == 1 and "front" or "mid") or i == n and "rear" or "wing" end
     if kind == "ring" then return "wing" end
+    if kind == "door" then return i == 1 and "front" or i <= 3 and "wing" or "mid" end -- (v0.3.7)
     if n == 1 then return "mid" end -- (two people: there is nothing to choose)
     return i == 1 and "front" or i == n and "rear" or "mid"
 end

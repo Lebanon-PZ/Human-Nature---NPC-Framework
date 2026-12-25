@@ -1124,7 +1124,7 @@ local function startSession()
     package.loaded["HumanNature/HN_Give"] = nil -- (v0.2.112: giving)
     package.loaded["HumanNature/HN_Tend"] = nil -- (v0.2.112: treating somebody else)
     package.loaded["HumanNature/HN_Party"] = nil -- (v0.2.113: together)
-    package.loaded["HumanNature/HN_Pace"], package.loaded["HumanNature/HN_Turns"], package.loaded["HumanNature/HN_Form"], package.loaded["HumanNature/HN_Left"], package.loaded["HumanNature/HN_Way"], package.loaded["HumanNature/HN_Order"], package.loaded["HumanNature/HN_Ask"], package.loaded["HumanNature/HN_Role"] = nil, nil, nil, nil, nil, nil, nil, nil -- (v0.3.2: keeping pace; doors; v0.3.3: shapes)
+    package.loaded["HumanNature/HN_Pace"], package.loaded["HumanNature/HN_Turns"], package.loaded["HumanNature/HN_Form"], package.loaded["HumanNature/HN_Left"], package.loaded["HumanNature/HN_Way"], package.loaded["HumanNature/HN_Order"], package.loaded["HumanNature/HN_Ask"], package.loaded["HumanNature/HN_Role"], package.loaded["HumanNature/HN_Stand"] = nil, nil, nil, nil, nil, nil, nil, nil, nil -- (v0.3.2: keeping pace; doors; v0.3.3: shapes)
     package.loaded["HumanNature/HN_Feud"] = nil -- (v0.2.114: falling out)
     package.loaded["HumanNature/HN_House"] = nil -- (v0.2.115: sharing a home)
     package.loaded["HumanNature/HN_Chat"] = nil -- (v0.2.116: talking to each other)
@@ -35774,6 +35774,363 @@ local function section152()
     timeOfDay = nil
     HN.removeAll()
 end
+-- 153. v0.3.7: standing together against the dead (HN_Stand; tactics-plan.md stage T5)
+---------------------------------------------------------------------------
+local function section153()
+    live = {}
+    for i = #zombieList, 1, -1 do zombieList[i] = nil end
+    playerInvisible, playerGod, playerDown = false, false, nil
+    worldHours, timeOfDay = 12, 12
+    placePlayer(39000.5, 39000.5)
+    HN = startSession()
+    HN.Grey.exact = true
+    local RT, P, O, A, F, T, S, G, Go, B, W, Fi, Fl = HN.RT, HN.Party, HN.Order, HN.Ask, HN.Form, HN.Stand, HN.Store, HN.Grudge, HN.Goals, HN.Body, HN.Walk, HN.Fight, HN.Flee
+    HN.Stance.ON, HN.Role.ON = false, false
+    local clock = HN.now() + 1000
+    local keep = { HN.now, getCell, B.isStandable, Go.go, W.halt, W.go, getSpecificPlayer, ZombRand, HN.Talk.say, B.isAlive, addSound, Fl.zombies, Fl.knows, Fi.weapon, Fi.stands, B.setPace, HN.Way.stepTo, HN.Pressure.carries, HN.Sound.make, W.asDoor }
+    HN.now = function() return clock end
+    B.isAlive = function() return true end
+    ZombRand = function(a, b) if b ~= nil then return a end return 0 end
+    addSound = function() end
+    HN.Sound.make = function() end
+    HN.Way.stepTo = function() return false end
+    local said, walks = {}, {}
+    HN.Talk.say = function(id, _, key) said[#said + 1] = id .. " " .. key return true end
+    -- a house: x under 39005 is a room, a door between 39004 and 39005 at y 39000, wall beside it
+    local doors = false
+    local function square(x, y, z)
+        local r = doors and x <= 39004 and x >= 38990 and { getBuilding = function() return nil end } or nil
+        return { x = x, y = y, getX = function() return x end, getY = function() return y end, getZ = function() return z end, getRoom = function() return r end, getBuilding = function() return nil end, HasTree = function() return false end,
+            isBlockedTo = function(_, o) return doors and math.min(x, o.x) == 39004 and x ~= o.x and y ~= 39000 end, isHoppableTo = function() return false end,
+            getDoorTo = function(_, o) if doors and math.min(x, o.x) == 39004 and x ~= o.x and y == 39000 then return "door" end return nil end }
+    end
+    W.asDoor = function(d) return d end
+    getCell = function() return H.java("IsoCell", { getGridSquare = function(_, x, y, z) return square(x, y, z) end }) end
+    B.isStandable = function() return true end
+    B.setPace = function() end
+    local you = { x = 39000.5, y = 39000.5, runs = false, moves = false }
+    local player = H.java("IsoPlayer", { getX = function() return you.x end, getY = function() return you.y end, getZ = function() return 0 end, isDead = function() return false end, getUsername = function() return "" end, isAsleep = function() return false end,
+        isPlayerMoving = function() return you.moves end, isSprinting = function() return false end, isRunning = function() return you.runs end, isSneaking = function() return false end, getDotWithForwardDirection = function() return 1 end,
+        getForwardDirectionX = function() return 1 end, getForwardDirectionY = function() return 0 end, getVehicle = function() return nil end, getCurrentSquare = function() return square(math.floor(you.x), math.floor(you.y), 0) end })
+    getSpecificPlayer = function() return player end
+    HN.Stance.testYou = { hp = 100, weapon = "bat" }
+    local who = G.key(player)
+    local l = {}
+    for i = 1, 4 do
+        local rec = { id = S.newId() }
+        HN.Look.newLook(rec); HN.Look.newName(rec)
+        rec.x, rec.y, rec.z, rec.born, rec.prof, rec.tr = 39000, 39000, 0, 7, "none", {}
+        S.add(rec)
+        local s = { x = 39000.5, y = 39000.5 }
+        local body = H.java("IsoZombie", { getX = function() return s.x end, getY = function() return s.y end, getZ = function() return 0 end, isDead = function() return false end, faceLocationF = function(_, x9, y9) s.look = { x9, y9 } end, setVariable = function() end,
+            getForwardDirectionX = function() return 1 end, getForwardDirectionY = function() return 0 end, getCurrentSquare = function() return square(math.floor(s.x), math.floor(s.y), 0) end, getCurrentStateName = function() return "ZombieIdleState" end, getTarget = function() return nil end })
+        RT.bodies[rec.id] = body
+        l[i] = { rec = rec, body = body, st = RT.walkState(rec.id), s = s, id = rec.id }
+    end
+    Go.go = function(b, r, st, g, x, y) r.goalX, r.goalY = x, y; walks[r.id] = { x, y } end
+    W.go = function(b, r, st, x, y) r.goalX, r.goalY = x, y; walks[r.id] = { x, y } end
+    W.halt = function(b, r) r.goalX, r.goalY = nil, nil end
+    local dead, sees = {}, true
+    Fl.zombies = function()
+        local x, y, z, o = {}, {}, {}, {}
+        for i, q in ipairs(dead) do x[i], y[i], z[i], o[i] = q.x, q.y, 0, q.o end
+        return #dead, x, y, z, o
+    end
+    Fl.knows = function() return sees end
+    Fi.weapon = function() return { name = "bat" } end
+    local stands = true
+    Fi.stands = function() return stands, 1 end
+    HN.Pressure.carries = function() return 2 end
+    local function zombie(x, y, target)
+        local q = { x = x, y = y, target = target }
+        q.o = H.java("IsoZombie", { getX = function() return q.x end, getY = function() return q.y end, getZ = function() return 0 end, isDead = function() return q.dead == true end, getCurrentSquare = function() return square(math.floor(q.x), math.floor(q.y), 0) end, getTarget = function() return q.target end })
+        dead[#dead + 1] = q
+        return q
+    end
+    local f
+    local function clean(n)
+        clock = clock + 400000
+        O.reset(); P.reset(); F.reset(); T.reset()
+        said, walks, dead, sees, doors, stands = {}, {}, {}, true, false, true
+        you.x, you.y, you.runs, you.moves = 39000.5, 39000.5, false, false
+        for i = 1, 4 do
+            local p = l[i]
+            p.rec.party = i <= n and { w = who, at = HN.Places.now(), why = "love" } or nil
+            p.rec.pe = { trust = 50, kindness = 60, caution = 50, loner = 50, nerve = 60, temper = 45, pride = 50, loyalty = 50, ambition = 50, honesty = 50 }
+            p.rec.gr, p.rec.hp, p.rec.goalX, p.rec.gNo, p.rec.met, p.rec.inv = nil, nil, nil, nil, nil, nil
+            for k in pairs(p.st) do p.st[k] = nil end
+            p.st.ppl = {}
+            p.s.x, p.s.y = 39000.5 - i, 39000.5
+        end
+        P.touch()
+        f = { kind = "line", ids = {}, slot = {}, alert = true, tx = 39006, ty = 39000 }
+        for i = 1, n do f.ids[i], f.slot[l[i].id] = l[i].id, i end
+        f.places = F.places("line", n, 1, 1)
+        F.groups[who] = f
+    end
+    local function run(sec, each) for _ = 1, sec * 4 do clock = clock + 250; O.step(clock); T.step(clock); if each then each() end end end
+    local function part(i) return l[i].st.part end
+
+    -- sharing them out
+    clean(3)
+    local a, b, c = zombie(39002.5, 39000.5, player), zombie(39002.5, 39002.5, player), zombie(39002.5, 38998.5, player)
+    run(1)
+    H.expect(part(1) ~= nil and part(2) ~= nil and part(3) ~= nil and part(1).z ~= part(2).z and part(2).z ~= part(3).z and part(1).z ~= part(3).z, "three on you, three with you: each takes a different one, and nobody had to ask")
+    H.expect(Fi.after(part(1).z, l[1].body, l[1].id) == true and Fi.after(part(2).z, l[1].body, l[1].id) == false and Fi.onto(part(1).z, l[1].body, l[1].id) == false, "(that one is theirs to fight; it does not bite them for it)")
+    H.expect(walks[l[1].id] ~= nil and Go.busy(l[1].st) and P.score(l[1].rec, l[1].st, 0, 0, 0) == P.SCORE, "and they go in")
+    local z0 = part(1).z
+    for _, q in ipairs(dead) do if q.o == z0 then q.dead = true end end
+    run(1)
+    H.expect(part(1) == nil or part(1).z ~= z0, "that one is dead: the next, or none")
+    for _, q in ipairs(dead) do q.dead = true end
+    run(1)
+    H.expect(part(1) == nil and part(2) == nil and part(3) == nil, "all dead: done")
+    clean(3); a = zombie(39002.5, 39000.5, player); run(1)
+    local on = (part(1) and 1 or 0) + (part(2) and 1 or 0) + (part(3) and 1 or 0)
+    H.expect(on >= 1, "one on you: somebody is there (" .. on .. ")")
+    clean(2); l[2].s.x = 39001.5; a = zombie(39000.2, 39000.5, l[1].body); b = zombie(39002.5, 39000.5, player); run(1)
+    H.expect(part(1) == nil and part(2) ~= nil and part(2).z == b.o, "one who has one of their own keeps to that; the other takes the one on you (" .. tostring(part(1)) .. " " .. tostring(part(2) and part(2).z == a.o) .. " " .. tostring(part(2) and part(2).z == b.o) .. ")")
+    clean(2); a = zombie(38998.9, 39001.5, l[1].body); b = zombie(38999.9, 39002, l[1].body); you.x = 39010; run(1)
+    H.expect(part(2) ~= nil and part(2).whom == l[1].id, "two on one friend: another goes in for them")
+    clean(2); zombie(39002.5, 39000.5, nil); run(1)
+    H.expect(part(1) == nil, "one that has noticed nobody is left alone")
+    clean(2); zombie(39012.5, 39000.5, player); run(1)
+    H.expect(part(1) == nil, "one still far off: they wait for it")
+    clean(2); sees = false; zombie(39002.5, 39000.5, player); run(1)
+    H.expect(part(1) == nil, "nor one they know nothing of")
+    clean(2); zombie(39002.5, 39000.5, player); l[1].rec.pe.nerve, l[1].rec.pe.kindness, l[2].rec.pe.nerve, l[2].rec.pe.kindness = 5, 5, 5, 5; run(1)
+    H.expect(part(1) == nil and part(2) == nil, "the timid and cold do not")
+    clean(2); HN.Health.wound(l[1].rec, 12, "dw"); HN.Health.wound(l[1].rec, 13, "dw"); HN.Health.wound(l[1].rec, 14, "dw"); zombie(39002.5, 39000.5, player); run(1)
+    H.expect(part(1) == nil and part(2) ~= nil, "nor the badly hurt")
+    clean(2); zombie(39002.5, 39000.5, player); you.runs, you.moves = true, true; run(1)
+    H.expect(part(1) == nil, "you run: so do they, nobody stays behind to fight")
+    clean(2); zombie(39002.5, 39000.5, player); run(1); you.runs, you.moves = true, true; run(1)
+    H.expect(part(1) == nil and part(2) == nil, "(those who had gone in as well)")
+    clean(2); l[1].st.ord = { k = "ahead", at = clock }; zombie(39002.5, 39000.5, player); run(1)
+    H.expect(part(1) == nil and part(2) ~= nil, "one you sent somewhere goes on with that")
+    clean(1); l[1].rec.party.stay = { x = 1, y = 1, z = 0 }; f.ids = {}; zombie(39002.5, 39000.5, player); run(1)
+    H.expect(part(1) == nil, "one told to wait waits (until you call)")
+    -- too much for them
+    clean(2); zombie(39002.5, 39000.5, player); run(1); stands = false
+    local r = Fl.leaveHook(l[1].body, l[1].rec, l[1].st, clock, 9, 5)
+    H.expect(part(1) == nil and l[1].st.partNo > clock, "more than they think they can do: they call it off, for a while")
+    run(1)
+    H.expect(part(1) == nil, "(and do not try again at once)")
+
+    -- together it holds
+    clean(3); zombie(39004.5, 39000.5, player); zombie(39005, 39002, player); for i = 1, 3 do l[i].rec.pe.nerve, l[i].rec.pe.kindness = 45, 10 end
+    run(1)
+    local g = T.groups[who]
+    H.expect(g ~= nil and g.odds > 0 and g.odds < 1 and T.steady(l[1].rec, l[1].st, clock) == true, "two for four of them: it can be held (" .. tostring(g and g.odds) .. ")")
+    H.expect(Fl.leaveHook(l[1].body, l[1].rec, l[1].st, clock, 9, 5) == Fi.STAND_RADIUS, "and those with nothing on them stay")
+    for i = 1, 14 do zombie(39004 + i * 0.3, 39003, player) end
+    run(1)
+    l[1].st.part = nil; stands = false
+    H.expect(T.steady(l[1].rec, l[1].st, clock) == false and Fl.leaveHook(l[1].body, l[1].rec, l[1].st, clock, 9, 5) == nil, "sixteen: it cannot (" .. tostring(T.groups[who].odds) .. ")")
+    clean(3); zombie(39004.5, 39000.5, player); run(1); l[1].st.panicLv = 4
+    H.expect(HN.Panic.level(l[1].st) < 3 or T.steady(l[1].rec, l[1].st, clock) == false, "nobody holds in a panic")
+    l[1].st.panicLv = nil; l[1].st.part = nil; zombie(l[1].s.x + 2, l[1].s.y, l[1].body); stands = false
+    H.expect(Fl.leaveHook(l[1].body, l[1].rec, l[1].st, clock, 9, 5) == nil, "with one of their own after them it is for them to say, as ever")
+
+    clean(2); zombie(39002.5, 39000.5, player); you.runs, you.moves = true, true
+    clock = clock + 250; T.step(clock)
+    H.expect(T.groups[who] ~= nil and T.groups[who].till == nil and T.steady(l[1].rec, l[1].st, clock) == false, "running from the first moment: nothing to hold, and nothing breaks")
+    clean(3); for i = 1, 14 do zombie(39002 + i * 0.2, 39001, player) end; run(1)
+    H.expect(part(1) == nil and part(2) == nil and part(3) == nil, "a horde on you: nobody walks into that")
+    clean(2); for i = 1, 16 do zombie(l[1].s.x + 1.5, l[1].s.y + i * 0.2, nil) end; run(1); stands = false
+    H.expect(Fl.leaveHook(l[1].body, l[1].rec, l[1].st, clock, 9, 5) == nil, "a crowd that has noticed nobody: they keep clear of it, as ever")
+    clean(3); zombie(39004.5, 39000.5, player); run(1); l[1].rec.party.stay = { x = 1, y = 1, z = 0 }
+    H.expect(T.steady(l[1].rec, l[1].st, clock) == false, "somebody waiting elsewhere judges for themselves")
+
+    clean(3); for i = 1, 3 do zombie(39004.5, 38999 + i, nil) end; clock = clock + 250; stands = false
+    H.expect(Fl.leaveHook(l[1].body, l[1].rec, l[1].st, clock, 9, 5) == Fi.STAND_RADIUS and part(1) == nil, "three about that are after nobody yet, and three with bats beside you: they stay, and leave them alone")
+    clean(3); a = zombie(39002.5, 39000.5, player); zombie(39006.5, 39000.5, player); run(1); a.dead = true; stands = false
+    H.expect(part(1) ~= nil or part(2) ~= nil or part(3) ~= nil, "(some have gone in)")
+    for i = 1, 3 do if part(i) ~= nil and part(i).z == a.o then l[i].st.stand = true H.expect(Fl.leaveHook(l[i].body, l[i].rec, l[i].st, clock, 9, 5) == Fi.STAND_RADIUS, "theirs has just died: no reason to run") l[i].st.stand = nil end end
+    -- (seen in game: they all ran the moment one showed, and stood about forty seconds)
+    clean(3); zombie(39003.5, 39000.5, player); clock = clock + 250; stands = false
+    H.expect(T.groups[who] == nil and Fl.leaveHook(l[1].body, l[1].rec, l[1].st, clock, 9, 5) == Fi.STAND_RADIUS, "the first zombie of all: they look at each other before anybody runs")
+    clean(3); zombie(39003.5, 39000.5, player); l[1].st.fleeing, l[1].rec.goalX = true, 38950; run(1)
+    H.expect(l[1].st.fleeing ~= true and part(1) ~= nil, "one who ran, with nothing after them: they turn round")
+    clean(3); zombie(39003.5, 39000.5, player); zombie(l[1].s.x - 5, l[1].s.y, l[1].body); l[1].st.fleeing = true; run(1)
+    H.expect(l[1].st.fleeing == true, "(with one at their heels they run on)")
+    clean(3); zombie(39003.5, 39000.5, player); l[1].st.fleeing, l[1].st.prBand = true, 2; run(1)
+    H.expect(l[1].st.fleeing == true and part(1) == nil, "(and so do the broken)")
+    clean(3); F.groups[who] = nil; zombie(39003.5, 39000.5, player); P.trail(clock); run(1)
+    H.expect(part(1) ~= nil or part(2) ~= nil, "not a step walked together yet: a group all the same")
+
+    -- the doorway
+    clean(3); doors = true; you.x = 39002.5
+    f.inside, f.tx, f.ty = true, 39008, 39000.5
+    local d = T.doorFor(f, player, clock)
+    H.expect(d ~= nil and math.floor(d.x) == 39004 and math.floor(d.y) == 39000 and d.dx == 1, "indoors, the dead beyond a door: the square before it (" .. tostring(d and d.x) .. ")")
+    f.tx = 38995
+    H.expect(T.doorFor(f, player, clock) == nil, "the dead on this side of it: no door to hold")
+    you.x = 39000.5; f.tx = 39003
+    H.expect(T.doorFor(f, player, clock) == nil, "nor when they are between you and it")
+    you.x = 39002.5; f.tx = 39008; f.inside = false
+    H.expect(T.doorFor(f, player, clock) == nil, "out of doors: none")
+    f.inside, f.alert = true, false
+    H.expect(T.doorFor(f, player, clock) == nil, "nothing about: none")
+    local w1 = F.weigh(who, { left = 4, right = 4, n = 3, inside = true, alert = true, ahead = true, door = d, kind = "file" })
+    H.expect(w1 == "door", "a door to hold: that is the shape (" .. tostring(w1) .. ")")
+    H.expect(F.weigh(who, { left = 4, right = 4, n = 1, inside = true, alert = true, ahead = true, door = d, kind = "file" }) ~= "door", "(not for one)")
+    local pl = F.places("door", 4, 1, 1)
+    H.expect(pl[1].back == 0 and pl[2].back > 1 and pl[3].back == pl[2].back and pl[4].back > pl[3].back and HN.Role.nature("door", 1, 4) == "front", "one in the way in, the others behind")
+    -- (the real thing, by HN_Form)
+    F.groups[who] = nil
+    for i = 1, 3 do l[i].s.x = 39002.5 - i l[i].st.zk = { x = { 39008 }, y = { 39000.5 }, z = { 0 }, t = { clock + 60000 } } end
+    F.ON = true
+    you.x = 38996.5
+    for i = 1, 24 do clock = clock + 250; you.x = math.min(39002.5, you.x + 0.5); P.trail(clock); F.step(clock) end
+    for _ = 1, 16 do clock = clock + 250; for i = 1, 3 do l[i].st.zk.t[1] = clock end P.trail(clock); F.step(clock) end
+    local fg = F.groups[who]
+    H.expect(fg ~= nil and fg.kind == "door", "you stop, they know what is out there: they hold the door (" .. tostring(fg and fg.kind) .. ")")
+    if fg ~= nil and fg.kind == "door" then
+        local holder, behind = nil, 0
+        for i = 1, 3 do
+            local q = F.spot(l[i].rec, l[i].st, who, P.trails[who], player)
+            if q ~= nil and fg.slot[l[i].id] == 1 then holder = q elseif q ~= nil and q.x < 39003.6 then behind = behind + 1 end
+        end
+        H.expect(holder ~= nil and math.abs(holder.x - 39004.5) < 1.2 and holder.dx > 0.5 and holder.stand == true, "one before it, facing out (" .. tostring(holder and holder.x) .. ")")
+        H.expect(behind == 2, "two behind them (" .. behind .. ")")
+        local hi = nil
+        for i = 1, 3 do if fg.slot[l[i].id] == 1 then hi = i end end
+        local steps, step0 = {}, HN.Way.stepTo
+        HN.Way.stepTo = function(_, r9, sq) steps[#steps + 1] = r9.id .. " " .. sq.x .. " " .. sq.y return true end
+        l[hi].s.x, l[hi].s.y = 39002.6, 39000.5
+        local g9 = { name = "company", goal = Go.byName.company }
+        P.ring(l[hi].body, l[hi].rec, l[hi].st, g9, F.spot(l[hi].rec, l[hi].st, who, P.trails[who], player), who, P.trails[who], clock, l[hi].s.x, l[hi].s.y)
+        H.expect(#steps == 1 and steps[1] == l[hi].id .. " 39004 39000", "the last two steps to the very square (" .. tostring(steps[1]) .. ")")
+        local okEnd = pcall(Go.stopUse, g9)
+        H.expect(okEnd and g9.stepAt == nil, "and when that goal is over, nothing trips over the step")
+        local s9 = F.spot(l[hi].rec, l[hi].st, who, P.trails[who], player)
+        for _ = 1, 8 do clock = clock + 1600 P.ring(l[hi].body, l[hi].rec, l[hi].st, g9, s9, who, P.trails[who], clock, l[hi].s.x, l[hi].s.y) end
+        H.expect(#steps == 4, "four tries at the one square, not for ever (" .. #steps .. ")")
+        HN.Way.stepTo = step0
+    end
+
+    for _ = 1, 8 do clock = clock + 250; you.x = you.x - 0.6; for i = 1, 3 do if l[i].st.zk then l[i].st.zk.t[1] = clock end end P.trail(clock); F.step(clock) end
+    H.expect(HN.disabled["form.think"] ~= true and F.groups[who].kind ~= "door", "you walk on a moment after: no door (" .. tostring(F.groups[who].kind) .. ")")
+    for i = 1, 3 do l[i].st.zk = nil end
+    clock = clock + 70000
+    for _ = 1, 12 do clock = clock + 250; P.trail(clock); F.step(clock) end
+    H.expect(F.groups[who] ~= nil and F.groups[who].kind ~= "door" and HN.disabled["form.think"] ~= true, "the danger is over: no door any more (" .. tostring(F.groups[who] and F.groups[who].kind) .. ")")
+    -- (and once more: on again the moment it has formed)
+    F.reset(); P.reset(); P.touch(); you.x = 38996.5
+    for i = 1, 3 do l[i].st.zk = { x = { 39008 }, y = { 39000.5 }, z = { 0 }, t = { clock + 60000 } } end
+    for _ = 1, 24 do clock = clock + 250; you.x = math.min(39002.5, you.x + 0.5); P.trail(clock); F.step(clock) end
+    for _ = 1, 16 do if F.groups[who] ~= nil and F.groups[who].kind == "door" then break end clock = clock + 250; P.trail(clock); F.step(clock) end
+    local was9 = F.groups[who].kind
+    for _ = 1, 8 do clock = clock + 250; you.x = you.x - 0.6; P.trail(clock); F.step(clock) end
+    H.expect(was9 == "door" and F.groups[who].kind ~= "door" and HN.disabled["form.think"] ~= true, "on again at once: no door (" .. was9 .. ", " .. tostring(F.groups[who].kind) .. ")")
+    for i = 1, 3 do l[i].st.zk = nil end
+
+    -- swapping
+    clean(3); a = zombie(39000.6, 39000.5, l[1].body); l[1].s.x = 39000; l[1].st.breathLv = 3; l[1].st.stand = true
+    l[2].s.x, l[3].s.x = 38998.5, 38990
+    f.kind, f.places = "door", F.places("door", 3, 1, 1)
+    run(4)
+    H.expect(f.slot[l[2].id] == 1 and f.slot[l[1].id] == 2 and T.count.swaps == 1, "the one in front is out of breath: a fresh one takes their place")
+    H.expect(part(2) ~= nil and part(2).z == a.o and l[1].st.outTill ~= nil and Fi.after(a.o, l[1].body, l[1].id) == true, "and what is on them (right on them, they still fend it off)")
+    a.x = 39002
+    H.expect(Fi.after(a.o, l[1].body, l[1].id) == false and Fl.leaveHook(l[1].body, l[1].rec, l[1].st, clock, 9, 5) == Fi.STAND_RADIUS, "a step away, it is no longer theirs; nor do they run")
+    local tells = false
+    for i = 1, #said do if string.find(said[i], l[1].id .. " ", 1, true) == 1 and string.find(said[i], "swapout", 1, true) then tells = true end end
+    H.expect(tells, "they say so")
+    l[1].st.breathLv, l[1].st.outTill, l[2].st.breathLv, l[2].st.part, l[2].st.stand = 0, nil, 3, nil, nil; a.target, a.x = l[2].body, l[2].s.x; l[1].st.stand = nil
+    run(4); H.expect(T.count.swaps == 1, "(not straight back again)")
+    run(9); H.expect(T.count.swaps == 2, "(after a while, yes)")
+    clean(2); a = zombie(39000.6, 39000.5, l[1].body); l[1].s.x = 39000; l[1].st.breathLv, l[2].st.breathLv = 3, 3; f.kind, f.places = "door", F.places("door", 2, 1, 1); run(4)
+    H.expect(T.count.swaps == 0, "nobody fresh: they hold on")
+    local fast, slow
+    for k = 1, 2 do
+        clean(2); if k == 1 then for _ = 1, 4 do G.deed(l[1].rec, who, "saved") end l[1].rec.party.at = HN.Places.now() - 1e6 end
+        zombie(39000.6, 39000.5, l[1].body); l[1].s.x = 39000; l[1].st.breathLv = 3; f.kind, f.places = "door", F.places("door", 2, 1, 1)
+        local t0 = clock
+        for _ = 1, 40 do run(0.25) if T.count.swaps > 0 then break end end
+        if k == 1 then fast = clock - t0 else slow = clock - t0 end
+    end
+    H.expect(fast < slow, "old friends do it sooner (" .. fast .. ", " .. slow .. ")")
+
+    clean(2); a = zombie(39000.6, 39000.5, l[1].body); l[1].s.x = 39000; l[1].st.breathLv = 3; run(12)
+    H.expect(T.count.swaps == 0, "two side by side in a line: no changing places for ever")
+    clean(3); f.kind, f.places = "door", F.places("door", 3, 1, 1); a = zombie(39000.6, 39000.5, l[1].body); l[1].s.x = 39000; l[1].st.breathLv = 3; run(4)
+    for i = 1, 14 do zombie(l[1].s.x + 1.4, l[1].s.y, l[1].body) end
+    a.dead = true; run(0.75); stands = false
+    H.expect(l[1].st.outTill > clock and Fl.leaveHook(l[1].body, l[1].rec, l[1].st, clock, 9, 5) == nil, "a crowd after the one who swapped out: they may run")
+    l[1].st.fleeing = true
+    H.expect(Fi.after(dead[2].o, l[1].body, l[1].id) == true, "(and then it is theirs again)")
+
+    -- covering
+    clean(3); l[1].st.gun = { doing = "reload" }; run(1)
+    local cov = part(2) or part(3)
+    H.expect(cov ~= nil and cov.k == "cover" and cov.id == l[1].id and cov.x > l[1].s.x, "one is reloading, the dead that way: somebody steps in between")
+    H.expect((part(2) ~= nil) ~= (part(3) ~= nil), "(one of them)")
+    local tells2 = false
+    for i = 1, #said do if string.find(said[i], "reloading", 1, true) then tells2 = true end end
+    H.expect(tells2, "they call it")
+    l[1].st.gun = nil; run(1)
+    H.expect(part(2) == nil and part(3) == nil, "done reloading: so are they")
+    clean(3); l[1].st.gun = { doing = "rack" }; run(1)
+    H.expect(part(2) == nil and part(3) == nil and #said == 0, "a pump worked after a shot is no reload: nobody steps into the line of fire")
+    clean(3); l[1].st.gun = { doing = "reload" }; zombie(l[1].s.x + 12, 39000.5, l[1].body); you.x = 39006; walks = {}; run(1)
+    cov = part(2) and 2 or 3
+    H.expect(part(cov) ~= nil and part(cov).k == "cover" and (walks[l[cov].id] == nil or walks[l[cov].id][1] < l[1].s.x + 3), "covering: beside them, not off at one a long way away")
+    H.expect(math.abs(part(cov).y - l[1].s.y) > 0.5, "(a little to one side: they may want to shoot)")
+    you.runs, you.moves = true, true; run(1)
+    H.expect(part(2) == nil and part(3) == nil, "you run: nobody stays to cover")
+    clean(1); l[1].rec.gNo = nil; O.speak(player, "search", false); run(3)
+    zombie(39002.5, 39000.5, player); run(1)
+    H.expect(part(1) ~= nil and part(1).k == "mates", "looking round, and one is on you: they come")
+    dead[1].dead = true; run(2)
+    H.expect(part(1) == nil and A.on[l[1].id] == l[1].st.ord and l[1].st.ord.k == "search", "then back to looking round")
+    clock = clock + O.LAST.search; run(1)
+    H.expect(l[1].st.ord == nil, "(which ends in time)")
+    clean(3); l[3].s.x = 39002; l[1].st.gun = { doing = "reload" }; a = zombie(39001, 39000.5, l[1].body); b = zombie(39004.5, 39000.5, player); you.x = 39004.5
+    run(1)
+    H.expect(part(3) ~= nil and part(3).z == a.o or part(2) ~= nil and part(2).z == a.o, "what is on the one who is reloading is seen to")
+    clean(4); you.x = 39000.5
+    l[1].s.x, l[1].s.y, l[2].s.x, l[2].s.y, l[3].s.x, l[3].s.y, l[4].s.x = 39005.5, 39004.5, 39005.5, 38996.5, 39004.5, 39000.5, 38980
+    l[1].st.gun = { doing = "reload" }
+    a, b = zombie(39006, 39004.5, l[1].body), zombie(39006, 38997.3, l[2].body); T.reset(); T.step(clock + 900)
+    H.expect(part(3) ~= nil and part(3).z == a.o, "and before what is on somebody who has their hands free, though that one is nearer")
+
+    -- quiet first
+    H.expect(T.quiet({ mates = 6, quiet = 2, heavy = 4 }) == T.QUIET and T.quiet({ mates = 0, quiet = 2, heavy = 4 }) == 0, "friends with bats who can do it: no call for a gun; alone it is as before")
+    H.expect(T.quiet({ mates = 2, quiet = 1, heavy = 20 }) == 0 and T.quiet({ mates = 6, quiet = 2, heavy = 4, last = true }) == 0 and T.quiet({ mates = 6, quiet = 2, heavy = 4, asked = "yes" }) == 0, "nor when it is more than bats can do, when there is no way out, or when you said shoot")
+    local q = { heavy = 6, zombies = 5, quiet = 1.75, lean = 0, ready = 16, spare = 20, chance = 80, radius = 100, loud = false, idle = 0, need = 3, up = false }
+    local alone = HN.Gun.choose(q); q.mates = 6
+    H.expect(HN.Gun.choose(q) < alone, "(the choice of weapon asks)")
+    clean(3)
+    H.expect(T.hands(l[1].rec, l[1].body) == 4, "two others near, two each (" .. tostring(T.hands(l[1].rec, l[1].body)) .. ")")
+
+    -- off, and gone
+    T.ON = false; clean(2); zombie(39002.5, 39000.5, player); run(1)
+    H.expect(part(1) == nil and T.hands(l[1].rec, l[1].body) == 0 and T.doorFor(f, player, clock) == nil, "(one switch, and it is as before)")
+    T.ON = true
+    clean(2); zombie(39002.5, 39000.5, player); run(1); P.leave(l[1].rec, "test", true)
+    H.expect(l[1].st.part == nil, "no longer with you: no part in it")
+    clean(2); zombie(39002.5, 39000.5, player); run(1); for i = 1, 2 do l[i].rec.party = nil end P.touch(); F.groups[who] = nil; run(8)
+    H.expect(part(1) == nil and part(2) == nil and T.groups[who] == nil, "the group is gone: nothing is left over")
+
+    local wrong = nil
+    for k in pairs(HN.disabled) do for _, n in ipairs({ "stand", "ask", "form", "order", "party", "fight" }) do if string.find(k, n, 1, true) then wrong = k end end end
+    H.expect(wrong == nil, "nothing failed along the way (" .. tostring(wrong) .. ")")
+    F.ON = false
+    HN.now, getCell, B.isStandable, Go.go, W.halt, W.go, getSpecificPlayer, ZombRand, HN.Talk.say, B.isAlive, addSound, Fl.zombies, Fl.knows, Fi.weapon, Fi.stands, B.setPace, HN.Way.stepTo, HN.Pressure.carries, HN.Sound.make, W.asDoor = unpack(keep)
+    HN.Stance.testYou = nil
+    for i = 1, 4 do RT.bodies[l[i].id] = nil S.remove(l[i].id) end
+    timeOfDay = nil
+    HN.removeAll()
+    -- (Joe, in game: test zombies with weapons in their hands: the body had been a survivor's before)
+    do
+        local q = createZombie(39010, 39010, 0, nil, 0, nil)
+        q:setPrimaryHandItem({}) q:setSecondaryHandItem({})
+        HN.Body.release(q)
+        H.expect(q:getPrimaryHandItem() == nil and q:getSecondaryHandItem() == nil, "a body let go of has nothing in its hands")
+    end
+end
 local ok98, err98 = pcall(section98)
 playerBump = { vars = {} }
 playerDown = nil
@@ -35931,6 +36288,9 @@ H.expect(ok151, "section 151 ran to the end (" .. tostring(err151) .. ")")
 local ok152, err152 = pcall(section152)
 if HN.Defend ~= nil then HN.Defend.testHostile = nil end
 H.expect(ok152, "section 152 ran to the end (" .. tostring(err152) .. ")")
+local ok153, err153 = pcall(section153)
+if HN.Defend ~= nil then HN.Defend.testHostile = nil end
+H.expect(ok153, "section 153 ran to the end (" .. tostring(err153) .. ")")
 end)()
 
 H.done()
