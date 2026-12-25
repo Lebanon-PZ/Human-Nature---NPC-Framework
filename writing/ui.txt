@@ -807,3 +807,8 @@ text IGUI_HNB_news_res_beaten = %1 was beaten off by %2
 text IGUI_HNB_news_res_dear = %1: %2 wanted too much for it
 text IGUI_HNB_out_beaten = beaten off
 text IGUI_HNB_out_dear = too dear
+# What somebody went out for (HN_Missed)
+text IGUI_HNT_misswhy_food = food
+text IGUI_HNT_misswhy_water = water
+text IGUI_HNT_misswhy_supplies = supplies
+text IGUI_HNT_misswhy_somebody = somebody

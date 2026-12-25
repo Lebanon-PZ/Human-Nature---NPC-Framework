@@ -1,0 +1,217 @@
+family missed
+
+# People who matter to each other (people-plan.md). How these files are written: said.txt.
+# Somebody has not come home (HN_Missed). {missing}: their first name. {missplace}: "a house in
+# Rosewood" (up to forty letters). {misswhy}: "food". {yousawway}: "north".
+# Nobody knows if that one is alive. Whoever asks, hopes.
+
+thread ask
+  ask   Are you waiting for somebody?
+  when  misses.one
+  raise misses.one and together or misses.one and housemate or misses.one and they.trust
+  press 30
+  press 20 if misses.badly
+  again 1 days
+  step start
+    they askwhere if miss.way
+    they ask
+    pick saw if you.saw.missing do missed saw : I saw {missing}, over to the {yousawway}. On their feet.
+    pick eyes if not you.saw.missing and not you.know.missing do missed eyes : I'll keep my eyes open.
+    pick dead if you.know.missing do missed dead : {missing} is dead. I saw the body. I'm sorry.
+    pick dead if not you.know.missing lie do missed dead : {missing} is dead. Stop waiting.
+    pick go if miss.cango do missed go : Go and look. I'll be all right here.
+    pick mark if together do missed mark : Then we'll go and look. Show me on the map.
+    pick no if not you.saw.missing and not you.know.missing : I haven't seen them.
+  step saw
+    they relief
+  step eyes
+    they thanks
+  step dead
+    they doubt if miss.doubt
+    they dead
+    pick sit if not miss.doubt do kind : I'll stay with you a while.
+    pick hush : Say nothing.
+  step sit
+    they sit
+  step hush
+    they quiet
+    quiet
+  step go
+    they going
+  step mark
+    they mark
+  step no
+    they nothing
+
+words ask
+  rough  {missing} should've been back by now. You seen them?
+  rough  Where the hell is {missing}? You see them out there?
+  plain  {missing} isn't back yet. Have you seen them?
+  plain  I'm worried about {missing}. They should be home by now.
+  sweet  You haven't seen {missing}, have you? They're so late.
+  sweet  {missing} never stays out this long. Did you see them anywhere?
+
+words askwhere
+  rough  {missing} went for {misswhy}, to {missplace}. Not back.
+  rough  {missing} went to {missplace}. You been by there?
+  plain  {missing} went to {missplace} for {misswhy}, and isn't back.
+  plain  {missing} was headed for {missplace}. Did you see them?
+  sweet  {missing} only went for {misswhy}, to {missplace}. Ages ago.
+  sweet  Did you come by {missplace}? {missing} went there.
+
+words thanks
+  rough  Do that. And tell me either way. I mean it.
+  rough  All right. Whatever you find, I want to hear it.
+  plain  Thank you. If you hear anything at all, tell me.
+  plain  I'd be grateful. Good or bad, I'd rather know.
+  sweet  Would you? Oh, thank you. I keep looking at the door.
+  sweet  Bless you. Tell them there's a plate waiting.
+
+words relief
+  rough  On their feet? Ha! I'm going to kill them myself.
+  rough  Good. Damn it. Good. Then they're only slow.
+  plain  You're sure it was them? Good. That's good to hear.
+  plain  Alive, then. I can wait, if they're alive.
+  sweet  Oh, thank God. You don't know what that means to me.
+  sweet  You saw them? Walking? Oh, I could cry.
+
+words dead
+  rough  No. No. Shut up a minute. Give me a minute.
+  rough  I knew it. I knew it as soon as it got dark.
+  plain  I think I knew. I just needed somebody to say it.
+  plain  Thank you for telling me. I need to sit down.
+  sweet  No. No, they were coming back. They said so.
+  sweet  Oh. Oh, no. Then who's going to... Oh, {missing}.
+
+words doubt
+  rough  You're lying. I don't know why, but you are.
+  rough  I'll believe that when I see it. Not from you.
+  plain  I don't believe you. {missing} knows how to stay alive.
+  plain  How would you know that? No. I'll go on waiting.
+  sweet  Why would you say a thing like that? It isn't true.
+  sweet  No. You've got it wrong. I won't stop leaving the door open.
+
+words sit
+  rough  Suit yourself. Don't talk.
+  rough  Yeah. Sit. That'd be all right.
+  plain  I'd like that. You don't have to say anything.
+  plain  Thank you. Just for a little while.
+  sweet  Please. I don't want to hear how quiet it is.
+  sweet  Would you? You'd have liked them, you know.
+
+words quiet
+  rough  Yeah. Nothing to say, is there.
+  rough  Just go. I'm fine. Go.
+  plain  I need to be by myself now.
+  plain  I'll be all right. Later. Not now.
+  sweet  I'm sorry. I can't talk just now.
+  sweet  I think I'll sit by the window for a bit.
+
+words going
+  rough  Then I'm gone. Keep the door shut till I'm back.
+  rough  Enough waiting. I'm going to find {missing}.
+  plain  I'm going to look for {missing}. I'll be back by dark.
+  plain  I can't sit here any longer. I'm going after {missing}.
+  sweet  I have to go and find {missing}. I couldn't live with it.
+  sweet  I'm going to bring {missing} home. Wish me luck.
+
+words mark
+  rough  There: {missplace}. Let's move.
+  rough  It was {missplace}. Come on, before it gets dark.
+  plain  About here, {missplace}. Let's go.
+  plain  It was {missplace}. Thank you for doing this.
+  sweet  Right there, {missplace}. Oh, let's hurry.
+  sweet  You'd do that? Look, it was {missplace}.
+
+words nothing
+  rough  Figures. If you do, you come and tell me.
+  rough  Nobody has. Funny how nobody ever has.
+  plain  All right. Thanks for telling me straight.
+  plain  No. Nobody has. I'll keep asking.
+  sweet  Well. It was worth asking. It always is.
+  sweet  No, of course. They'll walk in any minute. You'll see.
+
+# They are back: alive, and only late.
+words back
+  rough  {missing}! Where the hell have you been?
+  rough  There you are. Don't you ever do that again.
+  plain  {missing}. You're back. I'd started to think the worst.
+  plain  You're home. Good. I kept listening for you.
+  sweet  {missing}! Oh, come here. I was so scared.
+  sweet  You're all right! Let me look at you.
+
+# They were told that one was dead, or had given up, and here they stand.
+words alive
+  rough  {missing}? No. You're dead. You're supposed to be dead!
+  rough  I said goodbye to you. I said the damn words and everything.
+  plain  {missing}? I thought you were dead. I really thought so.
+  plain  Say something. Say anything, so I know it's you.
+  sweet  {missing}? Oh my God. They told me you were gone.
+  sweet  You're warm. You're really here. I cried for you, you know.
+
+# At the body of somebody close.
+words body
+  rough  Ah, no. {missing}. You stupid, stubborn...
+  rough  {missing}. Damn it. I should've been there.
+  plain  {missing}. So this is where you were.
+  plain  No. That's {missing}. That's {missing} lying there.
+  sweet  Oh, {missing}. Oh, honey, no.
+  sweet  I found you. I'm here now, {missing}. I'm right here.
+
+# At the body of somebody they only knew. {missing}: the whole name.
+words knew
+  rough  Huh. I knew that one. {missing}.
+  rough  That's {missing}. Didn't make it, then.
+  plain  I know that face. That's {missing}.
+  plain  That was {missing}. We talked, once or twice.
+  sweet  Oh, the poor thing. That's {missing}.
+  sweet  I remember you. {missing}, wasn't it? Rest now.
+
+words giveup
+  rough  {missing} isn't coming back. There. I said it.
+  rough  I'm done listening for the door.
+  plain  I don't think {missing} is coming home. Not after this long.
+  plain  I stopped setting out a second cup this morning.
+  sweet  I've been telling myself stories. {missing} is gone.
+  sweet  Wherever you are, {missing}, I hope it was quick.
+
+# Among themselves.
+words chat
+  rough  Anybody seen {missing}? Been gone too long.
+  rough  You see {missing} anywhere? I don't like it.
+  plain  Have you seen {missing}? I'm getting worried.
+  plain  Has {missing} been by here? They should be back.
+  sweet  Did {missing} say anything to you? They're still not home.
+  sweet  I keep listening for {missing}. Have you heard anything?
+
+words chatno
+  rough  Nope. Not a hair.
+  rough  Haven't seen them. Sorry.
+  plain  No. I'll tell you if I do.
+  plain  Not since you did. I'm sorry.
+  sweet  No, but don't give up. People get held up.
+  sweet  I haven't. I'll look out for them, all right?
+
+words chattoo
+  rough  Same here. I keep looking at that road.
+  rough  No. And I don't like it any more than you do.
+  plain  No. I've been wondering the same thing.
+  plain  I was about to ask you that.
+  sweet  Me too. I couldn't sleep for thinking of it.
+  sweet  No, and I've been scared to say it out loud.
+
+words chatsaw
+  rough  Yeah. Went {way}. Looked all right to me.
+  rough  Saw them, sure. Off to the {way}.
+  plain  I did. They were off to the {way}, and alive.
+  plain  Yes, a while back, {way} of here.
+  sweet  I saw them! To the {way}. They were on their feet.
+  sweet  Yes! Out to the {way}. They seemed all right.
+
+words chatdead
+  rough  They're dead. Sorry. Somebody had to tell you.
+  rough  Nobody told you? {missing}'s dead.
+  plain  I thought you knew. {missing} is dead. I'm sorry.
+  plain  {missing} isn't coming back. They're dead.
+  sweet  Oh, sit down. {missing} is dead. I'm so sorry.
+  sweet  I didn't know how to tell you. {missing} died.

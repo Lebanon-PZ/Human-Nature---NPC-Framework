@@ -43,6 +43,8 @@ Tag.HIGH, Tag.HALF = 120, 26 -- a person on the screen at full zoom: this high, 
 Tag.OVER = 14           -- the tag's foot is this far over the head
 Tag.who, Tag.text = nil, nil
 Tag.testMouse = nil     -- a test's stand-in for the mouse: { x, y }
+Tag.obj, Tag.lift = nil, nil -- somebody who is none of ours any more: what is shown, and how high over it (HN_FaceTag)
+Tag.moreHook = nil      -- fn(mx, my, player) -> key, text, object, height: a face you know, when no survivor is meant
 
 local FONT = UIFont.Small
 local Box = ISPanel:derive("HNNameTag")
@@ -63,11 +65,11 @@ function Tag.onScreen(body)
 end
 
 function Box.draw(self)
-    local body = RT.bodies[Tag.who]
+    local body = Tag.obj or RT.bodies[Tag.who]
     if body == nil or Tag.text == nil then return end
     local sx, sy, size = Tag.onScreen(body)
     self:setX(math.floor(sx - self.width / 2))
-    self:setY(math.floor(sy - Tag.HIGH * size - Tag.OVER - self.height))
+    self:setY(math.floor(sy - (Tag.lift or Tag.HIGH) * size - Tag.OVER - self.height))
     Style.fill(self, self.S.chip, 0, 0, self.width, self.height, self.S.round)
     Style.text(self, self.S, self.S.text, Tag.text, self.pad, 2, FONT)
 end
@@ -76,14 +78,15 @@ function Box:render() end
 
 function Tag.hide()
     if Tag.who == nil then return end
-    Tag.who, Tag.text = nil, nil
+    Tag.who, Tag.text, Tag.obj, Tag.lift = nil, nil, nil, nil
     if Tag.box ~= nil then
         Tag.box:setVisible(false)
         Tag.box:removeFromUIManager()
     end
 end
 
-function Tag.show(id, text)
+function Tag.show(id, text, obj, lift)
+    Tag.obj, Tag.lift = obj, lift
     if Tag.who == id and Tag.text == text and Tag.look == Options.look() then return end
     local b = Tag.box
     if b == nil then
@@ -128,7 +131,7 @@ function Tag.look1(now)
     local any = false
     for _ in pairs(RT.bodies) do any = true break end
     local player = getSpecificPlayer(0)
-    if not any or player == nil or player:isDead() or player:isAsleep() or UI.open ~= nil then return Tag.hide() end
+    if not any and Tag.moreHook == nil or player == nil or player:isDead() or player:isAsleep() or UI.open ~= nil then return Tag.hide() end
     local id
     if JoypadState ~= nil and JoypadState.players[1] ~= nil and Tag.testMouse == nil then
         id = UI.who
@@ -136,7 +139,16 @@ function Tag.look1(now)
         local m = Tag.testMouse
         id = Tag.under(m ~= nil and m.x or getMouseX(), m ~= nil and m.y or getMouseY(), player)
     end
-    if id == nil then return Tag.hide() end
+    if id == nil then
+        local key, text, obj, lift = nil, nil, nil, nil
+        if Tag.moreHook ~= nil then
+            local m = Tag.testMouse
+            local ok, a, b, c, d = pcall(Tag.moreHook, m ~= nil and m.x or getMouseX(), m ~= nil and m.y or getMouseY(), player)
+            if ok then key, text, obj, lift = a, b, c, d else Tag.moreHook = nil HN.log("name tags for the dead are off: " .. tostring(a)) end
+        end
+        if key == nil then return Tag.hide() end
+        return Tag.show(key, text, obj, lift)
+    end
     Tag.show(id, Talk.nameFor(HN.Store.get(id), player))
 end
 
