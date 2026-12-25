@@ -74,11 +74,12 @@ local function groupsNear()
     local r = S.get(v.who[1])
     H.expect(r.vis ~= nil and r.vis.id == v.id and r.pp ~= nil and r.pp.k == "visit" and E.busy(ga) == v, "whoever went is out, and their people send nobody else meanwhile")
     H.expect(select(2, V.start(ga, "ask", YOU, { A[2] }, { kind = "food" }, G.now())) == "busy" and A[2].vis == nil, "(a second visit is refused, and nobody is marked for it)")
-    local x0 = r.x
+    local x0, t0 = r.x, G.now()
     V.step(HN.now()); hours(0.5); V.step(HN.now())
     H.expect(r.x < x0 and math.abs((x0 - r.x) - 30 / HN.Paper.walkMinutes(1)) < 3, "half an hour on they are on the way, at a walk (" .. x0 .. " to " .. r.x .. ")")
     H.expect(pcall(serialize, live), "a visit under way can be saved")
     H.expect(run(V, v, function() return v.leg ~= "in" end) and v.leg == "out" and v.res == "nobody" and math.abs(r.x - 1000) < 12, "at your door, nobody to be seen for an hour: they turn for home")
+    H.expect(G.now() - t0 >= HN.Paper.walkMinutes(400) + V.WAIT - 15, "(the walk, and then the hour: " .. HN.round(G.now() - t0) .. " minutes)")
     local signs = P.signs(YOU)
     H.expect(#signs == 1 and signs[1].k == "note" and signs[1].what == "warn" and signs[1].from == ga and signs[1].put == nil, "they leave a note, to be laid there when the ground is next there")
     H.expect((G.get(ga).mem[YOU] or {}).warned == nil, "a note nobody has read is no warning yet")
@@ -89,13 +90,18 @@ local function groupsNear()
     V.note = function(x, y, z, text) laid = { x = x, y = y, text = text } return true end
     P.seek()
     H.expect(laid == nil, "far from home, nothing is laid anywhere")
-    placePlayer(1000.5, 100.5)
+    placePlayer(1010.5, 100.5)
     P.seek()
     H.expect(laid ~= nil and laid.x == signs[1].x and type(laid.text) == "string" and #P.signs(YOU) == 1, "the ground is there again: the note lies at the door")
+    P.seek()
+    H.expect(#P.signs(YOU) == 1 and P.knowOf(YOU, ga) == nil, "from ten steps off you have not found it")
     placePlayer(signs[1].x + 0.5, signs[1].y + 0.5)
     P.seek()
     local k = P.knowOf(YOU, ga)
     H.expect(#P.signs(YOU) == 0 and k ~= nil and k.log[1].k == "warn" and k.log[1].res == "note" and G.get(ga).mem[YOU].warned ~= nil, "you stand by it: now you have read it, and the warning stands")
+    placePlayer(100.5, 100.5)
+    local d1 = V.start(ga, "demand", YOU, { A[1], A[2] }, { kind = "food", why = "need" }, G.now())
+    H.expect(d1 ~= nil and run(V, d1, function() return d1.leg ~= "in" end) and d1.res == "nobody" and #P.signs(YOU) == 0, "people with a demand who find nobody leave no note")
     nothingFailed({ "visit", "parley", "envoy", "war" })
     HN.removeAll()
 
@@ -150,19 +156,19 @@ local function groupsNear()
     H.expect(V.all()[v.id] == nil and S.get(signs[1].who[1]).vis == nil, "they are home")
     -- you come home: the store
     local apples = {}
-    for i = 1, 5 do apples[i] = instanceItem("Base.Apple") end
+    for i = 1, 10 do apples[i] = instanceItem("Base.Apple") end
     local box = H.java("ItemContainer", { getItems = function() return jlist(apples) end, setDrawDirty = function() end,
         DoRemoveItem = function(_, it) for i = #apples, 1, -1 do if apples[i] == it then table.remove(apples, i) end end end })
     V.yourStore = function() return { x = 1000, y = 100, z = 0 } end
     HN.Places.onSquare = function() return {} end
     HN.Larder.container = function() return box end
     P.seek()
-    H.expect(#apples == 5 and #P.signs(YOU) == 1, "while you are away the store is as you left it")
+    H.expect(#apples == 10 and #P.signs(YOU) == 1, "while you are away the store is as you left it")
     placePlayer(1000.5, 100.5)
     P.seek()
     local got = 0
     for _, id in ipairs(signs[1] ~= nil and signs[1].who or v.who) do got = got + has(S.get(id), "Base.Apple") end
-    H.expect(#apples == 0 and got == 5 and #P.signs(YOU) == 0, "you stand before it: five apples are gone, and are in the packs of those who came (" .. got .. ")")
+    H.expect(#apples == 2 and got == 8 and #P.signs(YOU) == 0, "you stand before it: eight apples are gone, what two could carry, and are in the packs of those who came (" .. got .. ")")
     k = P.knowOf(YOU, ga)
     H.expect(k.log[1].k == "raid" and k.log[1].res == "looted", "and you know what happened here")
     V.AWAY = false
@@ -252,6 +258,7 @@ local function groupsNear()
     B, gb, v, c2 = door("demand", 2, { kind = "food", why = "need" })
     pack = yourPack({ "Base.Apple", "Base.Apple", "Base.Apple", "Base.Apple" })
     H.expect(T.facts["envoy.demand"](c2) == true and T.facts["you.have.toll"](c2) == true and W.of(gb, YOU) == nil, "two of them with a demand; you carry enough to settle it; nothing stands until it is said")
+    H.expect(T.facts["envoy.demand"](talkWith(B[2])) == false and HN.Talk.cameHook(B[2], {}) == false, "the one who came along is not the one to talk to")
     T.effects["envoy"](c2, "said")
     H.expect(W.of(gb, YOU) ~= nil and W.of(gb, YOU).asked ~= nil, "said: the demand stands")
     T.effects["envoy"](c2, "pay")
@@ -388,9 +395,13 @@ local function groupsNear()
     V, P, E, G, W, C, S, T = HN.Visit, HN.Parley, HN.Envoy, HN.Group, HN.War, HN.Commons, HN.Store, HN.Thread
     E.pact("debt", YOU, gb, { kind = "food", v = 0.4, n = 1, due = G.now() + 1440 }, G.now())
     H.expect(P.paid(B[1], player, entry("Base.Bandage")) == false and #E.pacts(YOU, gb, "debt") == 1, "a bandage does not pay off food")
+
     local paid = false
     for _ = 1, 6 do if not paid then paid = P.paid(B[1], player, entry("Base.Apple")) end end
     H.expect(paid == true and #E.pacts(YOU, gb, "debt") == 0 and G.slot(gb, YOU).kept == 1 and P.knowOf(YOU, gb).log[1].res == "paid", "apples do: the debt is gone, and your word is worth more to them")
+    local care = E.pact("debt", YOU, gb, { kind = "care", v = 1, n = 1, due = G.now() + 1440 }, G.now())
+    H.expect(P.paid(B[1], player, entry("Base.Apple")) == false and #E.pacts(YOU, gb, "debt") == 1, "an apple does not pay off a bandage")
+    E.drop(care)
 
     ---------------------------------------------------------------------
     -- 6. What you know
@@ -435,6 +446,9 @@ local function groupsNearDoor()
         HN.Body.freeNear = function(x, y, z) return sq(x, y, z) end
         HN.Places.buildingOf = function() return nil end
         HN.Defend.yield = function(_, _, st) st.foe = nil end
+        HN.Feud.fightOn = function(_, _, st, w) st.feud = { w = w, mode = "fight" } end
+        HN.Feud.away = function(_, _, st) st.feud = nil end
+        HN.Feud.finish = function(_, _, st) st.feud = nil end
     end
     -- somebody of theirs, in person
     local function inPerson(rec)
@@ -565,6 +579,10 @@ local function groupsNearDoor()
 
     -- a raid beaten off: one in three of them out of it
     world(6, { temper = 80, kindness = 30, nerve = 80 })
+    local pal = person(nil, false, 106, 100)
+    pal.party = { w = "player", at = 1, why = "love" }
+    HN.Party.touch()
+    local palQ = inPerson(pal)
     local qs = { inPerson(A[1]), inPerson(A[2]), inPerson(A[3]) }
     v = V.start(ga, "raid", "player", { A[1], A[2], A[3] }, { kind = "food", why = "grudge" }, G.now())
     for i = 1, 3 do at(qs[i], 101 + i, 100) qs[i].st.seesPlayer = true end
@@ -572,10 +590,21 @@ local function groupsNearDoor()
     own(qs[1], 26000)
     own(qs[1])
     L = V.live[v.id]
-    H.expect(v.leg == "door" and L ~= nil and L.fight ~= nil and qs[1].st.foe ~= nil and qs[3].st.foe ~= nil, "a raid: they gather before the house, and all three come at you")
+    local onYou, onPal = 0, 0
+    for i = 1, 3 do
+        if qs[i].st.foe ~= nil then onYou = onYou + 1 end
+        if qs[i].st.feud ~= nil and qs[i].st.feud.w == pal.id then onPal = onPal + 1 end
+    end
+    H.expect(v.leg == "door" and L ~= nil and L.fight ~= nil and onYou + onPal == 3 and onYou >= 1, "a raid: they gather before the house, and each goes for whoever of the house is nearest (" .. onYou .. " you, " .. onPal .. " yours)")
+    floor = true
+    V.watch(v, L, clock + 500)
+    local still = 0
+    for i = 1, 3 do if qs[i].st.foe ~= nil then still = still + 1 end end
+    H.expect(v.leg == "door" and still == 0, "you go down while one of yours still stands: nobody goes on at you, and it is not over")
+    floor = false
     qs[2].st.down = { phase = "down", at = clock }
     V.watch(v, L, clock + 1000)
-    H.expect(v.leg == "out" and v.res == "lost" and qs[1].st.foe == nil and W.cost(ga, "player") >= W.COST.lost and P.knowOf("player", ga).log[1].res == "beaten", "one of the three goes down: they have lost it, let go and run for home; it has cost them")
+    H.expect(v.leg == "out" and v.res == "lost" and qs[1].st.foe == nil and qs[1].st.feud == nil and W.cost(ga, "player") >= W.COST.lost and P.knowOf("player", ga).log[1].res == "beaten", "one of the three goes down: they have lost it, let go and run for home; it has cost them")
     -- somebody on watch sees them come
     local guard = inPerson(person(nil, false, 105, 100))
     guard.body.__methods = guard.body.__methods or {}
