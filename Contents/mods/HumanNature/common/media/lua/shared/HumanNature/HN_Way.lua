@@ -102,6 +102,8 @@ local function goAhead(body, dx, dy, z)
     return nil
 end
 
+Way.sideStep, Way.goAhead = sideStep, goAhead -- (v0.3.12: HN_Pass)
+
 -- To this very square, a step or two away. (A walk of HN_Walk's is over a tile short of its goal: a
 -- step of one tile was never taken at all, and that is how you kept walking into people.)
 function Way.stepTo(body, rec, sq)

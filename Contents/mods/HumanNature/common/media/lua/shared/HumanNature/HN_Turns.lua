@@ -62,6 +62,8 @@ local function people(now)
     return snap
 end
 
+Turns.people = people -- (v0.3.12: HN_Pass)
+
 -- Is this wait still going on? On fast-forward the looks are further apart (HN.watchGap), and a
 -- wait must not count as over because of that, or it starts again with every look and never ends.
 function Turns.fresh(w, now) return now - w.seen <= math.max(1500, 3 * (HN.watchGap or 0)) end

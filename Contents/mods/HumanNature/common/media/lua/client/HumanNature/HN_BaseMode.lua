@@ -64,12 +64,25 @@ local BIG, MID, SMALL = UIFont.NewLarge or UIFont.Large, UIFont.NewMedium, UIFon
 local PATH = "media/ui/HumanNature/base_"
 
 local function me() return getSpecificPlayer(0) end
-local function T(k, a, b) if a == nil then return getText("IGUI_HNB_" .. k) elseif b == nil then return getText("IGUI_HNB_" .. k, a) end return getText("IGUI_HNB_" .. k, a, b) end
+local said = {} -- (words without a number in them: looked up once)
+local function T(k, a, b) if a == nil then if said[k] == nil then said[k] = getText("IGUI_HNB_" .. k) end return said[k] elseif b == nil then return getText("IGUI_HNB_" .. k, a) end return getText("IGUI_HNB_" .. k, a, b) end
 local function key() return Grudge.key(me()) end
 local texs = {}
 local function icon(n) if texs[n] == nil then texs[n] = getTexture(PATH .. n .. ".png") or false end return texs[n] or nil end
 local function tileTex(n) if texs[n] == nil then texs[n] = getTexture(n) or false end return texs[n] or nil end
-local function width(text, font) return getTextManager():MeasureStringX(font, text) end
+-- (how wide a text is does not change: measured once for each; the few hundred there are)
+local wide, wideN = {}, 0
+local function width(text, font)
+    local l = wide[font]
+    if l == nil then l = {} wide[font] = l end
+    local w = l[text]
+    if w == nil then
+        if wideN > 3000 then wide, wideN = { [font] = {} }, 0 l = wide[font] end
+        w = getTextManager():MeasureStringX(font, text)
+        l[text], wideN = w, wideN + 1
+    end
+    return w
+end
 local function cut(text, font, w)
     if width(text, font) <= w then return text end
     local n = string.len(text)
@@ -378,7 +391,17 @@ function Panel:new()
     o.background = false
     return o
 end
-function Panel:prerender() if BM.on and self.paint ~= nil then HN.tryOnce("basemode." .. self.what, self.paint, self) end end
+BM.cost = nil                -- the Base test sets it: { ms, frames }, what drawing the mode takes
+function Panel:prerender()
+    if not BM.on or self.paint == nil then return end
+    local c = BM.cost
+    local t = c ~= nil and getTimestampMs() or 0
+    HN.tryOnce("basemode." .. self.what, self.paint, self)
+    if c ~= nil then
+        c.ms = c.ms + getTimestampMs() - t
+        if self.what == "dock" then c.frames = c.frames + 1 end
+    end
+end
 function Panel:onMouseDown() return true end
 function Panel:onMouseUp() BM.x1, BM.y1 = nil, nil return true end -- (dragged onto the screen's own parts: nothing)
 function Panel:onMouseMove() return true end
@@ -903,7 +926,7 @@ function BM.next(p)
     local cs = ISInventoryPaneContextMenu.getContainers(p)
     for id, q in pairs(Ghost.all()) do
         local d = HN.dist2(p:getX(), p:getY(), q.x, q.y)
-        if q.z == math.floor(p:getZ()) and d <= BM.R * BM.R and (bestD == nil or d < bestD) and Ghost.ready(q) then
+        if q.who == key() and q.z == math.floor(p:getZ()) and d <= BM.R * BM.R and (bestD == nil or d < bestD) and Ghost.ready(q) then
             local thing = Build.get(q.e)
             local sq = getCell():getGridSquare(q.x, q.y, q.z)
             local f, n = q.f, nil
@@ -1061,6 +1084,7 @@ end
 -- (when the key is let go: the letting go of a key that opened it at the press would close it again)
 Events.OnKeyPressed.Add(BM.onKey)
 Events.OnPlayerDeath.Add(function() BM.close() end)
+Events.OnResolutionChange.Add(function() wide, wideN = {}, 0 end)
 -- A click that no window took: only then is it for the ground.
 Events.OnMouseDown.Add(function() BM.down() end)
 -- With something in your hand a click places it, and does not open the door that stands there.
@@ -1084,6 +1108,6 @@ function BM.hint(player)
     player:setHaloNote(T("tip", Options.keyName(Options.baseKey())), 235, 229, 210, 500)
 end
 Events.EveryHours.Add(function() HN.tryOnce("basemode.hint", BM.hint, me()) end)
-Events.OnGameStart.Add(function() BM.guard() BM.close() BM.parts, BM.id, BM.building, BM.told = nil, nil, false, {} end)
+Events.OnGameStart.Add(function() wide, wideN, said = {}, 0, {} BM.guard() BM.close() BM.parts, BM.id, BM.building, BM.told = nil, nil, false, {} end)
 
 return BM

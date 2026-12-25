@@ -27,6 +27,7 @@ local function done(c, text)
     RT.talkTesting = nil
     HN.tryOnce("basetest.back", function()
         BU.close()
+        BU.cost = nil
         for _, id in ipairs(c.ids) do Base.giveUp(id) end
         Party.testing, HN.WalkUp.ON, HN.Chat.ON, HN.Stance.ON = false, c.walkUp, c.chatOn, c.stanceOn
         RT.dropPeople(c.made)
@@ -51,6 +52,7 @@ local function step()
         if base.b[c.b] == nil then return fail("the house is not in its own base") end
         c.size = (base.areas[1][3] - base.areas[1][1] + 1) .. " x " .. (base.areas[1][4] - base.areas[1][2] + 1)
         BU.tab, BU.kind = "build", "wall"
+        BU.cost = { ms = 0, frames = 0 }
         if not BU.open() then return fail("the base mode does not open") end
         if BU.id ~= id then return fail("it opens on another base") end
     elseif c.n == 2 then
@@ -129,7 +131,9 @@ local function step()
         if #BU.tiles == 0 then return fail("nothing is in the stores of a furnished house") end
         shot("base5")
     else
-        return done(c, "BASE TEST PASS (" .. c.size .. ", and " .. (c.land[3] - c.land[1] + 1) .. " x " .. (c.land[4] - c.land[2] + 1) .. " more land; " .. #BU.tiles .. " kinds of things in the stores; on watch after " .. tostring(c.took) .. " s" .. (c.cup ~= nil and ", the food store is theirs" or ", no cupboard here") .. ")")
+        local k = BU.cost or { ms = 0, frames = 1 }
+        local cost = math.floor(k.ms / math.max(1, k.frames) * 100 + 0.5) / 100
+        return done(c, "BASE TEST PASS (the mode takes " .. cost .. " ms a frame over " .. k.frames .. " frames; " .. c.size .. ", and " .. (c.land[3] - c.land[1] + 1) .. " x " .. (c.land[4] - c.land[2] + 1) .. " more land; " .. #BU.tiles .. " kinds of things in the stores; on watch after " .. tostring(c.took) .. " s" .. (c.cup ~= nil and ", the food store is theirs" or ", no cupboard here") .. ")")
     end
     RT.after(1.5, step)
 end
