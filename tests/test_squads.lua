@@ -1,0 +1,419 @@
+-- tests/test_squads.lua: squads in a fight (tactics-plan.md, T6 on), in a small world where people and
+-- the dead really walk (tests/squad_world.lua). Run from the HumanNature folder:
+--   lua5.1 tests/test_squads.lua            all of it
+--   lua5.1 tests/test_squads.lua back lure  only these (several can run at once, each its own)
+-- HN_LUA: another media/lua folder, for break-it checks (tools/mutate.sh NAME FILE OLD NEW tests/test_squads.lua).
+local W = dofile("tests/squad_world.lua")
+local H, G = W.H, W.G
+local only = {}
+for i = 1, #arg do only[arg[i]] = true end
+local expect = H.expect
+local function sound(HN, but)
+    local wrong = nil
+    for k in pairs(HN.disabled) do if k ~= but then wrong = (wrong and wrong .. ", " or "") .. k end end
+    expect(wrong == nil, "nothing failed along the way (" .. tostring(wrong) .. ")")
+end
+local function count(l, f) local n = 0 for _, p in ipairs(l) do if f(p) then n = n + 1 end end return n end
+local function inPlan(p) return p.st.part ~= nil and p.st.part.k == "back" end
+
+local T = {}
+
+---------------------------------------------------------------------------
+-- backing off in turns
+---------------------------------------------------------------------------
+-- four with you, walking east; then n of the dead ahead of them
+local function meetThem(seed, n, o)
+    o = o or {}
+    local HN = W.fresh(seed)
+    if o.set then o.set(HN) end
+    local l = {}
+    for i = 1, 4 do l[i] = W.person{ x = 1000.5 - i, y = 1000.5 + HN.mod(i, 2), with = W.you, old = o.old ~= false, pe = o.pe, item = o.items and o.items[i] } end
+    if o.old ~= false then W.befriend() end
+    W.you.vx, W.you.vy = 1.5, 0
+    W.run(4)
+    W.you.vx = nil
+    for i = 1, n do W.zombie(W.you.x + 9 + HN.mod(i, 3), W.you.y - n / 2 + i, l[HN.mod(i, 4) + 1]) end
+    return HN, l
+end
+
+T.back = function()
+    -- once through, looked at closely
+    local HN, l = meetThem(1, 10)
+    local B = HN.Back
+    W.you.backs = true
+    local went, held, both, swapped, last, stood = false, false, false, 0, nil, true
+    W.run(3, function() return B.plans[W.key] ~= nil end)
+    local b = B.plans[W.key]
+    expect(b ~= nil, "ten of the dead for five of them: somebody calls it, and they back off together")
+    expect(W.heard("fallback") ~= nil, "out loud")
+    local x0 = {}
+    for i, p in ipairs(l) do x0[i] = p.s.x end
+    W.you.vx, W.you.vy = -1.4, 0
+    W.run(16, function()
+        local go, hold = 0, 0
+        for _, p in ipairs(l) do
+            if inPlan(p) then
+                local moving = p.rec.goalX ~= nil and p.st.backing == nil
+                if p.st.part.role == "go" and not p.st.part.there then go = go + 1 elseif not moving then hold = hold + 1 if not p.st.stand then stood = false end end
+            end
+        end
+        if go > 0 and hold > 0 then both = true end
+        local q = B.plans[W.key]
+        if q ~= nil then if last ~= nil and q.goes ~= last then swapped = swapped + 1 end last = q.goes end
+    end)
+    expect(both, "some go while the others hold")
+    expect(stood, "whoever holds has their weapon up")
+    expect(swapped >= 2, "and they change over (" .. swapped .. " times)")
+    local back = count(l, function(p) return p.s.x < 1000 end)
+    expect(back >= 3, "they are getting somewhere (" .. back .. " of 4 behind where they stood)")
+    expect(W.living() == 4, "nobody is lost")
+    sound(HN)
+
+    -- against the same fights without it: they stay together, and fewer are hurt
+    local with, without = { 0, 0 }, { 0, 0 }
+    for seed = 1, 5 do
+        for k = 1, 2 do
+            local H2, m = meetThem(seed, 9 + HN.mod(seed, 3), { set = function(h) h.Back.ON = k == 1 h.Lure.ON = false end })
+            W.run(3) W.you.vx, W.you.vy, W.you.backs = -1.4, 0, true W.run(22)
+            local t, w = W.tally(m), k == 1 and with or without
+            w[1], w[2] = w[1] + t.spread, w[2] + W.wounds(m) + (4 - t.living) * 5
+            if H2.Back.count.plans > 0 and k == 2 then expect(false, "(switched off it is off)") end
+        end
+    end
+    expect(with[1] < without[1] * 0.7, "five fights with and without: they keep together (" .. math.floor(with[1] / 5) .. " tiles from their middle, against " .. math.floor(without[1] / 5) .. ")")
+    expect(with[2] < without[2], "and fewer are hurt (" .. with[2] .. " against " .. without[2] .. ")")
+
+    -- a few: they stand, as before
+    HN, l = meetThem(2, 3)
+    W.run(20)
+    expect(HN.Back.count.plans == 0 and W.left() <= 1, "three of the dead: nobody goes anywhere (" .. W.left() .. " left)")
+
+    -- you run: so does everybody
+    HN, l = meetThem(3, 10)
+    W.run(4, function() return HN.Back.plans[W.key] ~= nil end)
+    W.you.vx, W.you.vy, W.you.runs, W.you.backs = -3.5, 0, true, nil
+    W.run(1.5)
+    expect(HN.Back.plans[W.key] == nil and count(l, inPlan) == 0, "you run: no more turns, they are off after you")
+
+    -- a man with nothing in his hands does not hold
+    HN, l = meetThem(4, 10, { items = { false } })
+    W.run(4, function() return HN.Back.plans[W.key] ~= nil end)
+    W.run(1)
+    local held2 = false
+    W.you.vx, W.you.backs = -1.4, true
+    W.run(12, function() if inPlan(l[1]) and l[1].st.part.role == "hold" and l[1].st.part.want == "hold" and HN.now() > l[1].st.part.wantAt then held2 = true end end)
+    expect(not held2, "whoever has no weapon goes with both halves, and holds with neither")
+
+    -- the timid
+    HN, l = meetThem(5, 11, { old = false, pe = { nerve = 12, loyalty = 20 } })
+    W.run(14)
+    expect(HN.Back.count.turns <= 3, "strangers without nerve: it comes to nothing much (" .. HN.Back.count.turns .. " turns)")
+    expect(count(l, function(p) return p.st.part ~= nil and HN.Back.plans[W.key] == nil end) == 0, "and nobody is left with half a plan")
+
+    -- far too many
+    HN, l = meetThem(6, 40, { set = function(h) h.Lure.ON = false end })
+    W.run(5)
+    expect(HN.Back.plans[W.key] == nil, "forty: nobody takes turns with that")
+
+    -- you stay: they wait for you, not at the far end of town
+    HN, l = meetThem(7, 9)
+    W.run(6, function() return HN.Back.plans[W.key] ~= nil end)
+    for _, z in ipairs(W.dead) do z.v = 0.75 end -- (slower now: there is time)
+    local far = 0
+    W.run(16, function() for _, p in ipairs(l) do if inPlan(p) then far = math.max(far, W.away(p, W.you)) end end end)
+    expect(far <= HN.Back.LEASH + 4, "you stay where you are: they do not go off without you (" .. math.floor(far) .. " tiles)")
+    expect(HN.Back.count.plans >= 1 and W.heard("fallcome") ~= nil, "they call you")
+
+    -- a wall behind them: another way, or no plan, but no walking into it
+    HN = W.fresh(8)
+    l = {}
+    for i = 1, 4 do l[i] = W.person{ x = 1000.5 - i, y = 1000.5 + HN.mod(i, 2), with = W.you, old = true } end
+    W.befriend()
+    for y = 985, 1016 do G.wall(994, y, 995, y) end
+    W.you.vx, W.you.vy = 1.5, 0 W.run(4) W.you.vx = nil
+    for i = 1, 10 do W.zombie(W.you.x + 9, W.you.y - 5 + i, l[HN.mod(i, 4) + 1]) end
+    W.run(16)
+    expect(W.living() == 4, "a long wall behind them: all of them live")
+    sound(HN)
+
+    -- led by one of them
+    HN = W.fresh(9)
+    W.you.x, W.you.y = 1040, 1060
+    local a = W.person{ x = 1000.5, y = 1000.5, pe = { ambition = 80, nerve = 75 } }
+    l = { a }
+    for i = 1, 3 do l[i + 1] = W.person{ x = 1000.5 - i, y = 1000.5 + HN.mod(i, 2), with = a, old = true } end
+    W.befriend()
+    HN.Walk.go(a.body, a.rec, a.st, 1008, 1000, 0)
+    W.run(4)
+    for i = 1, 9 do W.zombie(a.s.x + 9, a.s.y - 5 + i, l[HN.mod(i, 4) + 1]) end
+    W.run(5, function() return HN.Back.plans[a.id] ~= nil end)
+    expect(HN.Back.plans[a.id] ~= nil, "a survivor in front: the same")
+    W.run(20)
+    expect(W.living() == 4, "all of them live")
+    sound(HN)
+    -- one of them parts with the others in the middle of it
+    HN, l = meetThem(1, 10)
+    W.run(4, function() return HN.Back.plans[W.key] ~= nil end)
+    HN.Party.leave(l[1].rec, "test", true)
+    W.run(1.5)
+    expect(l[1].st.part == nil and (HN.Back.plans[W.key] == nil or HN.Back.plans[W.key].half[l[1].id] == nil), "one parts with you half way: no part in it any more")
+    sound(HN)
+end
+
+---------------------------------------------------------------------------
+-- on the ground
+---------------------------------------------------------------------------
+T.down = function()
+    local HN = W.fresh(1)
+    local l = {}
+    for i = 1, 3 do l[i] = W.person{ x = 1000.5 - i * 2, y = 1000.5, with = W.you, old = true } end
+    W.befriend()
+    W.you.vx, W.you.vy = 1.5, 0 W.run(3) W.you.vx = nil W.run(1)
+    -- alone he lies about two seconds and a half
+    local function down(p) HN.Bump.fall(p.body, p.rec, p.st, "knockback", "falls", "a test") end
+    down(l[3])
+    local t0 = W.time
+    l[1].s.x, l[1].s.y, l[2].s.x, l[2].s.y = l[3].s.x + 9, l[3].s.y, l[3].s.x + 9, l[3].s.y + 2
+    W.you.x = l[3].s.x + 11
+    W.run(8, function() return l[3].st.down == nil end)
+    local alone = W.time - t0
+    W.run(2)
+    down(l[3])
+    l[1].s.x, l[1].s.y = l[3].s.x + 1, l[3].s.y
+    local z = W.zombie(l[3].s.x + 12, l[3].s.y, W.you) -- (one about: HN_Stand looks)
+    t0 = W.time
+    W.run(8, function() return l[3].st.down == nil end)
+    local helped = W.time - t0
+    expect(helped < alone - 0.5 and HN.Stand.count.ups == 1, "a friend beside them: up sooner (" .. math.floor(helped * 10) / 10 .. " s, alone " .. math.floor(alone * 10) / 10 .. ")")
+    expect(W.heard("getup") ~= nil, "with a word")
+    sound(HN)
+    -- one lies there, two on them; and one after somebody who stands, nearer to the friend
+    HN = W.fresh(2)
+    l = {}
+    for i = 1, 3 do l[i] = W.person{ x = 1000.5, y = 1000.5 - i * 2, with = W.you, old = true } end
+    W.befriend()
+    W.you.vx, W.you.vy = 1.5, 0 W.run(3) W.you.vx = nil W.run(1.5)
+    l[1].s.x, l[1].s.y, l[2].s.x, l[2].s.y, l[3].s.x, l[3].s.y = 1000.5, 1000.5, 1005.5, 1000.5, 1000.5, 996.5
+    W.you.x, W.you.y = 1000.5, 998.5
+    down(l[1])
+    local a, b, c = W.zombie(1002, 1002.5, l[1]), W.zombie(999, 1002.6, l[1]), W.zombie(1004.5, 1004.2, W.you)
+    local first = nil
+    W.run(3.5, function() local o = l[2].st.part if o ~= nil and first == nil then first = o end end)
+    expect(first ~= nil and (first.z == a.o or first.z == b.o or first.k == "cover" and first.id == l[1].id), "somebody on the ground comes before somebody on their feet")
+    W.run(14)
+    expect(HN.Store.get(l[1].id) ~= nil, "and lives")
+    sound(HN)
+    -- you, too
+    HN = W.fresh(3)
+    l = {}
+    for i = 1, 2 do l[i] = W.person{ x = 1000.5 - i * 2, y = 1000.5, with = W.you, old = true } end
+    W.befriend()
+    W.you.vx, W.you.vy = 1.5, 0 W.run(3) W.you.vx = nil W.run(1)
+    W.you.x = l[1].s.x + 9.5
+    W.you.down = true
+    W.zombie(W.you.x + 2, W.you.y, W.you)
+    W.run(2)
+    expect(count(l, function(p) return p.st.part ~= nil end) >= 1, "you lie there: they come from further off than they would otherwise")
+    sound(HN)
+end
+
+---------------------------------------------------------------------------
+-- a place to meet
+---------------------------------------------------------------------------
+T.rally = function()
+    local HN = W.fresh(1)
+    local R = HN.Rally
+    local l = {}
+    for i = 1, 3 do l[i] = W.person{ x = 1000.5 - i, y = 1000.5, with = W.you, old = true } end
+    W.befriend()
+    W.you.vx, W.you.vy = 1.5, 0 W.run(3) W.you.vx = nil
+    l[3].s.x = l[3].s.x - 40 -- (too far off to hear it, and told to stay there)
+    HN.Party.stay(l[3].rec, l[3].s.x, l[3].s.y, 0)
+    W.run(20, function() return l[1].rec.party.meet ~= nil end)
+    local p = l[1].rec.party.meet
+    expect(p ~= nil and l[2].rec.party.meet ~= nil and W.heard("meethere") ~= nil, "at a quiet halt somebody says where to meet")
+    expect(R.count.agreed == 1, "once")
+    local far3 = l[3].rec.party.meet
+    expect(far3 == nil, "whoever is out of earshot does not know it")
+    W.run(30)
+    expect(R.count.agreed == 1, "not again at the same place")
+    if p == nil then return end
+    -- one gets lost
+    local a = l[1]
+    a.s.x, a.s.y = 1030.5, 1020.5
+    a.rec.party.lost = HN.Places.now() HN.Goals.news(a.id)
+    a.st.pk, a.st.pd = nil, nil
+    W.you.x, W.you.y = 1048.5, 975.5
+    l[2].s.x, l[2].s.y = 1047.5, 975.5
+    l[3].s.x, l[3].s.y = 1046.5, 975.5
+    a.st.ppl = {}
+    W.run(45, function() return a.st.rally ~= nil end)
+    expect(a.st.rally ~= nil and math.abs(a.s.x - p.x) < 5 and math.abs(a.s.y - p.y) < 5, "lost: they go to the place, and wait there (" .. math.floor(a.s.x) .. "," .. math.floor(a.s.y) .. ")")
+    expect(W.heard("meetwait", a.id) ~= nil, "and say so")
+    W.run(10)
+    expect(math.abs(a.s.x - p.x) < 5, "they stay")
+    -- you come back
+    W.you.x, W.you.y = p.x + 5.5, p.y + 0.5
+    a.s.fwd = { 1, 0 }
+    W.run(12, function() return a.rec.party.lost == nil end)
+    expect(a.rec.party ~= nil and a.rec.party.lost == nil, "you come back there: together again")
+    W.run(2)
+    expect(a.st.goal == nil or a.st.goal.name ~= "regroup", "and nothing is left of the waiting")
+    -- nobody comes
+    a.rec.party.lost = HN.Places.now() HN.Goals.news(a.id)
+    W.you.x, W.you.y = 1048.5, 975.5
+    a.st.pk, a.st.pd = nil, nil
+    W.run(20, function() return a.st.rally ~= nil end)
+    worldHours = worldHours + 6 HN.Goals.news(a.id)
+    W.run(8)
+    expect(a.rec.party == nil or a.rec.party.meet.no ~= nil, "six hours and nobody comes: they give it up")
+    sound(HN)
+    -- a survivor who leads
+    HN = W.fresh(2)
+    W.you.x, W.you.y = 1040, 1055
+    local b = W.person{ x = 1000.5, y = 1000.5, pe = { ambition = 80 } }
+    local c = W.person{ x = 999.5, y = 1000.5, with = b, old = true }
+    W.befriend()
+    HN.Walk.go(b.body, b.rec, b.st, 1006, 1000, 0)
+    W.run(24, function() return b.rec.meet ~= nil end)
+    expect(b.rec.meet ~= nil and c.rec.party.meet ~= nil and b.rec.meet ~= c.rec.party.meet, "a survivor who leads says it too, and both know it, each for themselves")
+    if b.rec.meet ~= nil and c.rec.party.meet ~= nil then
+        c.rec.party.lost = HN.Places.now()
+        b.s.x, b.s.y, c.s.x, c.s.y = 1045.5, 1000.5, 1000.5, 1045.5
+        c.st.ppl, b.st.ppl = {}, {}
+        HN.Goals.news(b.id) HN.Goals.news(c.id)
+        W.run(50, function() return c.rec.party ~= nil and c.rec.party.lost == nil end)
+        expect(c.rec.party ~= nil and c.rec.party.lost == nil, "they lose each other: both go there, and find each other")
+    end
+    sound(HN)
+    -- saved and loaded: nothing that a save can't hold
+    local ok = true
+    local function plain(v) if type(v) == "table" then if H.is_java(v) then ok = false end for _, x in pairs(v) do if type(x) == "table" and not H.is_java(x) then plain(x) elseif H.is_java(x) or type(x) == "function" then ok = false end end end end
+    plain(b.rec) plain(c.rec)
+    expect(ok, "it can be saved")
+end
+
+---------------------------------------------------------------------------
+-- drawing them off
+---------------------------------------------------------------------------
+T.lure = function()
+    local function trap(seed, n, o)
+        local HN, l = meetThem(seed, n, { pe = o.pe, set = o.set, old = o.old })
+        if o.hurt then for _, i in ipairs({ 14, 15 }) do HN.Health.wound(l[4].rec, i, "dw") end HN.Health.setPartHealth(l[4].rec, 14, 20) end
+        return HN, l
+    end
+    local HN, l = trap(1, 24, { pe = { nerve = 85, kindness = 85 } })
+    local L = nil
+    W.run(6, function() for _, x in pairs(HN.Lure.on) do L = x end return L ~= nil end)
+    expect(L ~= nil and W.heard("drawoff") ~= nil, "far too many, and one with a heart and nerve: they draw them off")
+    if L ~= nil then
+        local p = nil
+        for _, q in ipairs(l) do if q.id == L.id then p = q end end
+        local x0, y0, most, mine = p.s.x, p.s.y, 0, 0
+        W.run(30, function()
+            most = math.max(most, math.sqrt(HN.dist2(p.s.x, p.s.y, x0, y0)))
+            local n = 0
+            for _, z in ipairs(W.dead) do if z.target == p then n = n + 1 end end
+            mine = math.max(mine, n)
+            return HN.Lure.on[p.id] == nil
+        end)
+        expect(HN.Lure.count.turned >= 3 and mine > 6, "the dead turn after them (" .. mine .. ", six were theirs to begin with)")
+        expect(most > 15, "away from the others (" .. math.floor(most) .. " tiles)")
+        expect(count(l, function(q) return q.st.part ~= nil and q.st.part.k == "lure" end) <= 1, "one does it, not all of them")
+        W.run(5)
+        expect(p.st.part == nil or p.st.part.k ~= "lure" or HN.Lure.on[p.id] ~= nil, "nothing is left over when it is done")
+    end
+    sound(HN)
+    -- eight, which they could back off from; but one of them can hardly walk
+    HN, l = trap(4, 11, { pe = { nerve = 85, kindness = 85 }, hurt = true })
+    W.you.backs = true
+    W.run(3) W.you.vx = -1.4
+    W.run(12)
+    expect(HN.Lure.count.offers == 1, "one of them can hardly walk: somebody draws them off, though they are not that many (" .. HN.Lure.count.offers .. ")")
+    expect(HN.Back.count.plans >= 1, "and the others back off meanwhile")
+    sound(HN)
+    HN, l = trap(2, 24, { pe = { nerve = 30, kindness = 30, loyalty = 30 }, old = false })
+    W.run(8)
+    expect(HN.Lure.count.offers == 0, "ordinary shaky people do not")
+    HN, l = trap(3, 3, { pe = { nerve = 85, kindness = 85 } })
+    W.run(8)
+    expect(HN.Lure.count.offers == 0, "nor does anybody for three of them")
+    -- not off a player: the game runs that chase
+    local z = W.zombie(1005, 1005, W.you)
+    z.o:setTarget(W.player)
+    expect(HN.Chase.turn(z.o, l[1].rec, HN.now(), 1, 1, 0) == false and z.s.target == W.player, "one that is after you stays after you")
+    sound(HN)
+end
+
+---------------------------------------------------------------------------
+-- the one-press tests themselves (HN_SquadTest.lua), run here as in the game
+---------------------------------------------------------------------------
+local function press(what, n, seconds)
+    local HN = W.fresh(3)
+    IsoDirections = { S = "S" }
+    package.loaded["TimedActions/WalkToTimedAction"], package.loaded["HumanNature/HN_PeopleTest"], package.loaded["HumanNature/HN_SquadTest"] = true, nil, nil
+    local to = nil
+    ISTimedActionQueue = { clear = function() to = nil W.you.vx = nil end, add = function(a) to = a end }
+    ISWalkToTimedAction = { new = function(_, _, sq) return { sq:getX() + 0.5, sq:getY() + 0.5 } end }
+    local answer = nil
+    local say = HN.RT.say
+    HN.RT.say = function(p, text) if string.find(text, "PASS") or string.find(text, "FAIL") or string.find(text, "NOT RUN") then answer = text end return say(p, text) end
+    HN.RT.edgeDist = function() return 60 end
+    dofile(G.LUA .. "/client/HumanNature/HN_PeopleTest.lua")
+    package.loaded["HumanNature/HN_PeopleTest"] = true
+    dofile(G.LUA .. "/client/HumanNature/HN_SquadTest.lua")
+    local newPerson, make = HN.RT.newPerson, createZombie
+    HN.RT.newPerson = function(sq) -- (theirs are ours to walk, too)
+        local rec, body = newPerson(sq)
+        if body ~= nil then
+            W.folk[#W.folk + 1] = { id = rec.id, rec = rec, body = body, st = HN.RT.walkState(rec.id), s = G.st(body) }
+            rec.pe = rec.pe or {}
+            HN.Pressure.make(rec, function() return 0.5 end)
+        end
+        return rec, body
+    end
+    HN.SquadTest.go(W.player, what, n)
+    local mk = 0
+    createZombie = function(x, y, z)
+        local o = make(x + 0.5, y + 0.5, z)
+        local s = G.st(o)
+        s.health = 1.5
+        W.dead[#W.dead + 1] = { o = o, s = s }
+        s.spotted = true
+        rawget(o, "__methods")
+        return o
+    end
+    W.run(seconds, function()
+        for _, z in ipairs(W.dead) do
+            if z.target == nil and z.s.target == W.player then z.target = W.you end
+            local id = HN.Chase.chasing(z.o)
+            if z.target == nil and id ~= nil then for _, p in ipairs(W.folk) do if p.id == id then z.target = p end end end
+        end
+        if to ~= nil then
+            local dx, dy = to[1] - W.you.x, to[2] - W.you.y
+            local d = math.sqrt(dx * dx + dy * dy)
+            if d < 0.4 then to, W.you.vx = nil, nil else W.you.vx, W.you.vy = dx / d * 2, dy / d * 2 end
+        end
+        return answer ~= nil
+    end)
+    createZombie, HN.RT.newPerson, HN.RT.say = make, newPerson, say
+    return answer, HN
+end
+T.buttons = function()
+    for _, b in ipairs({ { "back", 4, 90 }, { "up", 3, 60 }, { "meet", 3, 150 }, { "lure", 4, 110 } }) do
+        local a, HN = press(b[1], b[2], b[3])
+        if os.getenv("SHOW") == b[1] then for _, x in ipairs(H.log) do io.stderr:write(string.sub(x, 1, 200), "\n") end end
+        expect(a ~= nil and string.find(a, "PASS") ~= nil, "the button \"" .. b[1] .. "\": " .. tostring(a))
+        expect(HN.RT.talkTesting == nil and #G.zombieList == 0 or a == nil, "(and it clears up after itself: " .. #G.zombieList .. " bodies left)")
+        sound(HN)
+    end
+end
+
+---------------------------------------------------------------------------
+for _, k in ipairs({ "back", "down", "rally", "lure", "buttons" }) do
+    if next(only) == nil or only[k] then
+        local ok, err = pcall(T[k])
+        expect(ok, "section " .. k .. " ran to the end (" .. tostring(err) .. ")")
+    end
+end
+H.done()

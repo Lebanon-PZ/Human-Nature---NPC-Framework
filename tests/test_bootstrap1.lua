@@ -1125,6 +1125,7 @@ local function startSession()
     package.loaded["HumanNature/HN_Tend"] = nil -- (v0.2.112: treating somebody else)
     package.loaded["HumanNature/HN_Party"] = nil -- (v0.2.113: together)
     package.loaded["HumanNature/HN_Pace"], package.loaded["HumanNature/HN_Turns"], package.loaded["HumanNature/HN_Form"], package.loaded["HumanNature/HN_Left"], package.loaded["HumanNature/HN_Way"], package.loaded["HumanNature/HN_Order"], package.loaded["HumanNature/HN_Ask"], package.loaded["HumanNature/HN_Role"], package.loaded["HumanNature/HN_Scout"], package.loaded["HumanNature/HN_Flank"], package.loaded["HumanNature/HN_Stand"] = nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil -- (v0.3.2: keeping pace; doors; v0.3.3: shapes)
+    for _, m in ipairs({ "Back", "Rally", "Lure", "Cover", "Skirmish", "Read", "Band" }) do package.loaded["HumanNature/HN_" .. m] = nil end -- (tactics-plan.md T6 on: tests/test_squads.lua)
     package.loaded["HumanNature/HN_Feud"] = nil -- (v0.2.114: falling out)
     package.loaded["HumanNature/HN_House"] = nil -- (v0.2.115: sharing a home)
     package.loaded["HumanNature/HN_Chat"] = nil -- (v0.2.116: talking to each other)
@@ -1169,6 +1170,7 @@ local function startSession()
     if HumanNature.RT ~= nil then HumanNature.RT.FIRST_MS = 0 end -- (v0.3.3: section 148 has the first sweeps)
     if HumanNature.Way ~= nil then HumanNature.Way.ON = false end -- (v0.3.3: section 149 has it)
     if HumanNature.Form ~= nil then HumanNature.Form.ON = false end -- (v0.3.3: section 147 has it)
+    for _, m in ipairs({ "Back", "Rally", "Lure", "Cover", "Skirmish", "Read", "Band" }) do if HumanNature[m] ~= nil then HumanNature[m].ON = false end end -- (T6 on: tests/test_squads.lua has them)
     if HumanNature.Mood ~= nil then HumanNature.Mood.ON = false end -- (v0.2.121: the same)
     if HumanNature.FarFolk ~= nil then HumanNature.FarFolk.ON = false end -- (v0.2.122: the same)
     if HumanNature.WalkUp ~= nil then HumanNature.WalkUp.ON = false end -- (v0.2.119: the same)
@@ -35812,6 +35814,7 @@ local function section153()
     B.setPace = function() end
     local you = { x = 39000.5, y = 39000.5, runs = false, moves = false }
     local player = H.java("IsoPlayer", { getX = function() return you.x end, getY = function() return you.y end, getZ = function() return 0 end, isDead = function() return false end, getUsername = function() return "" end, isAsleep = function() return false end,
+        isOnFloor = function() return false end, isKnockedDown = function() return false end,
         isPlayerMoving = function() return you.moves end, isSprinting = function() return false end, isRunning = function() return you.runs end, isSneaking = function() return false end, getDotWithForwardDirection = function() return 1 end,
         getForwardDirectionX = function() return 1 end, getForwardDirectionY = function() return 0 end, getVehicle = function() return nil end, getCurrentSquare = function() return square(math.floor(you.x), math.floor(you.y), 0) end })
     getSpecificPlayer = function() return player end
@@ -36175,6 +36178,7 @@ local function section154()
     B.setPace = function() end
     local you = { x = 39000.5, y = 39000.5, runs = false, moves = false }
     local player = H.java("IsoPlayer", { getX = function() return you.x end, getY = function() return you.y end, getZ = function() return 0 end, isDead = function() return false end, getUsername = function() return "" end, isAsleep = function() return false end,
+        isOnFloor = function() return false end, isKnockedDown = function() return false end,
         isPlayerMoving = function() return you.moves end, isSprinting = function() return false end, isRunning = function() return you.runs end, isSneaking = function() return false end, getDotWithForwardDirection = function() return 1 end,
         getForwardDirectionX = function() return 1 end, getForwardDirectionY = function() return 0 end, getVehicle = function() return nil end, getCurrentSquare = function() return square(math.floor(you.x), math.floor(you.y), 0) end })
     getSpecificPlayer = function() return player end
@@ -36495,6 +36499,7 @@ local function section155()
     B.setPace = function() end
     local you = { x = 39000.5, y = 39000.5, runs = false, moves = false }
     local player = H.java("IsoPlayer", { getX = function() return you.x end, getY = function() return you.y end, getZ = function() return 0 end, isDead = function() return false end, getUsername = function() return "" end, isAsleep = function() return false end,
+        isOnFloor = function() return false end, isKnockedDown = function() return false end,
         isPlayerMoving = function() return you.moves end, isSprinting = function() return false end, isRunning = function() return you.runs end, isSneaking = function() return false end, getDotWithForwardDirection = function() return 1 end,
         getForwardDirectionX = function() return 1 end, getForwardDirectionY = function() return 0 end, getVehicle = function() return nil end, getCurrentSquare = function() return square(math.floor(you.x), math.floor(you.y), 0) end })
     getSpecificPlayer = function() return player end

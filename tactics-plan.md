@@ -286,7 +286,7 @@ Each stage ends with a test button, and with the Stress test in a form that suit
 | T3 | **Saying and hearing** | **Built** (v0.3.4). Orders as messages: range, noise, signs, delay, missed, passed on, refused. The "been through together" number | Voice and signs |
 | T4 | **Roles** | **Built** (v0.3.6). Who goes first, who stays back, who carries, who takes over | T2, T3 |
 | T5 | **Against zombies, standing** | **Built** (v0.3.7). Sharing them out; holding a doorway; swapping out; covering the busy one; quiet first | T4 |
-| T6 | **Against zombies, moving** | Backing off in turns; pulling them away; getting someone up; shutting it behind; a meeting place and regrouping | T5 |
+| T6 | **Against zombies, moving** | **Built on the desk** (2026-12-25), not yet run in the game. Backing off in turns; pulling them away; getting someone up; shutting it behind; a meeting place and regrouping | T5 |
 | T7 | **Against people** | Cover; keep their heads down and go round; ambush; surround; break away | Survivor against survivor |
 | T8 | **Reading and answering** | The table in section 9, one row at a time, each with a test where one side does it and the other must notice | T7 |
 | T9 | **Several squads** | Aims handed down; squads with jobs; messages late and lost; splitting, joining, taking over | T4, and groups big enough |
@@ -402,6 +402,18 @@ Every number is at the top of its file, Joe's to change. Test: "Walk-together te
 - **Covering** is for a reload or a wound being seen to, not for a pump worked after a shot; they stand beside, not in the line of fire.
 - **Quiet first:** a gun has to be worth up to three zombies more while hand weapons near by will do. "Shoot" on the wheel lifts it, and so does having no way out.
 - Test: "Hold test", Routes page. Harness section 153.
+
+**T6 as built (night of 2026-12-25; `HN_Back.lua`, `HN_Rally.lua`, `HN_Lure.lua`, and in `HN_Stand.lua`).** Built and measured on the desk, in a small world where people and zombies really walk (`tests/squad_world.lua`); not yet run in the game. The choices are mine where the plan was open (numbers at the top of each file, Joe's to change):
+
+- **Backing off in turns.** Whoever has had enough first calls it, instead of running off alone; or the one in front, when it is plainly more than they can stand. One half goes some six tiles back, past the others; the other half holds with weapons up; then they change over. First go the winded, the hurt and the empty-handed. In ten fights each against nine and twelve zombies, with and without: they end up 10 tiles from their middle where it was 21 to 30, with well under half the wounds. They kill fewer: they are leaving.
+- **Each still decides.** At the end of their nerve somebody runs, the others see it, and with fewer than two left there is no turn to take. Against more than two and a half times what they can stand nobody tries.
+- **You.** You run: so do they. You stay: they wait for you some way off and call you.
+- **Getting somebody up.** Somebody on the ground comes before anybody on their feet, from further off and against more. A friend beside them, with nothing near: they are on their feet sooner. You on the ground count as well.
+- **A place to meet.** Said at a quiet halt ("if we get split up, we meet back here"); a new one 45 tiles on. Only who hears it knows it. Whoever has lost the others goes there and waits up to five hours; a survivor who leads goes too, and waits longer for those they care for.
+- **Drawing them off.** Far too many, no way back, or somebody who can hardly walk: one with nerve, a kind heart, breath and good legs may offer. They shout, the zombies that are nearer to them turn, and they lead them about 35 tiles away. Nobody can be told to. There is no slice for it on the wheel: that is full, and Joe's.
+- **Doors.** Backing off through a door, the last one through shuts it.
+- **Not built:** somebody left on the wrong side of a door on purpose; the place agreed on shown on your map.
+- Tests: "Back-off test", "Get-up test", "Meeting-place test", "Draw-off test", Routes page. Harness: `lua5.1 tests/test_squads.lua`.
 
 **Asked for by Joe on 2026-12-24, next after T5, each its own version:**
 

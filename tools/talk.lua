@@ -9,7 +9,7 @@
 
 local T = {}
 T.ROOT = "Contents/mods/HumanNature/common/media/lua"
-T.FILES = { "ui", "said", "gab", "aid", "road", "roof", "trade", "radio",
+T.FILES = { "ui", "said", "gab", "aid", "road", "roof", "trade", "radio", "squads",
     "flow", "round1/said", "round1/meeting", "round1/now", "round1/light", "round1/asking", "round2/help", "round2/deals", "round2/hard", "round2/telling", "round2/youthem", "round3/together", "round3/home", "round3/before", "round3/feelings", "round3/people" }
 -- (v0.2.120) Written in eight voices: the three rounds. In three, said by the nearest: the rest (Thread.NEAR).
 
