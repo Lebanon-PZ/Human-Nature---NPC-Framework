@@ -440,6 +440,12 @@ Sound.cough = function(body, rec, st, now)
     Sound.coughNow(body, rec, st, now, kind)
 end
 
+-- The air out of doors, as last read.
+function Weather.outside()
+    if Weather.test ~= nil then return Weather.test.air end
+    return sky.air
+end
+
 -- Not a day for going out.
 function Weather.putOff(rec, st)
     if not Weather.ON or rec.wx == nil then return 0 end

@@ -7491,3 +7491,24 @@ x.at = now
 **What went wrong.** My first check for "frost kills" failed because the person was already dead: six hours was too long, and dying is only told once. The code was right and the test was wrong. When a check fails, ask both.
 
 **Try it.** In `HN_Weather.lua` set `Weather.RAIN = 90` and make it rain: everybody runs indoors at the first drops.
+
+## Weather and food 2. Wrapping a function you did not write
+
+**What we built.** On cold days survivors look for jackets, jumpers, hats and gloves, and put them on where you can see it. Too warm, they come off again.
+
+**The idea: keep the old one and call it.** `Look.dress` puts the first clothes on a new body. We want one more thing to happen after it, without touching that file:
+
+```lua
+local lookDress = Look.dress
+Look.dress = function(body, rec, isNew)
+    local ok = lookDress(body, rec, isNew)
+    -- ours goes here
+    return ok
+end
+```
+
+The old function is kept in a local, the name now points at ours, and ours calls the old one and hands its answer on. Everybody who calls `Look.dress` gets both, and nobody had to be told.
+
+**What went wrong.** The population test dresses a body that belongs to nobody, just to see it work. It has no `id`, and `shownOn[rec.id] = nil` with a nil id is an error. None of my own checks found it, the old ones did. When you wrap a function you take on ALL its callers, also those you do not know. Look for them first.
+
+**Try it.** In `HN_Dress.lua` set `Dress.FINE = 30`: they dress for winter in July.
