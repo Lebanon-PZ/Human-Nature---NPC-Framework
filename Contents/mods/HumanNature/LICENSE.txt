@@ -1,0 +1,53 @@
+Human Nature
+Copyright (c) 2026 Lebanon. All rights reserved.
+
+This applies to everything in this repository and in the mod: code, text,
+dialogue, pictures, sounds, animations, designs, plans and notes, in every
+version, past and future.
+
+WHAT YOU MAY DO
+
+  - Play the mod, for yourself, as you got it from its author's own pages.
+  - Read what is published here.
+
+Nothing else is allowed.
+
+WHAT YOU MAY NOT DO without written permission from the author, given first:
+
+  - Copy any part of it into another mod, program, website or project,
+    whether changed or not, whether credited or not.
+  - Change it, translate it, port it, or make anything based on it, and
+    give that to others.
+  - Upload it again anywhere, in whole or in part: not to the Steam Workshop,
+    not to another mod site, not in a mod pack, a collection of files, a
+    server's download or an archive.
+  - Sell it, rent it, take money or donations for it, or put it behind a
+    payment.
+  - Use any part of it to train, test or feed an AI system or a data set.
+  - Remove or change this notice, or say or suggest that you made it.
+
+Permission counts only when the author gives it in writing, for a named person
+and a named use. It covers that use and nothing more, and the author can take
+it back. No answer means no. That somebody else has copied it is no permission.
+
+Downloading or using any part of this means that you accept these terms. If you
+break them, whatever you were allowed to do ends at once, and every copy you
+hold has to be deleted.
+
+WHAT THIS DOES NOT TOUCH
+
+  - Project Zomboid, its code, files and names belong to The Indie Stone. Their
+    terms for the game and for mods apply as well, and come before this where
+    the two differ.
+  - What belongs to other people stays theirs.
+  - The rights that the law gives everybody, and those that a site gives its
+    users by its own terms (such as viewing and forking a public repository
+    within GitHub), are what they are. They allow nothing beyond that.
+
+NO PROMISES
+
+It is given as it is, with no promise of any kind that it works, is fit for
+anything, or keeps working. As far as the law allows, the author is not liable
+for anything that comes of using it.
+
+To ask for permission, open an issue on this repository.

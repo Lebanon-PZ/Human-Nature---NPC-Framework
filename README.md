@@ -424,3 +424,7 @@ Versions restarted at 0.1 on 2026-12-16; the v0.1.x numbers in the notes below t
 - A door or window that won't open is logged once with the reason and not tried again on that walk. Route choice skips locked exterior doors (many front doors are locked).
 - Multiplayer: NPCs are off. What the code shows about MP is in REFERENCE-NOTES.md (the old Test C, removed in v0.1.108).
 - If the game crashes before saving, the engine may keep the body as a plain zombie. On the next load the mod removes a zombie with the same outfit within 12 tiles of the record before rebuilding.
+
+## Licence
+
+Copyright (c) 2026 Lebanon. All rights reserved. You may play the mod and read what is published here. Copying, changing, uploading again or reusing any part of it, in any form, needs written permission first. The full terms are in `LICENSE.txt`.
