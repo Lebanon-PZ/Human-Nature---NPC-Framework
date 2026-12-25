@@ -8,8 +8,8 @@
 --    knows of what nobody saw, and after a day it is old news.
 --  * Who can (Cull.fit): something to hit with in their hands, sound, rested, not hungry or ill.
 --    Who wants to (Cull.will): nerve for it, caution against it, the weather, and a blur (HN_Grey).
---  * How many they dare (Cull.force): what each can carry in a fight (HN_Pressure), with room to spare
---    (Cull.SPARE). One is enough: they go alone. Else they ask the others at home, the best
+--  * How many they dare (Cull.force): what each can carry in a fight (HN_Pressure), and somewhat more, for
+--    out there they meet them one by one (Cull.SPREAD); never so many near them at once (Cull.ATONCE). One is enough: they go alone. Else they ask the others at home, the best
 --    first, until it is enough. Not enough with all of them: nobody goes.
 --  * Out there: first where they were seen, then round the house. Each takes the nearest that no
 --    other of them has. The fight is the one they have always had: the zombie is given to them the way
@@ -60,7 +60,8 @@ Cull.SCORE = { 13, 2, 23 } -- the first, each more, at most: all under Peckish (
 Cull.CALLED = 27           -- asked along by somebody of the house
 Cull.DAY = { 7, 19 }
 Cull.HP, Cull.HP_OUT = 75, 60 -- to set out; to go on
-Cull.SPARE = 0.7           -- of what they can carry in a fight: so much they go out for
+Cull.SPREAD = 1.4          -- times what they can carry in a fight: so many they go out for ...
+Cull.ATONCE = 1.2          -- ... and so many near them at one time, before they turn back
 Cull.WILL = { 5, 0.3, 0.2 } -- an ordinary person; each point of nerve; each of caution against it
 Cull.GREY = 5
 Cull.SEE = 18              -- one further off than this they leave till they are nearer
@@ -70,6 +71,7 @@ Cull.LAST_MS = 480000      -- an outing at the most
 Cull.REST_MIN = 180
 Cull.SAFER = 0.5           -- far away: what is left of the danger at home, for a day
 Cull.land, Cull.out = {}, {}
+Cull.skip = {}             -- zombie -> game minute until which nobody goes for it (they could not get at it)
 Cull.count = { out = 0, killed = 0, clear = 0, many = 0, paper = 0 }
 
 local floor = math.floor
@@ -85,6 +87,7 @@ local function roll() return ZombRand(10000) / 10000 end
 
 -- True once they are within r tiles of the middle of (x, y), nil on the way, false when they can't get there.
 function Cull.to(body, rec, st, g, x, y, z, r)
+    r = math.max(r, Goals.ARRIVE + 0.1) -- (nearer than that no walk is given)
     if g.legX ~= x or g.legY ~= y or g.legZ ~= z then
         g.legX, g.legY, g.legZ, g.tries = x, y, z, 0
         Goals.go(body, rec, st, g, x, y, z)
@@ -125,7 +128,7 @@ function Cull.see(rec, st, body, now)
     local x, y, count, bx, by, bd = body:getX(), body:getY(), 0, nil, nil, nil
     for i = 1, n or 0 do
         local d = HN.dist2(zx[i], zy[i], h.x, h.y)
-        if zz[i] == 0 and d <= Cull.R * Cull.R and not zo[i]:isDead() and Flee.knows(st, now, zx[i], zy[i], HN.dist2(x, y, zx[i], zy[i]), Flee.MEMORY_MS) then
+        if zz[i] == 0 and d <= Cull.R * Cull.R and not zo[i]:isDead() and Cull.skip[zo[i]] == nil and Flee.knows(st, now, zx[i], zy[i], HN.dist2(x, y, zx[i], zy[i]), Flee.MEMORY_MS) then
             count = count + 1
             if bd == nil or d < bd then bx, by, bd = zx[i], zy[i], d end
         end
@@ -138,7 +141,7 @@ function Cull.notice(rec, st, body, now)
     local b, min = rec.home.b, Places.now()
     local l = Cull.land[b]
     if l == nil or min - l.at > Cull.OLD then l = { n = 0, who = {} } Cull.land[b] = l end
-    if n >= l.n or min - l.at > 60 then l.n, l.x, l.y = n, floor(x), floor(y) end
+    if n >= l.n or min - l.nAt > 60 then l.n, l.x, l.y, l.nAt = n, floor(x), floor(y), min end
     l.at = min
     for _, p in ipairs(Cull.household(b)) do
         local id = p.rec.id
@@ -163,17 +166,18 @@ function Cull.will(rec, st, now)
     return Grey.over(rec, st, "cull", v, Cull.GREY, now)
 end
 -- How many of the dead they would go out for.
-function Cull.force(rec, body) return Pressure.carries(rec, body) * Cull.SPARE * Health.overall(rec) / 100 end
+function Cull.force(rec, body) return Pressure.carries(rec, body) * Health.overall(rec) / 100 end
 
 local function day() local h = HN.hourOfDay() return h >= Cull.DAY[1] and h < Cull.DAY[2] end
-local function away(rec) return rec.party ~= nil and rec.party.lost == nil end
+-- (goes with somebody, or leads others: HN_Stand has their fights)
+local function away(rec) return rec.party ~= nil and rec.party.lost == nil or #(HN.Party.of(rec.id) or {}) > 0 end
 
 function Cull.score(rec, st, nowMin, x, y)
     if not Cull.ON or st == nil or rec.home == nil then return 0 end
     local o = Cull.out[rec.home.b]
-    if o ~= nil then return o.ids[rec.id] and not o.over and Cull.CALLED or 0 end
+    if o ~= nil then return o.ids[rec.id] and Cull.CALLED or 0 end
     local l = Cull.land[rec.home.b]
-    if l == nil or not l.who[rec.id] or nowMin - l.at > Cull.OLD or not day() or away(rec) or not atHome(rec, x, y, Cull.R + 15) then return 0 end
+    if l == nil or not l.who[rec.id] or l.till ~= nil and nowMin < l.till or nowMin - l.at > Cull.OLD or not day() or away(rec) or not atHome(rec, x, y, Cull.R + 15) then return 0 end
     if rec.gNo ~= nil and rec.gNo.cull ~= nil and nowMin < rec.gNo.cull then return 0 end
     local body = HN.RT.bodies[rec.id]
     if body == nil or not Cull.fit(rec, st, body) or not Cull.will(rec, st, HN.now()) then return 0 end
@@ -187,6 +191,7 @@ end
 -- Who goes: { ids, list }, or nil when they are not enough.
 function Cull.gather(rec, body, st, n, now)
     local ids, list, sum = { [rec.id] = true }, { rec.id }, Cull.force(rec, body)
+    n = n / Cull.SPREAD
     if sum >= n then return ids, list end
     local more = {}
     for _, p in ipairs(Cull.household(rec.home.b)) do
@@ -218,10 +223,16 @@ function Cull.finish(b, why, clear)
     Cull.out[b] = nil
     for i = 1, #o.list do
         local r, st = Store.get(o.list[i]), HN.RT.walk[o.list[i]]
-        if r ~= nil then rest(r, clear and Cull.REST_MIN / 3 or Cull.REST_MIN) Goals.news(r.id) end
         if st ~= nil and st.part ~= nil and st.part.cull then st.part = nil end
+        local body = HN.RT.bodies[o.list[i]]
+        if r ~= nil then
+            if body ~= nil and st ~= nil and st.goal ~= nil and st.goal.name == "cull" and r.goalX ~= nil and not Goals.urgent(st) then HN.Walk.halt(body, r) end
+            rest(r, clear and Cull.REST_MIN / 3 or Cull.REST_MIN)
+            Goals.news(r.id)
+        end
     end
-    if clear then Cull.land[b] = nil Cull.count.clear = Cull.count.clear + 1 end
+    if clear then Cull.land[b] = nil Cull.count.clear = Cull.count.clear + 1
+    elseif Cull.land[b] ~= nil then Cull.land[b].till = Places.now() + Cull.REST_MIN end -- (nor do the others go out after them one by one)
     HN.log("the round " .. (o.name or "") .. " led is over: " .. why .. " (" .. o.killed .. " killed)")
 end
 
@@ -234,8 +245,8 @@ function Cull.target(rec, body, st, o, now)
         local q, d = zo[i], HN.dist2(x, y, zx[i], zy[i])
         if zz[i] == 0 and d <= Cull.SEE * Cull.SEE and not q:isDead() and q:getCurrentSquare() ~= nil and Flee.knows(st, now, zx[i], zy[i], d, Flee.MEMORY_MS) then
             if d <= 144 then near = near + 1 end
-            local has = o.claim[q]
-            if HN.dist2(zx[i], zy[i], h.x, h.y) <= (Cull.R + 6) * (Cull.R + 6) and (has == nil or has == rec.id) and (o.no[q] == nil or now > o.no[q]) and (bestD == nil or d < bestD) then best, bestD = q, d end
+            local has = Cull.skip[q] ~= nil and "nobody" or o.claim[q]
+            if HN.dist2(zx[i], zy[i], h.x, h.y) <= (Cull.R + 6) * (Cull.R + 6) and (has == nil or has == rec.id) and (bestD == nil or d < bestD) then best, bestD = q, d end
         end
     end
     return best, near
@@ -262,24 +273,25 @@ function Cull.own(body, rec, st, g, now)
         if ids == nil then
             Cull.count.many = Cull.count.many + 1
             rest(rec, Cull.REST_MIN)
+            l.till = Places.now() + Cull.REST_MIN
             say(rec, body, st, "cullmany")
             return name(rec) .. " stays in: " .. l.n .. " of the dead about, too many for those who are here"
         end
-        o = { ids = ids, list = list, left = {}, claim = {}, no = {}, at = now, i = 1, killed = 0, lead = rec.id, name = name(rec), n = l.n, points = points(rec, l) }
+        o = { ids = ids, list = list, left = {}, claim = {}, at = now, i = 1, killed = 0, lead = rec.id, name = name(rec), n = l.n, points = points(rec, l) }
         Cull.out[b] = o
         Cull.count.out = Cull.count.out + 1
         for i = 1, #list do if list[i] ~= rec.id then Goals.news(list[i]) end end
         say(rec, body, st, #list > 1 and "cullus" or "cullgo")
         HN.log(name(rec) .. " goes out for the dead near home (" .. l.n .. " seen, " .. #list .. " go)")
     end
-    g.out = true
+    g.out, o.left[rec.id] = true, nil
     if not day() then Cull.finish(b, "it is getting dark") return name(rec) .. " comes in for the night" end
     if now - o.at > Cull.LAST_MS then Cull.finish(b, "they have been at it long enough") return name(rec) .. " comes back from the round" end
     if not Cull.fit(rec, st, body, true) then Cull.finish(b, name(rec) .. " has had enough") return name(rec) .. " can't go on, and comes back" end
     local z, near = Cull.target(rec, body, st, o, now)
     local force, mates = 0, members(o)
     for i = 1, #mates do force = force + Cull.force(mates[i].rec, mates[i].body) end
-    if near > force / Cull.SPARE then Cull.finish(b, "more of them than they came for") return name(rec) .. " turns back: too many" end
+    if near > force * Cull.ATONCE then Cull.finish(b, "more of them than they came for") return name(rec) .. " turns back: too many" end
     if z ~= nil then
         o.claim[z] = rec.id
         st.part = { k = "mates", z = z, seen = now, at = now, cull = true }
@@ -303,6 +315,7 @@ function Cull.own(body, rec, st, g, now)
     local p = o.points[o.i]
     if p == nil then
         for i = 1, #mates do if mates[i].st.part ~= nil then return nil end end -- (one of them is at it yet)
+        if o.left0 then Cull.finish(b, "all but one they could not get at", true) return name(rec) .. " has been round" end
         say(rec, body, st, "culldone")
         Cull.finish(b, "the land is clear", true)
         return name(rec) .. " has been round: nothing left"
@@ -336,9 +349,11 @@ Order.guns = function(rec, st) if Cull.at(rec) ~= nil then return "no" end retur
 local leave = Flee.leaveHook
 Flee.leaveHook = function(body, rec, st, now, radius, standing)
     local o = Cull.at(rec)
-    if o ~= nil and st.part == nil and not st.fleeing and not st.stand and Cull.fit(rec, st, body, true) then
+    if o ~= nil and (st.part == nil or st.part.cull) and not st.fleeing and not st.stand and Cull.fit(rec, st, body, true) then
         local _, near = Cull.target(rec, body, st, o, now)
-        if near <= Cull.force(rec, body) / Cull.SPARE * #members(o) then return Fight.STAND_RADIUS end
+        local force = 0
+        for _, m in ipairs(members(o)) do force = force + Cull.force(m.rec, m.body) end
+        if near <= force * Cull.ATONCE then return Fight.STAND_RADIUS end
     end
     return leave(body, rec, st, now, radius, standing)
 end
@@ -346,7 +361,10 @@ end
 -- Once a game second (HN_Runtime).
 function Cull.step(now)
     if not Cull.ON then return end
-    for b, o in pairs(Cull.out) do
+    local houses = {}
+    for b in pairs(Cull.out) do houses[#houses + 1] = b end
+    for h = 1, #houses do
+        local b, o = houses[h], Cull.out[houses[h]]
         local any = false
         for i = 1, #o.list do
             local id = o.list[i]
@@ -356,22 +374,28 @@ function Cull.step(now)
                 local p = st.part
                 if p ~= nil and p.cull then
                     local z = p.z
-                    if z:isDead() or z:getCurrentSquare() == nil then
-                        if z:isDead() then o.killed = o.killed + 1 Cull.count.killed = Cull.count.killed + 1 end
-                        o.claim[z] = nil
-                        HN.Stand.release(id, st)
-                    elseif now - p.at > Cull.EACH_MS then
-                        o.claim[z], o.no[z] = nil, now + 60000 -- (they can't get at it)
+                    if z:isDead() or z:getCurrentSquare() == nil then HN.Stand.release(id, st)
+                    elseif now - p.at > Cull.EACH_MS or floor(z:getZ()) ~= 0 then
+                        Cull.skip[z], o.left0 = Places.now() + Cull.OLD, true -- (they can't get at it)
                         HN.Stand.release(id, st)
                     else p.seen = now end
-                elseif st.partNo ~= nil and now < st.partNo or st.fleeing then o.broken = r end
+                elseif st.fleeing then o.broken = r end
                 -- (somebody who has something more pressing: the others go on)
                 if st.goal ~= nil and st.goal.name ~= "cull" and st.part == nil and now - o.at > 20000 then o.left[id] = true end
                 if not o.left[id] then any = true end
             end
         end
+        for z in pairs(o.claim) do
+            if z:isDead() then o.killed, Cull.count.killed, o.dead = o.killed + 1, Cull.count.killed + 1, z break end
+        end
+        if o.dead ~= nil then o.claim[o.dead], o.dead = nil, nil end
         if o.broken ~= nil then Cull.finish(b, name(o.broken) .. " had to run") elseif not any or now - o.at > Cull.LAST_MS + 60000 then Cull.finish(b, "nobody is out there any more") end
-        break -- (the table may have changed: the next one a second later)
+    end
+    if Cull.skipAt == nil or now - Cull.skipAt > 60000 or now < Cull.skipAt then
+        Cull.skipAt = now
+        local keep, min = {}, Places.now()
+        for z, t in pairs(Cull.skip) do if min < t and not z:isDead() and z:getCurrentSquare() ~= nil then keep[z] = t end end
+        Cull.skip = keep
     end
     for id, body in pairs(HN.RT.bodies) do
         local r, st = Store.get(id), HN.RT.walk[id]
@@ -381,7 +405,7 @@ function Cull.step(now)
         end
     end
 end
-function Cull.reset() Cull.land, Cull.out = {}, {} end
+function Cull.reset() Cull.land, Cull.out, Cull.skip = {}, {}, {} end
 
 ---------------------------------------------------------------------------
 -- Far away: once a day, at ten in the morning
@@ -408,7 +432,7 @@ function Cull.paper(id)
             go[#go + 1], might = list[i], might + Happen.might(list[i])
         end
     end
-    if #go == 0 or n * Happen.EACH > might * Cull.SPARE then return nil end
+    if #go == 0 or n * Happen.EACH > might * 0.7 then return nil end
     Cull.count.paper = Cull.count.paper + 1
     local who = go[1 + floor(roll() * #go)]
     if roll() < 0.25 * n * Happen.EACH / might then

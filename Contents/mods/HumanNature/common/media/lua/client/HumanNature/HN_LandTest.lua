@@ -136,6 +136,15 @@ function LT.bury(player)
                 if g1 == nil or g2 == nil then return "FAIL: the grave is not there" end
                 if g1:getModData()["corpses"] ~= 1 or not ISEmptyGraves.isGraveFilledIn(g1) or not ISEmptyGraves.isGraveFilledIn(g2) then return "FAIL: the grave is empty or open" end
                 if not held then return "FAIL: the body was never carried" end
+                for dx = -25, 25 do
+                    for dy = -25, 25 do
+                        local s = getCell():getGridSquare(c.x + dx, c.y + dy, 0)
+                        local l = s ~= nil and s:getDeadBodys() or nil
+                        for i = 0, l ~= nil and l:size() - 1 or -1 do
+                            if l:get(i):hasModData() and l:get(i):getModData().HNDead == did then return "FAIL: their body still lies at " .. s:getX() .. "," .. s:getY() end
+                        end
+                    end
+                end
                 if HN.Auto ~= nil and HN.Auto.run ~= nil then getCore():TakeFullScreenshot("HN_grave.png") end
                 return "PASS: " .. dn .. " lies in a grave at " .. g.x .. "," .. g.y .. " (" .. math.floor((HN.now() - c.start) / 1000) .. " s)"
             end

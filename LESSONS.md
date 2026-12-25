@@ -8153,3 +8153,20 @@ e.full   -- it is filled in
 Each second the same questions are asked from the top: is there a grave? Is the body in it? Is it full? Whoever comes next, tomorrow or after a save, goes on at the right place without knowing who began.
 
 **Try it.** In `HN_Bury.lua` set `Bury.FAR = 7`: the graves come very close to the house.
+
+## The land and graves 3. A stand-in that was too kind
+
+**What happened.** All my checks on burying were green, and a reader proved that a body dragged ten steps would have lain in ten places after a save.
+
+**Why.** A corpse in the game remembers two squares: where it is now, and whose list it is on. Moving it changed only the first. So each step put it on one more list and never took it off the last one:
+
+```lua
+dead:setCurrent(sq)
+dead:setSquare(sq)   -- this line was missing
+```
+
+My stand-in corpse for the desk checks had only ONE square. It was simpler than the real thing exactly where the real thing bites, so it could not fail. Now it has both, and with the line taken out the check fails.
+
+**Keep this one.** When you make a stand-in for something in the game, look up how the game does it first. A stand-in made from what you think happens only checks what you think.
+
+**The body dump on the main branch moves bodies the same way** and needs the same line.

@@ -24,8 +24,10 @@ local function sq(x, y, z)
     s.getFloor = function() return { getTextureName = function() return inn(x, y) and "floors_interior_01" or "blends_natural_01_16" end } end
     s.getObjects, s.getWorldObjects = function() return list({}) end, function() return list({}) end
     s.getSpecialObjects, s.getDeadBodys = function() return list(s.special) end, function() return list(s.dead) end
-    s.removeCorpse = function(_, d) for i = #s.dead, 1, -1 do if s.dead[i] == d then table.remove(s.dead, i) end end d.sq = nil end
-    s.addCorpse = function(_, d) s.dead[#s.dead + 1] = d d.sq = s end
+    -- (as the game does it: taken off the list of the square it calls "square", whoever is asked)
+    s.removeCorpse = function(_, d) local q = d.square for i = #q.dead, 1, -1 do if q.dead[i] == d then table.remove(q.dead, i) end end end
+    s.addCorpse = function(_, d) s.dead[#s.dead + 1] = d end
+    s.isVehicleIntersecting = function() return s.car == true end
     s.AddWorldInventoryItem = function(_, i) s.things[#s.things + 1] = i end
     return s
 end
@@ -41,7 +43,7 @@ local zeds = {}
 Fl.zombies = function() local n, x, y, z, o = 0, {}, {}, {}, {} for _, q in ipairs(zeds) do if not q.gone then n = n + 1 x[n], y[n], z[n], o[n] = q.x, q.y, 0, q end end return n, x, y, z, o end
 Fl.knows = function() return true end
 Fl.dangerOn = function() return nil end
-local function zed(x, y) local q = { x = x, y = y } q.getX, q.getY = function() return q.x end, function() return q.y end q.isDead = function() return q.dead == true end q.getCurrentSquare = function() return sq(q.x, q.y) end zeds[#zeds + 1] = q return q end
+local function zed(x, y) local q = { x = x, y = y } q.getZ = function() return 0 end q.getX, q.getY = function() return q.x end, function() return q.y end q.isDead = function() return q.dead == true end q.getCurrentSquare = function() return sq(q.x, q.y) end zeds[#zeds + 1] = q return q end
 G.zombieNear = function(_, _, x, y, r) for _, q in ipairs(zeds) do if not q.gone and HN.dist2(x, y, q.x, q.y) <= (r or 10) ^ 2 then return true end end return false end
 HN.Stand.release = function(id, st) st.part = nil end
 HN.Weather.ON = false
@@ -65,6 +67,7 @@ local function clean() for id in pairs(HN.RT.bodies) do HN.RT.bodies[id] = nil e
 local now = 1000000
 HN.now = function() return now end
 local goal = G.byName
+HN.Party.of = function() return nil end
 
 ---------------------------------------------------------------------------
 -- clearing
@@ -114,17 +117,16 @@ do
     now = now + C.EACH_MS + 1
     C.step(now)
     local stuck = zeds[2]
-    expect(st.part == nil and C.out.h.no[stuck] ~= nil, "one they can not get at is left")
-    stuck.gone = true
+    expect(st.part == nil and C.skip[stuck] ~= nil and C.see(r, st, b, now) == 0, "one they can not get at is left alone, and no reason to go out again")
     for _ = 1, 30 do now = now + 1000 text = C.own(b, r, st, g, now) if text ~= nil then break end end
-    expect(text ~= nil and C.out.h == nil and C.land.h == nil and r.gNo.cull > HN.Places.now() and said[#said] == "culldone", "round the house, nothing left: done (" .. tostring(text) .. ")")
+    expect(text ~= nil and C.out.h == nil and C.land.h == nil and r.gNo.cull > HN.Places.now() and said[#said] ~= "culldone", "round the house, nothing left they can do: done, but not called clear (" .. tostring(text) .. ")")
     expect(HN.Order.guns(r, st) == nil, "guns are theirs again")
     clean()
 end
 do -- together
-    local a, ab, as = someone({ can = 3 })
-    local c, cb, cs = someone({ can = 3 })
-    local d = someone({ can = 3, pe = { nerve = 10, caution = 90 } })
+    local a, ab, as = someone({ can = 1.5 })
+    local c, cb, cs = someone({ can = 1.5 })
+    local d = someone({ can = 1.5, pe = { nerve = 10, caution = 90 } })
     local s = someone({ can = 9, home = { b = "other", x = 102, y = 102, z = 0 } })
     for i = 1, 4 do zed(112 + i, 110) end
     C.step(now)
@@ -144,11 +146,17 @@ do -- together
     local text = C.own(ab, a, as, g, now)
     expect(text ~= nil and C.out.h == nil and string.find(text, "too many", 1, true) ~= nil, "more turn up than they came for: back (" .. tostring(text) .. ")")
     a.gNo, c.gNo = nil, nil
+    expect(C.score(c, cs, HN.Places.now(), c.x, c.y) == 0, "and the others do not go out after them one by one")
     C.land.h = nil
     C.notice(a, as, ab, now)
     as.goal = { name = "cull", goal = goal.cull }
     text = C.own(ab, a, as, as.goal, now)
     expect(C.out.h == nil and string.find(tostring(text), "too many", 1, true) ~= nil and said[#said] == "cullmany", "too many for all of them: nobody goes")
+    -- the count follows what they see
+    zeds = {} zed(112, 110)
+    C.land.h.nAt = HN.Places.now() - 61
+    C.notice(a, as, ab, now)
+    expect(C.land.h.n == 1, "fewer seen for an hour: fewer")
     -- running ends it for all
     zeds = {}
     zed(112, 110)
@@ -156,6 +164,25 @@ do -- together
     C.notice(a, as, ab, now)
     as.goal = { name = "cull", goal = goal.cull }
     C.own(ab, a, as, as.goal, now)
+    as.partNo = now + 8000
+    C.step(now)
+    expect(C.out.h ~= nil, "to catch their breath is not to run")
+    expect(Fl.leaveHook(ab, a, as, now, 9, false) == Fi.STAND_RADIUS, "and one zombie is no reason to leave")
+    -- two houses at once
+    local q, qb, qs = someone({ home = { b = "h2", x = 102, y = 102, z = 0 } })
+    C.land.h2 = { n = 1, x = 110, y = 110, at = HN.Places.now(), nAt = HN.Places.now(), who = { [q.id] = true } }
+    qs.goal = { name = "cull", goal = goal.cull }
+    C.own(qb, q, qs, qs.goal, now)
+    if qs.part == nil then qs.part = { k = "mates", z = zeds[1], seen = now, at = now, cull = true } end
+    now = now + 1000
+    C.step(now)
+    expect(qs.part.seen == now and (as.part == nil or as.part.seen == now), "two houses out at once: both are looked after")
+    C.finish("h2", "test")
+    -- somebody who left comes back whole
+    C.out.h.left[a.id] = true
+    as.part = nil
+    C.own(ab, a, as, as.goal, now)
+    expect(C.at(a) ~= nil, "back from a drink, they are one of them again")
     as.part, as.fleeing = nil, true
     C.step(now)
     expect(C.out.h == nil and C.land.h ~= nil, "one of them runs: it is over, and the dead are still known of")
@@ -200,18 +227,21 @@ ItemTag = setmetatable({}, { __index = function(_, k) return k end })
 Fishing, SFarmingSystem = nil, nil
 local function half(s, kind, north) local md = { spriteType = kind, corpses = 0, filled = false } return { getName = function() return "EmptyGraves" end, getModData = function() return md end, getSquare = function() return s end, getNorth = function() return north end } end
 ISEmptyGraves = { shovelledFloorCanDig = function() return true end }
+ISEmptyGraves.isGraveFilledIn = function(g) return g.getModData().filled end
 function ISEmptyGraves:new() return { setInfo = function(_, s, north, sprite, _, kind) s.special[#s.special + 1] = half(s, kind, north) s.special[#s.special].sprite = sprite end } end
 GraveHelper = { updateGrave = function(g) g.getModData().corpses = g.getModData().corpses + 1 end }
 ISFillGrave = { changeSprite = function(_, s) for _, g in ipairs(s.special) do g.getModData().filled = true end end }
 W.items["Base.Shovel"].class = "Thing"
+getSpecificPlayer = function() return nil end
 getWorld = function() return { getCell = function() return {} end, isHydroPowerOn = function() return true end } end
 local function corpse(id, x, y, skin)
     local d = { md = {}, items = { W.make("Base.Rifle", W.items["Base.Rifle"]), W.make("Base.Tshirt", W.items["Base.Tshirt"]) }, x = x + 0.5, y = y + 0.5 }
-    d.getX, d.getY, d.getSquare, d.isAnimal = function() return d.x end, function() return d.y end, function() return d.sq end, function() return false end
-    d.setX, d.setY, d.setZ, d.setCurrent, d.invalidateRenderChunkLevel = function(_, v) d.x = v end, function(_, v) d.y = v end, function() end, function() end, function() end
+    d.getX, d.getY, d.getSquare, d.isAnimal = function() return d.x end, function() return d.y end, function() return d.current end, function() return false end
+    d.setX, d.setY, d.setZ, d.setCurrent, d.setSquare, d.invalidateRenderChunkLevel = function(_, v) d.x = v end, function(_, v) d.y = v end, function() end, function(_, v) d.current = v end, function(_, v) d.square = v end, function() end
     d.hasModData, d.getModData = function() return next(d.md) ~= nil end, function() return d.md end
     d.getHumanVisual = function() return { getSkinTexture = function() return skin end, getHairModel = function() return "Bald" end } end
     d.getContainer = function() return { getItems = function() return list(d.items) end, DoRemoveItem = function(_, i) for k = #d.items, 1, -1 do if d.items[k] == i then table.remove(d.items, k) end end end } end
+    d.current, d.square = sq(x, y), sq(x, y)
     sq(x, y):addCorpse(d)
     return d
 end
@@ -267,7 +297,9 @@ do
     expect(gr ~= nil and gr.name == "Tom Hale" and #B.dead() == 0, "it is remembered as his, and he is no longer looked for")
     local h1, h2 = B.half(sq(gr.x, gr.y)), B.half(sq(gr.n and gr.x or gr.x - 1, gr.n and gr.y - 1 or gr.y))
     expect(h1 ~= nil and h2 ~= nil and h1.getModData().corpses == 1 and h1.getModData().filled and h2.getModData().filled, "a real grave, both halves, one in it, filled in")
-    expect(dead.sq == nil and #sq(130, 103).dead == 1, "the body is in it; the zombie still lies where it was")
+    local copies = 0
+    for _, s in pairs(grid) do for _, d in ipairs(s.dead) do if d == dead then copies = copies + 1 end end end
+    expect(copies == 0 and #sq(130, 103).dead == 1, "the body is in it; the zombie still lies where it was")
     local d = math.max(math.abs(gr.x - 102), math.abs(gr.y - 102))
     expect(d >= B.NEAR and d <= B.FAR, "near home, not against the wall (" .. d .. ")")
     local things = 0
@@ -295,7 +327,7 @@ do
     for _ = 1, 100 do now = now + 1000 goal.bury.own(b, r, st, g, now) if B.drag[r.id] ~= nil then break end end
     local dug = B.count.dug
     G.stopUse(g)
-    expect(next(B.drag) == nil and d3.sq ~= nil, "a fright: they let go, and the body lies there")
+    expect(next(B.drag) == nil and #d3.current.dead == 1, "a fright: they let go, and the body lies there")
     zed(r.x + 3, r.y)
     text = goal.bury.own(b, r, st, g, now)
     expect(string.find(tostring(text), "zombie", 1, true) ~= nil and B.dead()[1].g ~= nil, "a zombie about: later, and the grave stays dug")
@@ -314,15 +346,31 @@ do
     B.dead()[1].at = HN.Places.now() - 5 * 1440
     B.tidy()
     expect(#B.dead() == 0, "after four days they let it be")
+    -- somebody at the grave when the one who dug is gone
+    B.fell({ id = "late4", first = "Cy", last = "Hale", skin = "S4", hair = "Bald", hh = "hh1", home = r.home }, 121, 102, 0)
+    f.gone = { { id = "late4", close = true } }
+    f.gNo = nil
+    st.goal = { name = "bury" }
+    B.now.late4 = { x = 121, y = 102, by = r.id }
+    expect(goal.mourn.score(f, fst, HN.Places.now(), f.x, f.y) == B.MOURN, "while somebody is at it, they come")
+    st.goal = nil
+    expect(goal.mourn.score(f, fst, HN.Places.now(), f.x, f.y) == 0 and B.now.late4 == nil, "whoever dug it is gone: nobody stands there for ever")
+    -- a car on the lawn, a grave you filled
+    for x = 80, 125 do for y = 80, 125 do sq(x, y).car = true end end
+    expect(B.site(r, B.dead()[1]) == nil, "no grave under a car")
     clean()
 end
 do -- far away
     local r = someone({ far = true })
     r.gone = { { id = "gone1", close = true } }
-    HN.Trace.add({ k = "body", x = 140, y = 102, z = 0, at = HN.Places.now() - 300, wn = "Lee Hale", rec = { id = "gone1" } })
+    HN.Trace.add({ k = "body", x = 140, y = 102, z = 0, at = HN.Places.now() - 300, wn = "Lee Hale", rec = { id = "gone1", inv = { { t = "Base.Rifle", d = "rifle", w = 3 } } } })
     expect(B.paper(r.id) == true and #HN.Trace.list() == 1 and HN.Trace.list()[1].k == "grave", "far away the body becomes a grave")
     local n = #B.graves()
+    for _, s in pairs(grid) do s.things = {} s.car = nil end
     expect(HN.Trace.MAKE.grave(HN.Trace.list()[1]) and #B.graves() == n + 1 and B.half(sq(B.graves()[n + 1].x, B.graves()[n + 1].y)).getModData().filled, "and is there when you come by")
+    local th = 0
+    for _, s in pairs(grid) do th = th + #s.things end
+    expect(th == 1, "with what they had on them beside it")
     clean()
 end
 for id in pairs(HN.disabled) do expect(false, "nothing was switched off on the way: " .. id) end

@@ -214,7 +214,7 @@ local function natural(sq)
 end
 local function good(sq)
     return sq ~= nil and sq:getZ() == 0 and sq:isOutside() and HN.Body.isStandable(sq) and natural(sq) and sq:getSpecialObjects():size() == 0 and sq:getDeadBodys():size() == 0
-        and ISEmptyGraves.shovelledFloorCanDig(sq) and (SFarmingSystem == nil or SFarmingSystem.instance:getLuaObjectAt(sq:getX(), sq:getY(), 0) == nil)
+        and not sq:isVehicleIntersecting() and ISEmptyGraves.shovelledFloorCanDig(sq) and (SFarmingSystem == nil or SFarmingSystem.instance:getLuaObjectAt(sq:getX(), sq:getY(), 0) == nil)
 end
 -- The two squares of a grave: the one it is named by, and the one north or west of it.
 function Bury.squares(g)
@@ -287,12 +287,16 @@ end
 -- The body
 ---------------------------------------------------------------------------
 
+-- (A corpse knows two squares: "current", which getSquare gives, and "square", off whose list it is taken
+-- when it is moved. addCorpse sets neither. With only the first set it stays listed on every square of
+-- the way, and the save makes a corpse of each.)
 local function move(dead, sq, x, y)
     if dead:getSquare() ~= sq then
         dead:getSquare():removeCorpse(dead, true)
         dead:setX(x) dead:setY(y) dead:setZ(sq:getZ())
         sq:addCorpse(dead, true)
         dead:setCurrent(sq)
+        dead:setSquare(sq)
     else
         dead:setX(x) dead:setY(y)
         dead:invalidateRenderChunkLevel(Bury.DIRTY)
@@ -399,7 +403,12 @@ function Bury.own(body, rec, st, g, now)
     local tool = Bury.shovel(rec)
     if tool == nil then return over("has nothing to dig with") end
     -- a grave
-    if e.g ~= nil and Bury.squares(e.g) ~= nil and Bury.half((Bury.squares(e.g))) == nil then e.g = nil end -- (it is gone)
+    if e.g ~= nil and (Bury.squares(e.g)) ~= nil then
+        local h = Bury.half((Bury.squares(e.g)))
+        local shut = h ~= nil and ISEmptyGraves.isGraveFilledIn(h)
+        if e.inn and (h == nil or shut) then e.full = true -- (you have filled it in for them)
+        elseif h == nil or shut then e.g = nil end -- (it is gone, or closed with nobody in it: another)
+    end
     if e.g == nil and g.site == nil then
         local dead, loaded = Bury.corpse(e)
         if dead == nil then
@@ -439,6 +448,9 @@ function Bury.own(body, rec, st, g, now)
             if there == false then return over("can't get to the body") end
             if there == nil then return nil end
             g.bx = nil
+            for oid, q in pairs(HN.Zone ~= nil and HN.Zone.drag or {}) do if q.dead == dead and oid ~= rec.id then return over("finds somebody else at the body", 30) end end
+            local you = getSpecificPlayer(0)
+            if you ~= nil and you:isDraggingCorpse() and HN.dist2(you:getX(), you:getY(), dead:getX(), dead:getY()) <= 4 then return over("leaves it to you", 30) end
             if not g.held then g.held = true Talk.say(rec.id, body, Talk.wording("burycarry", Talk.manner(rec, st))) end
             Bury.drag[rec.id] = { body = body, dead = dead, e = e, at = now }
             HN.log(name(rec) .. " takes hold of " .. e.name)
@@ -500,6 +512,8 @@ Goals.byName.bury.own = function(body, rec, st, g, now) g.who = rec.id return ow
 -- Those who cared, near by: they come and stand there.
 local function graveside(rec, x, y)
     for id, w in pairs(Bury.now) do
+        local st = HN.RT.walk[w.by]
+        if (st == nil or st.goal == nil or st.goal.name ~= "bury") and w.by ~= rec.id then w = nil Bury.now[id] = nil return nil end -- (whoever was at it is gone: somebody else goes on)
         if w.by ~= rec.id and HN.dist2(x, y, w.x, w.y) <= 1600 then
             for _, e in ipairs(Bury.dead()) do if e.id == id and Bury.cares(rec, e) then return w, e end end
         end
@@ -509,7 +523,7 @@ end
 Goals.add({
     name = "mourn", word = "the grave", keep = 10,
     score = function(rec, st, nowMin, x, y)
-        if not Bury.ON or st == nil or st.asleep then return 0 end
+        if not Bury.ON or st == nil or st.asleep or not day() or rec.gNo ~= nil and rec.gNo.mourn ~= nil and nowMin < rec.gNo.mourn then return 0 end
         for _ in pairs(Bury.now) do return graveside(rec, x, y) ~= nil and Bury.MOURN or 0 end
         return 0
     end,
@@ -517,6 +531,8 @@ Goals.add({
     own = function(body, rec, st, g, now)
         local w, e = graveside(rec, body:getX(), body:getY())
         if w == nil or now - (g.since or now) > 120000 then
+            rec.gNo = rec.gNo or {}
+            rec.gNo.mourn = Places.now() + 60
             if g.stood then Bury.eased(rec) Bury.count.mourned = Bury.count.mourned + 1 return name(rec) .. " has stood at the grave" end
             return name(rec) .. " leaves the grave"
         end
@@ -566,7 +582,7 @@ function Bury.paper(id)
         if t.k == "body" and t.rec ~= nil and now - t.at >= 240 and now - t.at <= Bury.DAYS * 1440 and HN.dist2(rec.x, rec.y, t.x, t.y) <= Bury.PAPER_R * Bury.PAPER_R
             and Bury.cares(rec, { id = t.rec.id, hh = t.rec.hh }) then
             table.remove(l, i)
-            Trace.add({ k = "grave", x = t.x, y = t.y, z = 0, at = now, wn = t.wn })
+            Trace.add({ k = "grave", x = t.x, y = t.y, z = 0, at = now, wn = t.wn, rec = t.rec })
             Bury.eased(rec)
             Bury.count.paper = Bury.count.paper + 1
             HN.log(name(rec) .. " (far away) buries " .. tostring(t.wn))
@@ -577,8 +593,15 @@ function Bury.paper(id)
 end
 Trace.MAKE.grave = function(e)
     local g = Bury.site({}, { x = e.x, y = e.y, z = 0 })
-    if g == nil then return true end -- (no ground for one here: nothing to see)
-    if not Bury.dig(g, instanceItem("Base.Shovel")) then return true end
+    if g == nil or not Bury.dig(g, instanceItem("Base.Shovel")) then -- (no ground for one here: they lie where they fell)
+        e.k = "body"
+        return e.rec == nil or Trace.MAKE.body(e)
+    end
+    local a = Bury.squares(g)
+    for i, x in ipairs(e.rec ~= nil and e.rec.inv or {}) do -- (what they had on them, beside it)
+        local item = Carry.make(x)
+        if item ~= nil then getCell():getGridSquare(g.x + 1, g.y, 0):AddWorldInventoryItem(item, 0.2 + 0.15 * HN.mod(i, 5), 0.2 + 0.12 * HN.mod(i, 6), 0) end
+    end
     GraveHelper.updateGrave(Bury.half((Bury.squares(g))))
     Bury.fill(g)
     Bury.graves()[#Bury.graves() + 1] = { x = g.x, y = g.y, n = g.n, name = e.wn, at = e.at }
