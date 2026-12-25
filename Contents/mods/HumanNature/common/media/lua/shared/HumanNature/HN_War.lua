@@ -103,6 +103,8 @@ War.COST = { wound = 4, lost = 6, nobody = 2, raid = 1 }
 War.COST_HALF = 10 * 1440     -- what it has cost fades by half in this long
 War.SUE = 12                  -- this tired or frightened: they ask for a truce
 War.HELP = 25                 -- a friend this good may be asked to stand with them
+War.REST = 3 * 1440           -- after a raid, won or lost: nothing more against that side for this long
+War.SETTLED = { gave = 10, won = 12 } -- getting what they came for takes this much off what they hold against them
 War.FLEE = 2.2                -- the others look this many times as strong, and they were raided: they go
 War.AWAY = 220                -- tiles they move off
 War.onRaid = nil
@@ -317,7 +319,7 @@ Envoy.acts.demand = { arrive = function(t, who, hosts, now)
             Grudge.scare(hostVoice, who[1].id, War.ROBBED_F)
         end
         w.step, w.at = nil, now -- (they have what they came for)
-        Group.note(a, b, { k = "amends", v = 4, by = hostVoice.id, src = who[1].id, what = "gave way when it came to it" }, now)
+        Group.note(a, b, { k = "amends", v = War.SETTLED.gave, by = hostVoice.id, src = who[1].id, what = "gave way when it came to it" }, now)
         did("gave", a, b, n)
         HN.log(Group.sideName(b) .. " give way to " .. Group.name(a) .. ": " .. n .. " thing(s) handed over")
         return "gave"
@@ -460,7 +462,11 @@ Envoy.acts.raid = { empty = true, arrive = function(t, who, hosts, now)
         Group.note(a, t.d.ally, { k = "stood", v = 10, what = "stood with them when it came to a fight" }, now)
         if Group.isId(b) then Group.note(b, t.d.ally, { k = "raid", v = -War.RAIDED * 0.5, by = who[#who].id, src = def[1].id, what = "came along on a raid on their house", own = true }, now) end
     end
-    if res.won == "att" then w.step, w.at = nil, now else w.at = now end
+    w.raidAt = now
+    if res.won == "att" then
+        w.step, w.at = nil, now
+        Group.note(a, b, { k = "settled", v = War.SETTLED.won, by = def[1].id, src = who[1].id, what = "took what they felt they were owed" }, now) -- (the anger is spent, some of it)
+    else w.at = now end
     did(res.won == "att" and "won" or "lost", a, b, { res = res, loot = n })
     HN.log(Group.name(a) .. " raid " .. Group.sideName(b) .. ": " .. (res.won == "att" and ("they carry off " .. n .. " thing(s)") or "they are beaten off")
         .. "; " .. res.hurtA .. " wound(s) among those who came, " .. res.hurtD .. " among those at home")
@@ -560,7 +566,7 @@ function War.sue(gid, g, side, now)
             local t = Envoy.start(gid, "truce", side, who, { kind = "food" }, now)
             if t ~= nil then
                 w.suedAt = now
-                if Commons.short(gid, "food", now) < Envoy.ASK then t.d.cargo = Envoy.loadUp(gid, "food", 1, who, now) end
+                if Commons.short(gid, "food", now) < Envoy.ASK then Envoy.mark(t, Envoy.loadUp(gid, "food", 1, who, now)) end
                 return "truce"
             end
         end
@@ -597,6 +603,7 @@ function War.think(gid, g, now)
     -- (people with a complaint say so first: HN_Envoy's warning. Those who come out of need have none.)
     if step == nil and bwhy == "grudge" and (m.warned == nil or now - m.warned > Envoy.WARNED_MIN) then return nil end
     if w ~= nil and w.at ~= nil and now - w.at < 1440 then return nil end -- (not two steps in a day)
+    if w ~= nil and w.raidAt ~= nil and now - w.raidAt < War.REST then return nil end -- (after a raid they lick their wounds)
     local need = bwhy == "need" and Commons.short(gid, bkind, now) or 0
     if step ~= "raid" then
         if not Group.over(gid, "war.demand", best, bv - War.MOTIVE, now) then return nil end

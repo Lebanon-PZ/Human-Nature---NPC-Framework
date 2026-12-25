@@ -251,14 +251,7 @@ end
 Envoy.acts.trade = { arrive = function(t, who, hosts, now)
     local a, b, ka, kw = t.from, t.to, t.d.kind, t.d.want
     -- (what is still in their packs: somebody may have taken some on the way)
-    local cargo = {}
-    for _, e in ipairs(t.d.cargo or {}) do
-        for j = 1, #who do
-            local has = false
-            Carry.best(who[j], function(x) if x == e then has = true end return nil end)
-            if has then cargo[#cargo + 1] = e break end
-        end
-    end
+    local cargo = Envoy.cargo(t, who)
     Group.slot(b, a).wants, Group.slot(b, a).wantsAt = kw, now
     Group.slot(a, b).tried = now
     local function room(e, get)
@@ -271,6 +264,9 @@ Envoy.acts.trade = { arrive = function(t, who, hosts, now)
         return w <= free
     end
     local give, get, forced, why = Barter.offer(a, b, cargo, ka, kw, now, room)
+    local mk = Group.slot(a, b)
+    mk.has = mk.has or {}
+    if why == "none" then mk.has[kw], mk.hasAt = false, now elseif give ~= nil then mk.has[kw], mk.hasAt = true, now end -- (now they know)
     if give == nil then
         if why == "shut" then Group.note(a, b, { k = "shutout", v = -1, src = who[1].id, what = "would not deal with them", own = true }, now) end
         Barter.last = { from = a, to = b, res = why }
@@ -280,6 +276,7 @@ Envoy.acts.trade = { arrive = function(t, who, hosts, now)
     for i = 1, #give do
         for j = 1, #who do
             if Carry.drop(who[j], give[i]) then
+                give[i].cg = nil
                 Commons.put(b, give[i])
                 break
             end
@@ -359,7 +356,8 @@ function Barter.partner(gid, have, want, now)
     for _, side in ipairs(sides) do
         if Group.isId(side) and not Group.isYours(side) and not Barter.shut(gid, side, now) and not Barter.shut(side, gid, now) and Group.knowsHome(gid, side) ~= nil then
             local m = g.mem ~= nil and g.mem[side] or nil
-            if m == nil or m.tried == nil or now - m.tried >= Barter.AGAIN then
+            local none = m ~= nil and m.has ~= nil and m.has[want] == false and now - (m.hasAt or 0) < Envoy.KNOWN_MIN -- (known to have none of it)
+            if (m == nil or m.tried == nil or now - m.tried >= Barter.AGAIN) and not none then
                 local s = Group.standing(gid, side, now)
                 if s.word == "friends" or s.word == "good" or s.word == "nothing" then
                     local v = s.like
@@ -393,7 +391,8 @@ function Barter.think(gid, g, now)
     if who == nil then return nil end
     local t = Envoy.start(gid, "trade", side, who, { kind = have, want = want }, now)
     if t == nil then return nil end
-    t.d.cargo = pack(gid, have, who, now)
+    Group.slot(gid, side).tried = now -- (whether or not anybody is in: not again tomorrow)
+    Envoy.mark(t, pack(gid, have, who, now))
     return "trade"
 end
 Envoy.thinkers[#Envoy.thinkers + 1] = Barter.think
@@ -404,7 +403,7 @@ function Barter.send(gid, to, who, have, want, now)
     local t, why = Envoy.send(gid, "trade", to, who, { want = want }, now)
     if t == nil then return nil, why end
     t.d.kind = have
-    t.d.cargo = pack(gid, have, Envoy.carriers(t), now)
+    Envoy.mark(t, pack(gid, have, Envoy.carriers(t), now))
     return t
 end
 

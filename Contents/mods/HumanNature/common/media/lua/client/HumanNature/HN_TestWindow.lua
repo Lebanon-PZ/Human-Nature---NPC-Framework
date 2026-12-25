@@ -229,6 +229,7 @@ Win.ROWS = {
     { "Cook test: do they cook a steak? (near a kitchen, power on)", "wildCook", sp = true },
     { "Garden test: do they dig, sow and water a bed? (in a house, by day)", "wildGarden", sp = true },
     { "Interaction self-test", "social", sp = true },
+    { "Groups self-test", "groups", sp = true },
     { "Dialogue self-test", "dialogue", sp = true },
     { "Controller checklist: what to try from the couch", "pad", sp = true },
     { "Goals self-test", "goalsTest", sp = true },
@@ -347,6 +348,7 @@ Win.ACTIONS = {
     word = function(win, p) HN.WordTest.word(p) return "Word test: stand still; the answer shows over your head in under half a minute" end, -- (v0.2.120)
     mood = function(win, p) HN.MoodTest.mood(p) return "Mood test: the answer shows over your head in about a minute" end, -- (v0.2.121)
     farfolk = function(win, p) HN.FarFolkTest.far(p) return "Neighbors test: the answer shows over your head" end, -- (v0.2.122)
+    groups = function(win, p) local l = HN.GroupCheck.selfTest() return l[#l] end, -- (groups-plan.md)
     social = function(win, p) HN.RT.socialTest(p, "selfTest") end, -- (v0.2.123)
     dialogue = function(win, p) HN.RT.socialTest(p, "talkTest") end,
     leap = function(win, p) HN.LeapTest.leap(p) return "Leap test: the answer shows over your head in under a minute" end, -- (v0.2.124)
