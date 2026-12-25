@@ -184,6 +184,10 @@ function Come.paper(rec, c, nowMin)
         c.fx, c.fy = x, y
     end
     Store.setPos(rec, x, y, z)
+    for _, id in ipairs(Party.of(rec.id) or {}) do -- (and whoever goes with them)
+        local o = Store.get(id)
+        if o ~= nil and o.party.lost == nil and o.pp == nil and HN.RT.bodies[id] == nil then Store.setPos(o, x, y, z) end
+    end
 end
 
 -- Once a game second, once for all.
@@ -208,6 +212,7 @@ end
 function Come.score(rec, st)
     local c = rec.come
     if c == nil or not Come.ON or st == nil or st.asleep then return 0 end
+    if rec.party ~= nil and rec.party.w == c.who then return 62 end -- (called by whoever they go with: over staying where they were told to)
     return Come.SCORE[c.why] or 40
 end
 function Come.own(body, rec, st, g, now)
@@ -232,9 +237,12 @@ function Come.own(body, rec, st, g, now)
         if g.tries > Come.TRIES then Come.stop(rec, "no way there") return "finds no way there" end
     else g.tries = 0 end
     g.best = math.min(g.best or d, d)
-    local sx, sy, sz = tx, ty, tz
-    if d > Come.LEG then sx, sy, sz = x + (tx - x) / d * Come.LEG, y + (ty - y) / d * Come.LEG, 0 end
-    local sq = Body.findFreeSquare(math.floor(sx), math.floor(sy), sz, 0, d > Come.LEG and 6 or 3)
+    local sq, leg = nil, Come.LEG
+    if d <= leg then sq = Body.findFreeSquare(math.floor(tx), math.floor(ty), tz, 0, 3) end
+    while sq == nil and leg > 4 do -- (near the edge of the loaded ground: as far as there is any)
+        if d > leg then sq = Body.findFreeSquare(math.floor(x + (tx - x) / d * leg), math.floor(y + (ty - y) / d * leg), 0, 0, leg > 12 and 6 or 3) end
+        leg = leg / 2
+    end
     if sq ~= nil then Goals.go(body, rec, st, g, sq:getX(), sq:getY(), sq:getZ()) end
     return nil
 end

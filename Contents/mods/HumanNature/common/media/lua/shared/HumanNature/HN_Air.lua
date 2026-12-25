@@ -392,6 +392,7 @@ function Air.will(rec, who, kind)
 end
 -- Would they come? Over 0: yes. And what weighs most against it: "far", "scared", "hurt", "trust".
 function Air.comes(rec, who, x, y, help)
+    if rec.party ~= nil and rec.party.lost == nil and rec.party.w ~= who then return -100, "trust" end -- (they go with somebody else, and stay with them)
     local kin = Party.kin(rec, who)
     local v = Bond.trust(rec, who) + (pe(rec, "kindness") - 50) * Air.KIND + (kin and Air.GO_KIN or 0) + (help and Air.HELP or 0) - Air.GO
     local fright = math.max(0, 50 - pe(rec, "nerve")) * Air.NERVE * 2
@@ -651,7 +652,7 @@ function Air.say(o)
     o.z = s.z
     for _, h in ipairs(all) do
         Meet.face(h.rec, who, Places.now())
-        if h.d <= h.rd.r then reach[#reach + 1] = h end
+        if h.d <= h.rd.r and not (o.to == nil and h.d <= Party.HEAR and HN.RT.bodies[h.rec.id] ~= nil) then reach[#reach + 1] = h end
     end
     m.heardBy = #all
     local n = 0
@@ -971,7 +972,7 @@ end
 -- Somebody died where r could not see it: does r not know, and go on calling? True: they have not
 -- lost them yet, as far as they know.
 function Air.wonders(r, rec)
-    if not Air.ON then return false end
+    if not Air.ON or r.missing ~= nil or r.x == nil or rec.x == nil or HN.dist2(r.x, r.y, rec.x, rec.y) <= Air.NEAR * Air.NEAR then return false end -- (beside them: they know. One at a time)
     local theirs = Radio.mine(rec)
     if theirs == nil or not theirs.rd.on or Radio.power(theirs.rd) <= 0 or Radio.set(r) == nil or not Party.kin(r, rec.id) then return false end
     r.missing = { id = rec.id, name = name(rec), first = rec.first, close = true, at = Places.now(), n = 0, ch = Radio.channelOf(r) }
