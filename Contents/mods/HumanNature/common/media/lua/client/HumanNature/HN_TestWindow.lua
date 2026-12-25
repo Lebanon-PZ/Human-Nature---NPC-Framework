@@ -233,6 +233,11 @@ Win.ROWS = {
     { "Dialogue self-test", "dialogue", sp = true },
     { "Controller checklist: what to try from the couch", "pad", sp = true },
     { "Goals self-test", "goalsTest", sp = true },
+    { tab = "World", head = "The world away from you: who is in it, and who is on the road" },
+    { "World self-test: does the game answer for roads, houses and the map's edge?", "worldSelf", sp = true },
+    { "Spawn test: 40 people made as a new world makes them", "spawnStart", sp = true },
+    { "Journey test: somebody walks the road past you (by day)", "journey", sp = true },
+    { "Month test: eight people far away live a month, with travel and newcomers", "month", sp = true },
     { tab = "Health", head = "Nearest survivor: health and body parts" },
     { "Body parts (console)", "body", sp = true },
     { "Trip them (the fall can hurt)", "trip", sp = true },
@@ -305,6 +310,10 @@ Win.ACTIONS = {
     wildGarden = function(win, p) HN.WildTest.garden(p) return "Garden test: the answer shows over your head in under 5 minutes" end,
     day = function(win, p) HN.RT.dayTest(p) return "Day test: a day and an hour on fast forward, a few minutes" end, -- (v0.2.104)
     far = function(win, p) HN.RT.farTest(p) return "Far test: the answer is over your head, the two days in the console" end, -- (v0.2.103)
+    worldSelf = function(win, p) HN.SpawnTest.world(p) return "World self-test: the answer is over your head, what the game said in the console" end,
+    spawnStart = function(win, p) HN.SpawnTest.spawn(p) return "Spawn test: the answer shows over your head" end,
+    journey = function(win, p) HN.SpawnTest.journey(p) return "Journey test: watch the road; the answer comes within five minutes" end,
+    month = function(win, p) HN.SpawnTest.month(p) return "Month test: the answer shows over your head" end,
     farReal = function(win, p) HN.RT.farReal(p) return "two people far away" end, -- (v0.2.103: for self-runs only, no button)
     visit = function(win, p) HN.RT.visitTest(p) return "Visit test" end, -- (v0.2.103: for self-runs only, no button)
     ill = function(win, p) HN.RT.illTest(p) return "Ill test: the answer shows over your head in under 4 minutes" end, -- (v0.2.102)

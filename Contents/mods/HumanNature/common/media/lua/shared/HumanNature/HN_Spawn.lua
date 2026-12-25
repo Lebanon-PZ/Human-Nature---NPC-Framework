@@ -221,7 +221,7 @@ function Spawn.fit(def, px, py)
     if px ~= nil and HN.dist2(cx, cy, px, py) < Spawn.KEEP * Spawn.KEEP then return nil end
     if loaded(cx, cy) then return nil end
     local b = def:getIDString()
-    if Store.houses("gone")[b] ~= nil or Store.houses("real")[b] ~= nil or taken(b) then return nil end
+    if Paper.gone()[b] ~= nil or Store.houses("real")[b] ~= nil or taken(b) then return nil end
     local h = Paper.read(def)
     if h == nil or h.bed == nil or h.n > Spawn.ROOMS or loaded(h.x, h.y) then return nil end
     if Spawn.fitHook ~= nil and HN.tryOnce("spawn.fitHook", Spawn.fitHook, h, def) == false then return nil end
@@ -306,6 +306,7 @@ function Spawn.startStep()
     if not Spawn.ON or not RT.active or not Store.ready() then return end
     local s = Spawn.state()
     if s.done then return end
+    if HN.Auto ~= nil and HN.Auto.run ~= nil then return end -- (a self-running test has the world to itself)
     local px, py = you()
     if px == nil or RT.settling() then return end
     seenAt = seenAt or HN.now()
