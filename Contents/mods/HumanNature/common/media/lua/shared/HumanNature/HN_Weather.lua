@@ -494,6 +494,9 @@ function Weather.score(rec, st, nowMin, x, y)
     if not at and st.wx.roof then return 0 end -- (indoors already)
     if not at and rec.gNo ~= nil and rec.gNo.shelter ~= nil and nowMin < rec.gNo.shelter then return 0 end
     local s, why = Weather.want(rec, st)
+    -- in there, they stay until it is really better, not only just over the line: or they would
+    -- be in and out of the door all day
+    if at and st.wx.roof and not Weather.better(rec, st) then return math.max(s, Weather.SCORE.cold[1]) end
     if s <= 0 then return 0 end
     if why == "rain" or why == "wet" then s = s - Grey.line(rec, st, "weather.in", Weather.GREY, HN.now()) end
     if s < 0 then return 0 end
@@ -504,7 +507,7 @@ end
 function Weather.better(rec, st)
     if rec.wx == nil then return true end
     local s = Weather.want(rec, st)
-    return s <= Goals.CARRY_ON and rec.wx.cw < 50
+    return s <= Goals.CARRY_ON and rec.wx.cw < 50 and rec.wx.w < 30 and rec.wx.c > Weather.COLD[1] + 0.1 and rec.wx.c < Weather.HOT[1] - 0.1
 end
 
 Goals.add({
@@ -521,6 +524,8 @@ Goals.add({
         return false
     end,
     use = function(body, rec, st, g, obj, nowMin)
+        local sq = body:getCurrentSquare()
+        if sq == nil or not sq:isInARoom() then return nil end -- (near enough to the spot, but outside the wall: another one)
         if not Weather.better(rec, st) and nowMin < g.till then return false end
         if g.place ~= nil then Places.forget(rec, g.place) end -- (any roof will do another time)
         rec.gNo = rec.gNo or {}

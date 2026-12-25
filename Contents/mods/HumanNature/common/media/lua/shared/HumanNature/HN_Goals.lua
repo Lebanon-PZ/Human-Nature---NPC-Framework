@@ -677,7 +677,7 @@ function Goals.reachSpot(p)
     return p.x + 0.5 + dx * Goals.REACH, p.y + 0.5 + dy * Goals.REACH
 end
 local function stepUp(body, rec, st, g, now)
-    if g.stepped or (g.goal.kind ~= "water" and g.goal.kind ~= "food" and not g.goal.direct) then return true end
+    if g.stepped or (g.goal.kind ~= "water" and g.goal.kind ~= "food" and not g.goal.direct and not g.goal.close) then return true end -- (close: HN_Cook, HN_Fire)
     local tx, ty = Goals.reachSpot(g.place)
     if tx == nil then g.stepped = true return true end
     if g.stepAt == nil and not near(body, g.place.sx, g.place.sy, g.place.z) then -- (a fright took them off: walk back)

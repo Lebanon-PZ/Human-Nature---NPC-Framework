@@ -38,3 +38,11 @@ Each stage works without the others, so one that fails in game can be taken out 
 ## Not in it
 
 Medicine for a cold, umbrellas, washing and mending clothes, recipes with many ingredients, animals, more than one player online.
+
+## As built, 2026-12-25
+
+All six stages are built and checked at the desk; none has run in the game. `MORNING-weather-food.md` has the tests wanted and the picks made. The game's rules and numbers are in the header of each file.
+
+- Order matters: `HN_Runtime` loads the six files last, each wraps the ones before it (`Carry.readHook`, `Stock.weigh`, `Stock.have`, `Goals.mayHook`, `Fire.spare`). Always change such a function through its table, never a local copy.
+- Each file has `ON`. The old test files switch all six off.
+- Not built: traps (see `HN_Forage`), frozen food, a rod seen in the hand.

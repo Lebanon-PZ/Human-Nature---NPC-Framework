@@ -7585,3 +7585,21 @@ Ripe? Harvest. Dry? Water. Empty? Sow. Seeds left? Dig. The answer always fits t
 **What went wrong.** My first version stopped after twelve things "to be safe" and left one bed dug and empty. A guard against running for ever is good. It must sit far above what really happens, or it becomes a rule nobody meant.
 
 **Try it.** In `HN_Farm.lua` set `Farm.WORTH = 50`: they turn the whole street into a field.
+
+## Weather and food 7. What the save does not know
+
+**What we built.** Nothing new: we repaired what two readers found. All my checks were green, and they found fourteen faults.
+
+**The worst one.** The list of what was in the oven lived in a Lua table. A table is gone when you quit. The oven is not: the game saves it, switched on. Load again, and it burns for ever with nobody who remembers. Now the thing itself carries the name of whose it is, and the game saves that with it:
+
+```lua
+item:getModData().HNCook = rec.id
+```
+
+Ask of everything you keep: is the world still the same when this is forgotten?
+
+**The silliest one.** A coat was put on because it was cold, came off because it was too warm, and went on again, once a second. Each rule was right by itself. When one rule undoes what another does, the lines must lie apart, with room between them.
+
+**The quietest one.** `HN_Farm` said "do not burn seeds" by replacing `Fire.spare`. But `HN_Fire` called its own local copy, so nobody ever asked. Only what is called through the table can be changed from outside.
+
+**Try it.** In `HN_Dress.lua` set `Dress.COOL_MIN = 0` and let somebody run about in a coat.
