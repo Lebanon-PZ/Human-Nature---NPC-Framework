@@ -9,8 +9,9 @@
 --    under 220 to 200). budgetMs is the most; what a frame really gets (limitMs) is
 --    Class.SHARE of the time the rest of the frame takes: 0.75 ms at 244 frames a second,
 --    1.25 at 144, and the full 2 ms from about 90 down. The same work, over more frames. It
---    never falls behind for it: when what is due has waited LATE_FROM ms of real time the
---    limit grows, up to budgetMs at LATE_FULL, and goes back when the work has caught up.
+--    never falls behind for it: while what is due waits longer than LATE_MS of real time the
+--    limit grows, up to budgetMs within GROW_MS, and while everything gets done it goes
+--    back slowly (EASE_MS). So it settles where the work just fits.
 --    A job that would not fit in what is left (by what it took lately) waits for the next frame.
 --  * Every job registers with a name and a call rate: how often (ms), on which clock
 --    ("game": the mod's clock HN.now, which stands still in a pause and runs faster
@@ -52,8 +53,9 @@ Class.__index = Class
 Class.BUDGETS = { 1, 2, 3, 4, 6, 8 }
 Class.SHARE = 0.18          -- of the time the rest of a frame takes: what the mod may add to it
 Class.LEAST_MS = 0.4        -- but never less than this (or the budget, if that is less)
-Class.LATE_FROM = 40        -- ms of real time that what is due may wait before the limit grows ...
-Class.LATE_FULL = 200       -- ... and is the whole budget
+Class.LATE_MS = 12          -- ms of real time that what is due may wait before the limit grows
+Class.GROW_MS = 150         -- late all this time: from its share to the whole budget
+Class.EASE_MS = 3000        -- nothing late all this time: back from the whole budget to its share
 Class.QUEUE_LATE = 2000     -- the hour's and day's work may wait this much longer
 Class.SLOW_MS = 50          -- a single job that takes this long is named in the console (debug)
 Class.MAX_FAILS = 3         -- a job that errors this many times is switched off
@@ -98,7 +100,7 @@ function Class.new(opts)
     S.log = opts.log or HN.log
     S.fine = opts.fine or opts.real or fineNow
     S.budgetMs = 2
-    S.limitMs, S.frameMs, S.late, S.speed = 2, 1000 / 60, 0, 1 -- (this frame's limit; a frame without us, evened out; how late work is)
+    S.limitMs, S.frameMs, S.late, S.speed, S.more = 2, 1000 / 60, 0, 1, 0 -- (this frame's limit; a frame without us, evened out; how late work is)
     S.cWork, S.cWorst, S.cOver = 0, 0, 0 -- (v0.2.88) since the session began, never zeroed by the minute line: for the Stress test
     S.jobs = {}             -- name -> job
     S.order = {}            -- jobs (and timed parts) in the order added
@@ -265,7 +267,7 @@ function Class:reset()
     for i = self.qHead, self.qTail do self.qJob[i], self.qId[i] = nil, nil end
     self.qHead, self.qTail = 1, 0
     self.fWork, self.fWorst, self.fOver, self.fFrames, self.fSince, self.lastWork = 0, 0, 0, 0, nil, 0
-    self.limitMs, self.frameMs, self.late, self.f0, self.qSince = self.budgetMs, 1000 / 60, 0, nil, nil
+    self.limitMs, self.frameMs, self.late, self.more, self.f0, self.qSince = self.budgetMs, 1000 / 60, 0, 0, nil, nil
 end
 
 -- The time inside a frame: its start by the wall clock, and what has gone by since by the fine one.
@@ -446,11 +448,11 @@ function Class:limit()
     local most = self.budgetMs
     local ms = self.frameMs * Class.SHARE
     if ms < Class.LEAST_MS then ms = Class.LEAST_MS end
+    if self.late > Class.LATE_MS then self.more = self.more + self.frameMs / Class.GROW_MS
+    elseif self.late <= 0 then self.more = self.more - self.frameMs / Class.EASE_MS end
+    if self.more < 0 then self.more = 0 elseif self.more > 1 then self.more = 1 end
     if ms >= most then return most end
-    local late = (self.late - Class.LATE_FROM) / (Class.LATE_FULL - Class.LATE_FROM)
-    if late <= 0 then return ms end
-    if late >= 1 then return most end
-    return ms + (most - ms) * late
+    return ms + (most - ms) * self.more
 end
 
 -- One line on a job that held a frame up (debug; one a second at most).
@@ -854,8 +856,8 @@ function Class.selfTest(Dice)
             c.g = c.g + c.t - t0
             if c.t - from > 2000 and c.S.late > late then late = c.S.late end
         end
-        if runs < 5400 then return "only " .. runs .. " of about 6000 runs in 10 s" end
-        if late > Class.LATE_FULL + 50 then return "work waited " .. HN.round(late) .. " ms" end
+        if runs < 7400 then return "only " .. runs .. " of about 7900 runs in 10 s" end
+        if late > 100 then return "work waited " .. HN.round(late) .. " ms" end
         return true, runs .. " runs in 10 s, at most " .. HN.round(late) .. " ms late"
     end)
 

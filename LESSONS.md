@@ -8662,11 +8662,11 @@ local ms = self.frameMs * Class.SHARE        -- 18 in 100 of what the rest of th
 if ms >= most then return most end           -- never more than before
 ```
 
-**Why nothing falls behind.** A smaller limit alone would let work pile up when there is a lot of it. So the scheduler looks at how long due work has waited. After 40 ms the limit starts to grow, at 200 ms it is the old 2 ms again. It settles by itself where the work just fits.
+**Why nothing falls behind.** A smaller limit alone would let work pile up when there is a lot of it. So the scheduler looks at how long due work has waited. While that is more than 12 ms the limit grows, a little each frame, up to the old 2 ms. While everything gets done it goes back, slowly. So it settles by itself where the work just fits.
 
-**What went wrong.** The clock we used counts whole milliseconds, so a job of 0.3 ms read as 0 and a limit of 0.75 could not be kept. The game has a finer one, `GameTime.getServerTime()`, in billionths of a second.
+**What went wrong.** Two things. The first version tied the limit to how late the work was: the later, the more. That sounds right, but then the limit is only bigger *while* work is late, so work stayed late, and a quarter less of it got done. It has to remember what it learned, which is what growing and easing do. A test that compared the old and the new on the same work showed it. My own first check had passed both. And the clock we used counts whole milliseconds, so a job of 0.3 ms read as 0 and a limit of 0.75 could not be kept. The game has a finer one, `GameTime.getServerTime()`, in billionths of a second.
 
-**Try it.** In `HN_Sched.lua` set `Class.LATE_FROM` and `Class.LATE_FULL` to 100000, so the limit never grows, and run the scheduler's self-test (`lua5.1 tests/test_bootstrap1.lua`, or the button in the test window). The step "nothing piles up" fails and says how far behind the work fell.
+**Try it.** In `HN_Sched.lua` set `Class.LATE_MS` to 100000, so the limit never grows, and run the scheduler's self-test (`lua5.1 tests/test_bootstrap1.lua`, or the button in the test window). The step "nothing piles up" fails and says how far behind the work fell.
 
 ## 294. Two halves that each work (v0.3.44)
 
