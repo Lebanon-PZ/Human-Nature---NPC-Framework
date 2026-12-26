@@ -8782,3 +8782,24 @@ H.expect(r.calls / HOURS >= alive * 0.95, "everybody far away lives every hour")
 **What went wrong.** The desk's pretend map searched all its houses one by one, so for a while I was speeding up the pretend map. A stand-in has to be as quick as the real thing, or it is what you end up measuring.
 
 **Try it.** In `HN_Weather.lua` set `Weather.SAME.air` to -1, so nobody ever counts as settled, and run `lua5.1 tests/test_weatherfood.lua`. The check "at home all day, fed" fails and says how many hours were worked out.
+
+## 298. Reading a house backwards (v0.3.48)
+
+**What we built.** A tool that copies a building you made and keeps it as a module you can put up again.
+
+**The idea: turn a table round.** The game has a list that says "a log wall looks like picture 80". To build, we ask by name and get a picture. To copy, we stand in front of a picture and need the name. So once, we walk through the whole list and write a second table the other way round:
+
+```lua
+byPic[q.s] = byPic[q.s] or {}
+byPic[q.s][#byPic[q.s] + 1] = { thing = t, f = f, x = q.x, y = q.y, z = q.z }
+```
+
+Now `byPic["carpentry_02_80"]` answers at once. Without it, every wall of a house would mean a search through two hundred things.
+
+**Why it takes its time.** A big house is thousands of squares. Read in one go, the game would stand still. `Copy.go` reads 250 squares, says "not done yet" and is asked again in the next frame. That is why there is no limit on size: a big one only takes a moment longer.
+
+**What went wrong.** A hundred walls placed at once made a list from anew for every single wall, so twice the walls cost four times the time. Now the new wall is just added to the list.
+
+**Never run what came from outside.** A module can come from a friend. The file is read word by word and only what makes sense is kept. We never let Lua run it, because then a file could do anything.
+
+**Try it.** Copy a small shed, open its file in `Zomboid/mod_storage/humannature/modules` with Notepad and change the line `name = `. In the game press "Look again".

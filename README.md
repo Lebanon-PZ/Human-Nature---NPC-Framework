@@ -1,4 +1,4 @@
-# Human Nature (v0.3.46)
+# Human Nature (v0.3.48)
 
 Stage 1 (Walkers), first two pieces. Bootstrap 1: spawn, look, walk, doors, save and reload. Bootstrap 2: windows, low fences, stairs, keeping away from zombies. Single player only. Fresh saves only. Built and checked against game 42.23.0.
 
@@ -319,7 +319,10 @@ Trips by car (v0.3.45; `HN_Car.lua`, `HN_Wheels.lua`): somebody on a long trip w
 
 How they drive (v0.3.46; `HN_Lane.lua`, `HN_RiderShade.lua`): on an open road an ordinary driver does about 72 km/h (45 mph), slower in town, and slows right down for a corner. Careful people drive slower, bold ones faster; somebody getting away floors it and takes corners faster than is wise. The way is worked out over the ground itself a stretch at a time, so it keeps to the road. Drivers still get stuck on parked cars, poles and furniture at times: `driving-plan.md` says where it stands. The engine is heard rising as they speed up. Whoever of ours sits in a car shows as a dark head and shoulders in their seat. The front wheels are not turned: that is beyond what a Lua mod can reach in the game.
 
-Loaded line: `[HumanNature] loaded v0.3.47`.
+Your own modules (v0.3.48; `HN_Copy.lua`, `HN_Points.lua`, `HN_BaseCopy.lua`): Build, Whole pieces, Yours, "Copy a building". A click takes all that is built together, a drag only that part. What has a recipe is copied, upper floors and stairs too; found furniture is named, what has no recipe is left out and shown in red. Then points (stand, sit, guard, cook, store, farm; R turns the way they look) and joins (way through, wall goes on, keep clear, and who may join there), and a name. Placed like any other piece, as ghosts, built from real materials; things of one stage go up side by side, so several people can work on it. When it stands, its points become marks of the base. In your hand it jumps onto the nearest join that fits.
+Each module is one text file, `Zomboid/mod_storage/humannature/modules/<id>.txt`: kept for every world, passed along by putting it in that folder ("Look again" reads it while you play) or as a text through the clipboard. The words in it are those of the prefab workshop (`steps`, `stand`, `sockets`). Add-ons: `HumanNature.Copy.bundle(text)`. Ready-made pieces have their joins from the same workshop (`tools/make_joins.py`). No limit on size: reading goes 250 squares a frame.
+
+Loaded line: `[HumanNature] loaded v0.3.48`.
 
 Everything below this line was written for the 0.1 builds (walking, doors, sight, sound) and is kept as it was.
 

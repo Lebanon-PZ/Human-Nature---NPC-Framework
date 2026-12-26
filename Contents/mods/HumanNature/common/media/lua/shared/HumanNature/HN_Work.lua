@@ -276,19 +276,36 @@ function Work.open(id, me)
 end
 -- The nearest they can do. known: what is where is known.
 function Work.choose(rec, id, x, y, known)
-    local l, best, bestD = Work.open(id, rec.id), nil, nil
+    local l, now = Work.open(id, rec.id), Places.now()
     for i = 1, #l do
         local q = l[i]
         local why = not Work.knows(rec, q.thing) and "skill" or known and not enough(id, rec, q.thing) and "stuff" or nil
-        if Work.skip[q.id] ~= nil and Places.now() < Work.skip[q.id] then Work.why[q.id] = "blocked"
+        if Work.skip[q.id] ~= nil and now < Work.skip[q.id] then Work.why[q.id] = "blocked"
         elseif why == nil then
-            local bad = Ghost.bad(q.p, q.thing) ~= nil or not Ghost.ready(q.p) and Ghost.lost(q.p, q.thing)
-            Work.why[q.id] = bad and "blocked" or nil
-            local d = HN.dist2(x, y, q.p.x, q.p.y) + q.p.z * 200 - (q.p.laid ~= nil and 100000 or 0) -- (what lies ready for it is meant for it: HN_Settle)
-            if not bad and (bestD == nil or d < bestD) and Ghost.ready(q.p) and Ghost.first(q.p) then best, bestD = q, d end
+            if Work.why[q.id] ~= "blocked" then Work.why[q.id] = nil end
+            q.d = HN.dist2(x, y, q.p.x, q.p.y) + q.p.z * 200 - (q.p.laid ~= nil and 100000 or 0) -- (what lies ready for it is meant for it: HN_Settle)
         elseif why == "stuff" or Work.why[q.id] == nil then Work.why[q.id] = why end
     end
-    return best
+    -- (v0.3.48: the nearest whose turn it is, and only that one is looked at closely: a house is hundreds of plans)
+    local low = {}
+    while true do
+        local best = nil
+        for i = 1, #l do
+            local q = l[i]
+            if q.d ~= nil and (best == nil or q.d < best.d) then
+                local g = q.p.g
+                if g ~= nil and low[g] == nil then low[g] = Ghost.low(g) or false end
+                if g == nil or low[g] == false or q.p.o <= low[g] then best = q end
+            end
+        end
+        if best == nil then return nil end
+        best.d = nil
+        local bad = Ghost.bad(best.p, best.thing) ~= nil or not Ghost.ready(best.p) and Ghost.lost(best.p, best.thing)
+        local was = Work.why[best.id]
+        Work.why[best.id] = bad and "blocked" or nil
+        if best.p.g ~= nil and was ~= Work.why[best.id] then low[best.p.g] = nil end -- (it holds nobody up any more, or does again)
+        if not bad and Ghost.ready(best.p) and (best.p.g == nil or best.p.o <= (Ghost.low(best.p.g) or best.p.o)) then return best end
+    end
 end
 
 function Work.score(rec, st, nowMin, x, y)
@@ -484,11 +501,14 @@ end
 
 -- Where to stand for it: beside it, not in it. An edge: on this side of it or the other.
 -- no: squares they could not get to, { ["x y"] = true }. body: theirs; where somebody else stands, they do not.
-local function site(p, thing, x, y, no, body)
+-- (v0.3.48) A floor upstairs that nobody can stand beside yet is laid from below: a third answer, the floor to stand on.
+local site
+site = function(p, thing, x, y, no, body, low)
     local l = {}
+    local at = p.z - (low and 1 or 0)
     local function try(sx, sy)
-        local sq = getCell():getGridSquare(sx, sy, p.z)
-        if sq == nil or not Body.isStandable(sq) or no ~= nil and no[sx .. " " .. sy] then return end
+        local sq = getCell():getGridSquare(sx, sy, at)
+        if sq == nil or not Body.isStandable(sq) or no ~= nil and no[sx .. " " .. sy .. (low and " low" or "")] then return end
         local m = body ~= nil and sq:getMovingObjects() or nil
         for i = 0, m ~= nil and m:size() - 1 or -1 do if m:get(i) ~= body then return end end
         l[#l + 1] = { sx, sy, HN.dist2(sx + 0.5, sy + 0.5, x, y) }
@@ -509,8 +529,11 @@ local function site(p, thing, x, y, no, body)
         for i = -1, f.w do for j = -1, f.h do if i < 0 or j < 0 or i >= f.w or j >= f.h or thing.kind == "floor" then try(p.x + i, p.y + j) end end end
     end
     table.sort(l, function(a, b) if a[3] ~= b[3] then return a[3] < b[3] end if a[1] ~= b[1] then return a[1] < b[1] end return a[2] < b[2] end)
-    if l[1] == nil then return nil end
-    return l[1][1], l[1][2]
+    if l[1] == nil then
+        if thing.kind == "floor" and p.z > 0 and not low then return site(p, thing, x, y, no, body, true) end
+        return nil
+    end
+    return l[1][1], l[1][2], at
 end
 -- Would somebody at (x, y) be shut in once every wall that is planned stands? Doors count as open.
 -- (Work.ROOM squares looked at, at most: once for a piece of wall somebody is about to build.)
@@ -527,7 +550,7 @@ function Work.shutIn(x, y, z)
             local k = nx .. " " .. ny
             if not seen[k] and sq ~= nil then
                 local o = cell:getGridSquare(nx, ny, z)
-                if o == nil then return false end
+                if o == nil or z > 0 and o:getFloor() == nil then return false end -- (upstairs: the stairwell, or the edge)
                 -- (the edge between them belongs to the southern or eastern one)
                 local ex, ey, f = math.max(c[1], nx), math.max(c[2], ny), dx ~= 0 and "w" or "n"
                 if not Ghost.walled(ex, ey, z, f) and (sq:getDoorTo(o) ~= nil or not sq:isBlockedTo(o)) then seen[k] = true todo[#todo + 1] = { nx, ny } end
@@ -567,17 +590,18 @@ function Work.doing(body, rec, st, g, now)
             rest(rec, Work.REST_MIN)
             return "can do no more of what is planned"
         end
-        local sx, sy = Work.site(q.p, q.thing, x, y, nil, body)
+        local sx, sy, sz = Work.site(q.p, q.thing, x, y, nil, body)
         if sx == nil then return pass(rec, g, q.id, "can't get at it") end
         g.again = nil
         g.plan, g.thing, g.stage, g.bad, g.sx, g.sy, g.no = q.id, q.thing, "fetch", g.bad or 0, sx, sy, {}
+        g.sz = sz or q.p.z
         Ghost.work[q.id] = rec.id
         HN.log(name(rec) .. " sets about building: " .. q.thing.label)
     end
     local p, thing = Ghost.get(g.plan), g.thing
-    local pile = getCell():getGridSquare(g.sx, g.sy, p.z)
+    local pile = getCell():getGridSquare(g.sx, g.sy, g.sz or p.z)
     if g.stage == "bring" then
-        local how = to(body, rec, st, g, g.sx, g.sy, p.z, 1.2, now)
+        local how = to(body, rec, st, g, g.sx, g.sy, g.sz or p.z, 1.2, now)
         if how == "way" then return nil end
         g.stage = "fetch"
         if how == "no" or pile == nil or layDown(rec, st, thing, pile) == 0 then return pass(rec, g, g.plan, "can't carry all that it takes") end
@@ -626,13 +650,13 @@ function Work.doing(body, rec, st, g, now)
         end
     end
     if g.stage == "go" then
-        local how = to(body, rec, st, g, g.sx, g.sy, p.z, 0.9, now)
+        local how = to(body, rec, st, g, g.sx, g.sy, g.sz or p.z, 0.9, now)
         if how == "no" then
             -- (something or somebody is in the way there: from another side)
-            g.no[g.sx .. " " .. g.sy] = true
-            local sx, sy = Work.site(p, thing, x, y, g.no, body)
+            g.no[g.sx .. " " .. g.sy .. ((g.sz or p.z) < p.z and " low" or "")] = true
+            local sx, sy, sz = Work.site(p, thing, x, y, g.no, body)
             if sx == nil then return pass(rec, g, g.plan, "can't get there") end
-            g.sx, g.sy = sx, sy
+            g.sx, g.sy, g.sz = sx, sy, sz or p.z
             return nil
         end
         if how == "way" then return nil end

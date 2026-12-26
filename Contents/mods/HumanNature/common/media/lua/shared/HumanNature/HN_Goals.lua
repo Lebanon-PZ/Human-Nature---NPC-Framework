@@ -1258,6 +1258,8 @@ local function facing(obj)
     return f[1], f[2]
 end
 
+Goals.place, Goals.facing = place, facing -- (v0.3.48: HN_Points)
+
 -- A chair (its BedType says so): a fallback, and slept in sitting.
 function Goals.isChair(obj) return Places.restRank(obj) == 1 end
 

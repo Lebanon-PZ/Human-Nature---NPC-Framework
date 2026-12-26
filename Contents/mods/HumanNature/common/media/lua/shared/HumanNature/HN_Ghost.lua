@@ -32,7 +32,7 @@ local Ghost = {}
 HN.Ghost = Ghost
 
 Ghost.ON = true
-Ghost.MOST = 400             -- plans of one owner
+Ghost.MOST = 5000            -- plans of one owner (v0.3.48: a whole house is some hundreds; no limit anybody should meet)
 Ghost.SHOW_R, Ghost.SHOWN = 45, 220 -- drawn this near, and so many at most
 Ghost.LOOK_MS, Ghost.CHECK_MS = 500, 8000
 Ghost.ALPHA = 0.55
@@ -50,21 +50,37 @@ function Ghost.get(id) return id ~= nil and Ghost.all()[id] or nil end
 local function touch() Ghost.n = Ghost.n + 1 Ghost.dirty = true end
 
 -- The plan of this thing on this spot, or nil: id, plan.
-local spots, spotsN = {}, nil -- (by square, made again when a plan changes: a dragged floor asks for 150 of them)
+local spots, spotsN, count = {}, nil, {} -- (count: how many of each owner) (by square, made again when a plan changes: a dragged floor asks for 150 of them)
 local sets = {}              -- (and by whole piece)
 local function index()
     if spotsN ~= Ghost.n then
-        spots, spotsN, sets = {}, Ghost.n, {}
-        for id, p in pairs(Ghost.all()) do
-            local k = p.x .. " " .. p.y .. " " .. p.z
-            if spots[k] == nil then spots[k] = {} end
-            spots[k][#spots[k] + 1] = id
-            if p.g ~= nil then
-                if sets[p.g] == nil then sets[p.g] = {} end
-                sets[p.g][#sets[p.g] + 1] = id
-            end
-        end
+        spots, spotsN, sets, count = {}, Ghost.n, {}, {}
+        for id, p in pairs(Ghost.all()) do Ghost.file(id, p) end
     end
+end
+-- One more, or one less (v0.3.48: not all of it from anew for every wall of a house that is placed).
+function Ghost.file(id, p)
+    local k = p.x .. " " .. p.y .. " " .. p.z
+    if spots[k] == nil then spots[k] = {} end
+    spots[k][#spots[k] + 1] = id
+    if p.g ~= nil then
+        if sets[p.g] == nil then sets[p.g] = {} end
+        sets[p.g][#sets[p.g] + 1] = id
+    end
+    count[p.who or ""] = (count[p.who or ""] or 0) + 1
+end
+local function unfile(id, p)
+    for _, l in ipairs({ spots[p.x .. " " .. p.y .. " " .. p.z] or {}, p.g ~= nil and sets[p.g] or {} }) do
+        for i = #l, 1, -1 do if l[i] == id then table.remove(l, i) end end
+    end
+    count[p.who or ""] = (count[p.who or ""] or 1) - 1
+end
+-- Is anything of this whole piece still a plan?
+function Ghost.set(g)
+    index()
+    local l = g ~= nil and sets[g] or nil
+    for i = 1, l ~= nil and #l or 0 do if Ghost.all()[l[i]] ~= nil then return true end end
+    return false
 end
 local function same(e, f, x, y, z)
     index()
@@ -102,6 +118,32 @@ local function edge(sq, f)
     if o == nil then return false end
     return sq:isWallTo(o) or sq:getDoorTo(o) ~= nil or sq:getWindowTo(o) ~= nil or sq:isHoppableTo(o)
 end
+-- (v0.3.48) Upstairs: is there anything to hold it? By the game's rules a floor goes on from a floor beside it,
+-- and a wall stands on a floor on either side of it, or on the wall below. Ours can also begin a floor on top
+-- of a wall: that is how a roof is laid where no staircase goes up.
+local function wallOn(x, y, z, f)
+    local sq = getCell():getGridSquare(x, y, z)
+    local p = sq ~= nil and sq:getProperties() or nil
+    if p == nil then return false end
+    if p:has(IsoFlagType.WallNW) then return true end
+    if f == "n" then return p:has(IsoFlagType.WallN) or p:has(IsoFlagType.WindowN) or p:has(IsoFlagType.DoorWallN) end
+    return p:has(IsoFlagType.WallW) or p:has(IsoFlagType.WindowW) or p:has(IsoFlagType.DoorWallW)
+end
+local function floorOn(x, y, z) local sq = getCell():getGridSquare(x, y, z) return sq ~= nil and sq:getFloor() ~= nil end
+function Ghost.held(thing, f, x, y, z)
+    if z <= 0 then return true end
+    if thing.kind == "floor" then
+        local below = getCell():getGridSquare(x, y, z - 1)
+        if below ~= nil and below:HasStairs() then return false end
+        return floorOn(x - 1, y, z) or floorOn(x + 1, y, z) or floorOn(x, y - 1, z) or floorOn(x, y + 1, z)
+            or wallOn(x, y, z - 1, "n") or wallOn(x, y, z - 1, "w") or wallOn(x, y + 1, z - 1, "n") or wallOn(x + 1, y, z - 1, "w")
+    end
+    if floorOn(x, y, z) then return true end
+    if not Build.EDGE[thing.kind] then return false end
+    if f == "n" or f == "s" then return floorOn(x, y - 1, z) or wallOn(x, y, z - 1, "n") end
+    return floorOn(x - 1, y, z) or wallOn(x, y, z - 1, "w")
+end
+
 -- May this thing stand here? nil: yes. Else "ground" (nothing to stand on), "there" (the same, or a
 -- wall in its place), "full", "frame" (it wants something first, and that is neither there nor planned).
 function Ghost.no(thing, f, x, y, z)
@@ -118,13 +160,16 @@ function Ghost.no(thing, f, x, y, z)
         local q = face.tiles[i]
         if q.z == 0 then
             local sq = cell:getGridSquare(x + q.x, y + q.y, z)
-            if sq == nil then return "ground" end
+            if sq == nil and (z <= 0 or not Ghost.held(thing, f, x + q.x, y + q.y, z)) then return "ground" end
+            -- (upstairs, where nothing is yet: the open air over a wall is as good as an empty square)
+            local air = sq == nil
+            if air then break end
             if not Build.EDGE[thing.kind] and SFarmingSystem ~= nil and SFarmingSystem.instance ~= nil and SFarmingSystem.instance:getLuaObjectOnSquare(sq) ~= nil then return "full" end
             if thing.board ~= nil then
                 if Build.opening(sq, f) == nil then return "window" end
             elseif thing.kind == "floor" then
-                if z > 0 and not sq:connectedWithFloor() then return "ground" end
-            elseif sq:getFloor() == nil then return "ground"
+                if z > 0 and not Ghost.held(thing, f, x + q.x, y + q.y, z) then return "ground" end
+            elseif sq:getFloor() == nil and not (z > 0 and Build.EDGE[thing.kind] and Ghost.held(thing, f, x + q.x, y + q.y, z)) then return "ground"
             elseif sq:isVehicleIntersecting() then return "full"
             elseif thing.leaf then
                 if not Build.doorway(sq, f) then
@@ -149,15 +194,16 @@ function Ghost.no(thing, f, x, y, z)
 end
 
 local function add(who, e, f, x, y, z, g, o)
-    local n = 0
-    for _, p in pairs(Ghost.all()) do if p.who == who then n = n + 1 end end
-    if n >= Ghost.MOST then return nil end
+    index()
+    if (count[who or ""] or 0) >= Ghost.MOST then return nil end
     local k = Ghost.next or 1
     while Ghost.all()["p" .. k] ~= nil do k = k + 1 end
     Ghost.next = k + 1
     Store.markHouse("plan", "p" .. k, { e = e, f = f, x = x, y = y, z = z, who = who, at = Places.now(), g = g, o = o })
     Ghost.news[#Ghost.news + 1] = Ghost.all()["p" .. k]
     touch()
+    Ghost.file("p" .. k, Ghost.all()["p" .. k])
+    spotsN = Ghost.n
     return "p" .. k
 end
 -- Plan it. What it wants first is planned with it. Its id; or nil and why not.
@@ -172,6 +218,13 @@ function Ghost.plan(who, e, f, x, y, z, g, o)
         if id == nil then return nil, no end
         why = Ghost.no(thing, f, x, y, z)
     end
+    -- (v0.3.48: an upper floor of a whole piece waits for what is to hold it)
+    if why == "ground" and g ~= nil and z > 0 then
+        why = nil
+        local first, any = thing.prev[1] ~= nil and Build.get(thing.prev[1]) or nil, false
+        for i = 1, #thing.prev do if same(thing.prev[i], f, x, y, z) ~= nil then any = true end end
+        if first ~= nil and not any and first.faces[f] ~= nil then Ghost.plan(who, first.id, f, x, y, z, g, o) end
+    end
     if why ~= nil then return nil, why end
     -- (a door frame or a gate into a wall that is only planned: it takes the wall's place)
     if thing.kind == "door" and not thing.leaf then
@@ -181,11 +234,15 @@ function Ghost.plan(who, e, f, x, y, z, g, o)
     return id, id == nil and "many" or nil
 end
 function Ghost.drop(id)
-    if Ghost.all()[id] == nil then return false end
-    Ghost.news[#Ghost.news + 1] = Ghost.all()[id]
+    local p = Ghost.all()[id]
+    if p == nil then return false end
+    index()
+    Ghost.news[#Ghost.news + 1] = p
     Store.markHouse("plan", id, nil)
     Ghost.work[id] = nil
     touch()
+    unfile(id, p)
+    spotsN = Ghost.n
     return true
 end
 
@@ -202,10 +259,21 @@ function Ghost.first(p)
     return true
 end
 
+-- (v0.3.48) Of a whole piece: whose turn it is: the lowest number in it that anybody can do. Nil: nobody's.
+function Ghost.low(g)
+    index()
+    local l, low = sets[g], nil
+    for i = 1, l ~= nil and #l or 0 do
+        local q = Ghost.all()[l[i]]
+        if q ~= nil and (low == nil or q.o < low) and (HN.Work == nil or HN.Work.why[l[i]] == nil) then low = q.o end
+    end
+    return low
+end
+
 -- Is what it wants there? (then it can be built now)
 function Ghost.ready(p)
     local thing = Build.get(p.e)
-    if thing == nil then return false end
+    if thing == nil or not Ghost.held(thing, p.f, p.x, p.y, p.z) then return false end
     if thing.leaf then
         local sq = getCell():getGridSquare(p.x, p.y, p.z)
         return sq ~= nil and Build.doorway(sq, p.f)
@@ -244,10 +312,15 @@ function Ghost.look(x, y, z, now)
     local list, pl = {}, getSpecificPlayer(0)
     local me = pl ~= nil and HN.Grudge.key(pl) or nil
     for id, p in pairs(Ghost.all()) do
-        if (p.z == z or p.z == z + 1) and HN.dist2(x, y, p.x, p.y) <= Ghost.SHOW_R * Ghost.SHOW_R and #list < Ghost.SHOWN then
+        if (p.z == z or p.z == z + 1) and HN.dist2(x, y, p.x, p.y) <= Ghost.SHOW_R * Ghost.SHOW_R then
             local thing = Build.get(p.e)
             if thing ~= nil and thing.faces[p.f] ~= nil then list[#list + 1] = old[id] or { id = id, p = p, thing = thing, mine = me == nil or p.who == me } end -- (v0.3.11: what others plan you do not see)
         end
+    end
+    if #list > Ghost.SHOWN then -- (v0.3.48: of a big one what is nearest to you, not a wall here and a floor there)
+        for i = 1, #list do list[i].d = HN.dist2(x, y, list[i].p.x, list[i].p.y) end
+        table.sort(list, function(a, b) if a.d ~= b.d then return a.d < b.d end return a.id < b.id end)
+        for i = #list, Ghost.SHOWN + 1, -1 do list[i] = nil end
     end
     near = list
     Ghost.near = near
@@ -262,7 +335,18 @@ function Ghost.bad(p, thing)
     if q == p then keep[id] = nil why = Ghost.no(thing, p.f, p.x, p.y, p.z) keep[id] = q end
     if why == "planned" or why == "there" and Build.stands(p.e, p.f, p.x, p.y, p.z) ~= nil then return nil end
     if why == "frame" or why == "doorway" then return nil end -- (it waits for something: Ghost.ready, Ghost.lost)
+    if why == "ground" and p.g ~= nil and p.z > 0 and Ghost.waits(p) then return nil end
     return why
+end
+-- Upstairs, in a whole piece: something that could hold it is still to come (as low as itself, or lower).
+function Ghost.waits(p)
+    index()
+    local l = sets[p.g]
+    for i = 1, l ~= nil and #l or 0 do
+        local q = Ghost.all()[l[i]]
+        if q ~= nil and q ~= p and q.o <= p.o and (HN.Work == nil or HN.Work.why[l[i]] == nil) then return true end
+    end
+    return false
 end
 -- What it waits for is neither there nor planned any more.
 function Ghost.lost(p, thing)

@@ -90,6 +90,9 @@ BM.ZONES = {
     { k = "mineonly", room = true, pic = "mineonly", c = { 0.81, 0.78, 0.68 }, head = "places" },
     { k = "post", pic = "post", c = { 0.94, 0.82, 0.31 }, head = "places" },
     { k = "patrol", pic = "patrol", c = { 0.96, 0.70, 0.20 }, head = "places" },
+    { k = "stand", pic = "stand", c = { 0.86, 0.84, 0.90 }, head = "places" }, -- (v0.3.48, HN_Points)
+    { k = "sit", pic = "sit", c = { 0.72, 0.68, 0.92 }, head = "places" },
+    { k = "cook", pic = "pot", c = { 0.96, 0.52, 0.42 }, head = "places" },
     { k = "dump", pic = "dump", c = { 0.63, 0.29, 0.25 }, head = "places" },
     { k = "garden", room = true, pic = "garden", c = { 0.52, 0.78, 0.36 }, head = "places" },
     { k = "wood", room = true, pic = "wood", c = { 0.35, 0.60, 0.30 }, head = "places" },
@@ -185,7 +188,7 @@ BM.BIG, BM.MID, BM.SMALL = BIG, MID, SMALL
 BM.T, BM.me, BM.key, BM.icon, BM.width, BM.cut = T, me, key, icon, width, cut
 -- Things to build. Their pictures are the game's own.
 -- (v0.3.43) with the whole pieces open the kinds at the left are theirs: what each piece is for
-BM.PIECES = { "back", "all", "wall", "open", "fence", "sleep", "food", "store", "work" }
+BM.PIECES = { "back", "all", "mine", "wall", "open", "fence", "sleep", "food", "store", "work" }
 BM.piece = "all"
 BM.tabs.build = {
     kinds = function()
@@ -228,8 +231,12 @@ function BM.shape(t, f)
     return t.shape
 end
 -- Whole pieces (HN_Module): a room, a gate, a stretch of wall, as one picture and one click.
+-- BM.copy (HN_BaseCopy, v0.3.48): your own among them, and making them.
 function BM.wholes(add)
+    local U = BM.copy
+    if U ~= nil and U.now ~= nil then return U.tiles(add) end
     local all, list, last = HN.Module.all(), {}, nil
+    if U ~= nil and (BM.piece == "all" or BM.piece == "mine") then U.first(add) last = "mine" end
     for _, k in ipairs(BM.PIECES) do for i = 1, #all do if all[i].type == k and (BM.piece == "all" or BM.piece == k) then list[#list + 1] = all[i] end end end
     for i = 1, #list do
         local m = list[i]
@@ -237,6 +244,7 @@ function BM.wholes(add)
         last = m.type
         local can = true
         for k = 1, #m.one.steps do local t = m.one.steps[k].thing if can and not BM.youKnow(t) and BM.who(t) == nil then can = false end end
+        if m.pics == nil and m.mine and U ~= nil then m.pics = U.picture(m) end
         if m.pics == nil then
             m.pics = {}
             for k = 1, #m.one.steps do
@@ -245,9 +253,10 @@ function BM.wholes(add)
                 for j = 1, #t do m.pics[#m.pics + 1] = { s = t[j].s, x = s.x + t[j].x, y = s.y + t[j].y, z = s.z + t[j].z } end
             end
         end
-        add({ key = "m:" .. m.key, head = head, list = m.pics, name = m.name, dull = not can, note = not can and m.skill ~= nil and m.skill.perk:getName() .. " " .. math.floor(m.lv) or nil, act = function() BM.placeWhole(m) end, card = function(c)
+        add({ key = "m:" .. m.key, head = head, list = m.pics, name = m.name, dull = not can, note = not can and m.skill ~= nil and m.skill.perk:getName() .. " " .. math.floor(m.lv) or nil, act = function() if U ~= nil then U.last = m.mine and m.key or nil end BM.placeWhole(m) end, card = function(c)
             c.title(m.name)
             c.line(T("card_steps", #m.one.steps))
+            if m.mine and U ~= nil then U.card(m.raw, c) end
             for k = 1, math.min(6, #m.one.order) do
                 local q = m.one.need[m.one.order[k]]
                 local has = BM.count(q.types, q)
@@ -258,6 +267,7 @@ function BM.wholes(add)
             if not can then c.line(T("card_nobody", m.skill ~= nil and m.skill.perk:getName() .. " " .. math.floor(m.lv) or ""), true) end
         end })
     end
+    if U ~= nil and BM.piece == "mine" then U.about(add) end
 end
 function BM.thingCard(t, c)
     c.title(t.label)
@@ -337,7 +347,7 @@ local function doing(r, st)
     if st.fleeing or st.stand then return T("do_danger") end
     local g = st.goal
     if g == nil then return T("do_idle") end
-    if g.name == "watch" or g.name == "build" or g.name == "stock" or g.name == "eat" or g.name == "drink" or g.name == "sleep" or g.name == "rest" or g.name == "stash" or g.name == "company" or g.name == "gear" or g.name == "sort" or g.name == "clear" or g.name == "chop" then return T("do_" .. g.name) end
+    if g.name == "watch" or g.name == "build" or g.name == "stock" or g.name == "eat" or g.name == "drink" or g.name == "sleep" or g.name == "rest" or g.name == "stash" or g.name == "company" or g.name == "gear" or g.name == "sort" or g.name == "clear" or g.name == "chop" or g.name == "spot" then return T("do_" .. g.name) end
     return T("do_busy")
 end
 BM.doing = doing
@@ -627,12 +637,12 @@ function BM.layout(sw, sh, f, s)
     L.head = s + 7
     L.rowH = L.tile + L.head + L.gap
     L.leftW, L.kindW, L.cardW = math.floor(f * 12.5), math.floor(f * 6.6), math.floor(f * 13)
-    L.kindH = f + 5
+    L.kindH = f + (sh < 800 and 2 or 5)
     local fixed = L.leftW + L.kindW + L.cardW + L.pad * 5
     L.cols = math.max(3, math.min(9, math.floor((math.floor(sw * BM.SHARE) - fixed) / (L.tile + L.gap))))
     L.gridW = L.cols * (L.tile + L.gap)
     L.w = fixed + L.gridW
-    L.h = math.max((sh < 800 and 1 or BM.ROWS) * L.rowH - L.gap, 9 * L.kindH) + L.pad * 2
+    L.h = math.max((sh < 800 and 1 or BM.ROWS) * L.rowH - L.gap, 10 * L.kindH) + L.pad * 2
     L.rows = math.max(1, math.floor((L.h - L.pad * 2 + L.gap) / L.rowH))
     L.tabH = f + math.floor(f * 0.9)
     L.x, L.y = math.floor((sw - L.w) / 2), sh - L.h - L.tabH
@@ -1143,6 +1153,7 @@ function BM.hintOf()
     if t == nil then return nil end
     local name, k = nil, t.pic
     for i = 1, #BM.tiles do if BM.tiles[i].key == t.pic then name = BM.tiles[i].name end end
+    if t.hint ~= nil then return name or t.name, T(t.hint) end
     if t.turns ~= nil then return name or t.name, T(#t.turns > 1 and "hint_turn" or "hint_build") end
     for i = 1, #BM.ZONES do
         local z = BM.ZONES[i]
@@ -1344,10 +1355,13 @@ end
 function BM.placeWhole(m)
     local t = { pic = "m:" .. m.key, turns = m.turns, turn = 1, live = true, one = true, good = 0 }
     function t.spread(a)
-        local sum = a[6] .. "," .. a[7] .. "," .. a[5] .. "," .. t.turn .. "," .. Ghost.n
+        local sum = a[6] .. "," .. a[7] .. "," .. a[5] .. "," .. t.turn .. "," .. Ghost.n .. "," .. Base.n
         if t.sum ~= sum then
             t.sum, t.good, t.why = sum, 0, nil
-            t.list = HN.Module.spread(m.faces[m.turns[t.turn]], a[6], a[7], a[5])
+            t.x, t.y, t.to = a[6], a[7], nil
+            local rule = nil
+            if BM.copy ~= nil then t.x, t.y, t.to, rule = BM.copy.snap(m, m.turns[t.turn], a[6], a[7], a[5]) end -- (v0.3.48: onto its neighbour)
+            t.list = HN.Module.spread(m.faces[m.turns[t.turn]], t.x, t.y, a[5])
             for i = 1, #t.list do
                 local e = t.list[i]
                 local why = Ghost.no(e.thing, e.f, e.x, e.y, e.z)
@@ -1357,14 +1371,21 @@ function BM.placeWhole(m)
                 e.bad = why ~= nil and why ~= "there" and why ~= "planned"
                 if e.bad then t.why = why else t.good = t.good + 1 end
             end
+            if t.why == nil then t.why = rule end
         end
         Ghost.cursor = t.list
         return t.list
     end
     -- (all of it has to go there: half a room is no room)
     t.check = function(a) t.spread(a) return t.why end
-    t.say = function() return m.name end
-    t.done = function(a) t.spread(a) HN.Module.plan(key(), m.faces[m.turns[t.turn]], a[6], a[7], a[5]) t.sum = nil return true end
+    t.say = function() return t.to ~= nil and T("tip_joins", t.to) or m.name end
+    t.done = function(a)
+        t.spread(a)
+        local n, set = HN.Module.plan(key(), m.faces[m.turns[t.turn]], t.x, t.y, a[5])
+        if n > 0 and HN.Points ~= nil then HN.Points.placed(BM.id, m, m.turns[t.turn], t.x, t.y, a[5], set) end
+        t.sum = nil
+        return true
+    end
     BM.take(t)
 end
 function BM.setPart(k, s)
@@ -1673,6 +1694,7 @@ function BM.go(tab)
     if BM.tabs[tab] == nil or BM.tabs[tab].debug and not HN.debug or BM.base == nil and tab ~= "land" then return end
     BM.put()
     BM.person, BM.prop = nil, nil
+    if BM.copy ~= nil then BM.copy.stop() end
     BM.tab, BM.top, BM.sel = tab, 0, 1
     HN.tryOnce("basemode.fill", BM.fill)
 end
@@ -1711,6 +1733,7 @@ end
 function BM.close()
     if not BM.on then return end
     BM.put()
+    if BM.copy ~= nil then BM.copy.stop() end
     BM.on, BM.closedAt = false, getTimestampMs()
     ISWorldObjectContextMenu.disableWorldMenu = false
     for _, u in ipairs(BM.parts) do u:setVisible(false) u:removeFromUIManager() end

@@ -146,6 +146,7 @@ end
 -- The nearest known place of kind k that is not being left alone, within
 -- Places.KNOWN_R of (x, y) on any floor, or nil.
 Places.knownHook = nil      -- (v0.3.32) fn(rec, place) -> false: not for them (HN_Zone)
+Places.likeHook = nil       -- (v0.3.48) fn(rec, k, place, d2) -> d2: as if it were nearer (HN_Points)
 function Places.known(rec, k, now, x, y)
     local list = rec.places
     if list == nil then return nil end
@@ -163,6 +164,7 @@ function Places.known(rec, k, now, x, y)
                 local d = math.sqrt(d2) + (Places.REAL_BED - p.q) * Places.WORSE
                 d2 = d * d
             end
+            if Places.likeHook ~= nil and d2 <= Places.KNOWN_R * Places.KNOWN_R then d2 = Places.likeHook(rec, k, p, d2) or d2 end
             if d2 <= best2 then best, best2 = p, d2 end
         end
     end

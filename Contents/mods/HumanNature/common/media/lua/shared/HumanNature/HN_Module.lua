@@ -38,7 +38,11 @@ function Module.typeOf(key)
 end
 
 function Module.data()
-    if Module.d == nil then Module.d = HN.tryOnce("module.data", require, "HumanNature/HN_Pieces") or { pieces = {} } end
+    if Module.d == nil then
+        Module.d = HN.tryOnce("module.data", require, "HumanNature/HN_Pieces") or { pieces = {} }
+        local joins = HN.tryOnce("module.joins", require, "HumanNature/HN_PieceJoins") or {}
+        for i = 1, #Module.d.pieces do local p = Module.d.pieces[i] p.sockets = p.sockets or joins[p.id] end
+    end
     return Module.d
 end
 
@@ -59,22 +63,26 @@ local function faceOf(entity, tiles)
     return nil
 end
 
+-- What a thing takes, added to what the piece takes. (HN_Copy too)
+function Module.tally(out, thing)
+    for k = 1, #thing.needs do
+        local q = thing.needs[k]
+        local t = q.types[1]
+        if out.need[t] == nil then out.need[t] = { types = q.types, n = 0, keep = q.keep, uses = q.uses } out.order[#out.order + 1] = t end
+        out.need[t].n = q.keep and 1 or out.need[t].n + q.n
+    end
+end
 -- One piece, ready to place: { id, name, w, h, steps = { { thing, f, x, y, z } }, bring = { names }, left = n,
 -- skill, cost }.
 local function read(p)
-    local out = { id = p.id, name = p.name, w = p.w, h = p.h, steps = {}, bring = {}, left = 0, skill = p.skill or {}, need = {}, order = {}, stand = p.stand or {} }
+    local out = { id = p.id, name = p.name, w = p.w, h = p.h, steps = {}, bring = {}, left = 0, skill = p.skill or {}, need = {}, order = {}, stand = p.stand or {}, sockets = p.sockets }
     for i = 1, #p.steps do
         local s = p.steps[i]
         if s.what == "build" then
             local thing, f, x, y, z = faceOf(s.entity, s.tiles)
             if thing ~= nil then
                 out.steps[#out.steps + 1] = { thing = thing, f = f, x = x, y = y, z = z }
-                for k = 1, #thing.needs do
-                    local q = thing.needs[k]
-                    local t = q.types[1]
-                    if out.need[t] == nil then out.need[t] = { types = q.types, n = 0, keep = q.keep, uses = q.uses } out.order[#out.order + 1] = t end
-                    out.need[t].n = q.keep and 1 or out.need[t].n + q.n
-                end
+                Module.tally(out, thing)
             else out.left = out.left + 1 end
         elseif s.what == "carry" then out.bring[#out.bring + 1] = s.name
         elseif s.what ~= "wear" then out.left = out.left + 1 end
@@ -82,9 +90,32 @@ local function read(p)
     return out
 end
 
--- All of them: { key, name, faces = { n = piece, ... } }, in the order of their names. Pieces nothing of
--- which can be built are left out.
+-- The hardest thing in it, and the piece to show.
+function Module.done(m)
+    m.one = m.faces[m.turns[1]]
+    m.lv = 0
+    for i = 1, #m.one.steps do local s = m.one.steps[i].thing.skills[1] if s ~= nil and s.level > m.lv then m.lv, m.skill = s.level, s end end
+    return m
+end
+Module.own = nil             -- hook (HN_Copy): fn() -> list, number: yours, and a number that changes with them
+-- All of them, yours first.
+local both, bothN, bothOf = nil, nil, nil
 function Module.all()
+    local list = Module.ready()
+    if Module.own == nil then return list end
+    local mine, n = Module.own()
+    if #mine == 0 then return list end
+    if both == nil or bothN ~= n or bothOf ~= list then
+        both, bothN, bothOf = {}, n, list
+        for i = 1, #mine do both[i] = mine[i] end
+        for i = 1, #list do both[#both + 1] = list[i] end
+    end
+    return both
+end
+function Module.find(k) for _, m in ipairs(Module.all()) do if m.key == k then return m end end return nil end
+-- The ready-made: { key, name, faces = { n = piece, ... } }, in the order of their names. Pieces nothing of
+-- which can be built are left out.
+function Module.ready()
     if Module.list ~= nil then return Module.list end
     local by, list = {}, {}
     local d = Module.data()
@@ -109,10 +140,7 @@ function Module.all()
         for _, f in ipairs(Module.FACES) do if m.faces[f] ~= nil then m.turns[#m.turns + 1] = f end end
         m.raw = nil
         if #m.turns > 0 then
-            m.one = m.faces[m.turns[1]]
-            m.lv = 0
-            for i2 = 1, #m.one.steps do local s = m.one.steps[i2].thing.skills[1] if s ~= nil and s.level > m.lv then m.lv, m.skill = s.level, s end end
-            out[#out + 1] = m
+            out[#out + 1] = Module.done(m)
         end
     end
     table.sort(out, function(a, b) if a.name ~= b.name then return a.name < b.name end return a.key < b.key end)
@@ -130,16 +158,17 @@ function Module.spread(piece, x, y, z)
     end
     return out
 end
--- Plan it: all of it that can stand. How many were planned.
+-- Plan it: all of it that can stand. How many were planned, and the name of the set.
+-- (v0.3.48: s.o, its stage: things of one stage go up side by side; without it one after the other)
 function Module.plan(who, piece, x, y, z)
     local n = 0
     Module.n = (Module.n or 0) + 1
     local set = "m" .. HN.Places.now() .. "_" .. Module.n
     for i = 1, #piece.steps do
         local s = piece.steps[i]
-        if Ghost.plan(who, s.thing.id, s.f, x + s.x, y + s.y, z + s.z, set, i) ~= nil then n = n + 1 end
+        if Ghost.plan(who, s.thing.id, s.f, x + s.x, y + s.y, z + s.z, set, s.o or i) ~= nil then n = n + 1 end
     end
-    return n
+    return n, set
 end
 
 return Module

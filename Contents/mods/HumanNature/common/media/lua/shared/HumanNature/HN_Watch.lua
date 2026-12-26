@@ -224,6 +224,7 @@ function Watch.own(body, rec, st, g, now)
         local x1, y1, x2, y2 = Base.bounds(base)
         local dx, dy = p.x - (x1 + x2) / 2, p.y - (y1 + y2) / 2
         if dx * dx + dy * dy < 1 then dx, dy = 1, 0 end
+        if p.f ~= nil and p.pts == nil then dx, dy = p.f == "E" and 1 or p.f == "W" and -1 or 0, p.f == "S" and 1 or p.f == "N" and -1 or 0 end -- (v0.3.48: a post that says which way)
         local side = HN.mod(g.lookN, 4)
         if side == 1 then dx, dy = dx - dy, dy + dx elseif side == 3 then dx, dy = dx + dy, dy - dx end
         body:faceLocationF(x + dx * 10, y + dy * 10)

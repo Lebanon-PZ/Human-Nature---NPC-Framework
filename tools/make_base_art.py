@@ -383,7 +383,41 @@ def work(d):  # a list, one line of it ticked
     d.line((33, 51), (56, 51))
 
 
-NEW = (work, go, home, hours, trade, folk, talk, gift, peace, demand, raid, radio, pot, garden, arms, ammo, meds, tools, mats, clothes, drop, beds, sick, mineonly, dump, wood, patrol, bell, yard, size, job)
+def copy(d):  # a house, and the same house again
+    d.shape((22, 58), (22, 34), (39, 20), (57, 34), (57, 58), w=4)
+    d.line((8, 44), (8, 21), (24, 8), (34, 15), w=4)
+    d.line((36, 58), (36, 45), (44, 45), (44, 58), w=4)
+
+
+def text(d):  # a sheet with lines on it
+    d.shape((13, 6), (39, 6), (51, 18), (51, 58), (13, 58), w=4)
+    d.line((22, 26), (42, 26), w=4)
+    d.line((22, 36), (42, 36), w=4)
+    d.line((22, 46), (34, 46), w=4)
+
+
+def join(d):  # two pieces of a jigsaw
+    d.shape((6, 14), (27, 14), (27, 26), (37, 26), (37, 38), (27, 38), (27, 50), (6, 50), w=4)
+    d.line((37, 14), (58, 14), (58, 50), (37, 50), w=4)
+
+
+def stand(d):  # somebody on their feet
+    d.ring(32, 12, 7)
+    d.line((32, 21), (32, 40), w=6)
+    d.line((32, 40), (25, 57))
+    d.line((32, 40), (39, 57))
+    d.line((22, 34), (32, 24), (42, 34))
+
+
+def sit(d):  # somebody on a chair
+    d.ring(27, 13, 7)
+    d.line((27, 22), (28, 38), (45, 38), (46, 56), w=5.5)
+    d.line((15, 26), (17, 47), (36, 47), w=4)
+    d.line((18, 47), (16, 58), w=4)
+    d.line((35, 47), (36, 58), w=4)
+
+
+NEW = (copy, text, join, stand, sit, work, go, home, hours, trade, folk, talk, gift, peace, demand, raid, radio, pot, garden, arms, ammo, meds, tools, mats, clothes, drop, beds, sick, mineonly, dump, wood, patrol, bell, yard, size, job)
 shade("shade_down", 255, 0, curve=0.7)
 shade("shade_up", 0, 255, curve=1.6)
 

@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Human Nature: sitting on the ground, awake, with the player's own pose (Bob_SitGround_Idle).
+     Plays while the body has HumanNature and HNSitGround set (HN_Points.lua). Condition priority 30
+     puts it above our idle rule (20). -->
+<animNode>
+	<m_Name>HN_HumanSitGround</m_Name>
+	<m_AnimName>Bob_SitGround_Idle</m_AnimName>
+	<m_BlendTime>0.50</m_BlendTime>
+	<m_SyncTrackingEnabled>false</m_SyncTrackingEnabled>
+	<m_ConditionPriority>30</m_ConditionPriority>
+	<m_Conditions x_name="3b9d6a52-71ce-4e08-b2f4-5c8a0d97e613">
+		<m_Name>HumanNature</m_Name>
+		<m_Type>BOOL</m_Type>
+		<m_Value>true</m_Value>
+	</m_Conditions>
+	<m_Conditions x_name="95f0c2d7-48ab-4c36-9e1d-7a3b6f508c24">
+		<m_Name>HNSitGround</m_Name>
+		<m_Type>BOOL</m_Type>
+		<m_Value>true</m_Value>
+	</m_Conditions>
+</animNode>

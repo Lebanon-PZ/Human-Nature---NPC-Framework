@@ -14,6 +14,7 @@
 --                                                       -- Where both are, it is main (v0.3.31)
 --     parts = { { k = "store" (s = what for; none: food) | "post" (n = its name, by = whose) | "dump"
 --                 | "patrol" (pts = { { x, y }, ... }), x, y, z }                    -- a spot
+--               { k = "stand" | "sit" | "cook", x, y, z, f = the way they look }   -- (v0.3.48, HN_Points)
 --               { k = "beds" | "sick" | "mineonly" | "wood", x, y, x2, y2, z, g }, ... }, -- a room (g: parts
 --                                                          -- with the same number are one) (HN_Watch, HN_Zone)
 --     b = { [building id] = { x1, y1, x2, y2, k = kind } } }  -- the houses in it
@@ -40,7 +41,7 @@ Base.ROUND = 3               -- "this house": the house and so many tiles round 
 Base.SMALL, Base.BIG = 3, 60 -- a rectangle: tiles a side
 Base.AREAS = 8               -- pieces, main and yard together
 Base.NAME = 32               -- letters
-Base.MOST = { store = 1, arms = 2, ammo = 2, meds = 2, tools = 2, mats = 4, clothes = 2, drop = 2, post = 8, patrol = 3, dump = 1, beds = 6, sick = 2, mineonly = 6, wood = 2, garden = 3 } -- of each kind of part
+Base.MOST = { store = 1, arms = 2, ammo = 2, meds = 2, tools = 2, mats = 4, clothes = 2, drop = 2, post = 8, patrol = 3, dump = 1, beds = 6, sick = 2, mineonly = 6, wood = 2, garden = 3, stand = 12, sit = 12, cook = 4 } -- of each kind of part
 Base.ROOM = 2                -- a room drawn by hand: tiles a side, at least
 Base.WOOD = { 40, 60 }       -- woods: tiles a side at most, and so far from the land
 Base.POINTS = 12             -- of a patrol
@@ -418,7 +419,7 @@ function Base.noPart(id, k, x, y, z, s)
         if sq == nil or Places.onSquare(sq, "larder", nil) == nil then return "nocup" end
         return nil -- (another one: it takes the place of the first)
     end
-    if sq == nil or not HN.Body.isStandable(sq) then return "blocked" end
+    if sq == nil or not HN.Body.isStandable(sq) and not (k == "sit" and HN.Points ~= nil and HN.Points.chair({ x = x, y = y, z = z }) ~= nil) then return "blocked" end
     if #Base.parts(base, k, s) >= Base.most(k, s) then return "enough" end
     return nil
 end
