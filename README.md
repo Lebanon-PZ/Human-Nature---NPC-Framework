@@ -5,19 +5,8 @@ Stage 1 (Walkers), first two pieces. Bootstrap 1: spawn, look, walk, doors, save
 ## Playing it from here
 Needs Project Zomboid 42.23. **Code**, **Download ZIP**, unzip, and copy the folder `Contents/mods/HumanNature` into `C:\Users\<you>\Zomboid\mods`. Switch it on under Mods and start a **new** Sandbox game: old saves won't do.
 
-## Copying a building
-Copy a building you made, right in the game, and it is a module you can place again, share, or send to us.
-
-1. **Have a base.** Stand in a house and press **;**. Under Land pick "This house", or "Draw a base" on open ground.
-2. **Build something** with the game's own build menu: walls, floors, doors, stairs, crates, fences. (Quicker: start the game with `-debug` and use the build cheat.)
-3. Press **;** again: **Build**, **Whole pieces** (last in the list at the left), **Yours**, **Copy a building**. Click it to take all that is built together, or drag over the part you want. It reads from the floor you stand on upwards.
-4. **Points** say what people do there: stand, sit, guard, cook, store, farm. Pick a kind and click a square inside; R turns the way they look; click it again to take it away. They start to count when the whole module is built.
-5. **Joins** say what fits onto it, and where: "Way through" (people walk in and out), "Wall goes on", "Keep clear" (nothing against this side). Pick a kind and click or drag along an outer side. Two modules join where both have the same kind on opposite sides. Below it, choose who may join there: anything that fits, or only the ones you click.
-6. **Keep it**, give it a name. It is under Yours in every world. R turns it, a click places it on your land, and it is built from real materials. In your hand it jumps onto a neighbour it fits.
-
-Not copied: found furniture (only named on the card) and what has no recipe, such as the walls of the map's own houses (red on the ground). A building with stairs turns only two ways, as the game's stairs do.
-
-**Sharing.** Each module is one text file, `C:\Users\<you>\Zomboid\mod_storage\humannature\modules\<name>.txt`. Send the file, or "As a text" and paste it. To take one in, put it into that folder and press "Look again", or copy the text and press "From a text". To send one to us, open an **Issue** here with the text or the file. It is only read, never run.
+## The Building Copy Tool
+Copy a building you made, right in the game, and it is a module you can place again, share, or send to us. It is built into the mod. How to use it, step by step, with its points and joining rules, where the files are and what is in them: **[building-copy-tool](building-copy-tool)**.
 
 ## Fighting (the 0.2 builds)
 The 0.2 line is fighting. The design is in `combat-plan.md`, the game's own rules it follows are in `combat-facts.md`. Each build has a one-press test in the test window (K, Fighting page).
