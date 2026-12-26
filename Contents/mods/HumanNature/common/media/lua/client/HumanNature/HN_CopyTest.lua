@@ -88,6 +88,21 @@ local function cabin(c)
     return n
 end
 
+-- Nobody goes on: what each plan that is left says, and each of them. Into the log.
+local function tell(c)
+    for id, q in pairs(Ghost.all()) do
+        if not c.before[id] then
+            local t = Build.get(q.e)
+            HN.log("left: " .. id .. " " .. q.e .. " " .. q.f .. " " .. (q.x - c.x) .. "," .. (q.y - c.y) .. "," .. q.z .. " o " .. tostring(q.o) .. " low " .. tostring(Ghost.low(q.g)) .. " why " .. tostring(Work.why[id]) .. " skip " .. tostring(Work.skip[id]) .. " bad " .. tostring(Ghost.bad(q, t)) .. " ready " .. tostring(Ghost.ready(q)) .. " lost " .. tostring(Ghost.lost(q, t)) .. " held " .. tostring(Ghost.held(t, q.f, q.x, q.y, q.z)) .. " at it " .. tostring(Ghost.work[id]) .. " base " .. tostring(Work.baseOf(q.e, q.f, q.x, q.y)))
+        end
+    end
+    for _, id in ipairs(c.made) do
+        local r, b, st = Store.get(id), RT.bodies[id], RT.walkState(id)
+        local q = b ~= nil and Work.choose(r, c.id, b:getX(), b:getY(), false) or nil
+        HN.log("who: " .. Store.fullName(r) .. " goal " .. tostring((st.goal or {}).name) .. " build " .. tostring(b ~= nil and Work.score(r, st, HN.Places.now(), b:getX(), b:getY())) .. " with the others " .. tostring(b ~= nil and HN.Goals.byName.build.score(r, st, HN.Places.now(), b:getX(), b:getY())) .. " takes " .. tostring(q ~= nil and q.p.e) .. " base " .. tostring(HN.Watch.base(r)) .. " of " .. tostring(c.id) .. " health " .. tostring(HN.Health.overall(r)) .. " rests till " .. tostring(r.gNo ~= nil and r.gNo.build) .. " now " .. tostring(HN.Places.now()) .. " carpentry " .. tostring(Skills.level(r, "Woodwork")) .. " party " .. tostring(r.party) .. " plans " .. tostring(Store.houseCount("plan")) .. " asleep " .. tostring(st.asleep))
+    end
+end
+
 local function step()
     local c = RT.talkTesting
     if c == nil or c.kind0 ~= "copy" then return end
@@ -164,6 +179,12 @@ local function step()
         end
         -- (the frames of the walls: two planks and two nails each)
         for _ = 1, 40 do sq:AddWorldInventoryItem(instanceItem("Base.Plank"), 0.5, 0.5, 0) sq:AddWorldInventoryItem(instanceItem("Base.Nails"), 0.5, 0.5, 0) sq:AddWorldInventoryItem(instanceItem("Base.Nails"), 0.4, 0.5, 0) end
+        -- (the walls of the ground floor are put up at once: that people do those is known, and it takes minutes)
+        local walls = {}
+        for id, q in pairs(Ghost.all()) do if not c.before[id] and q.o == 2 then walls[#walls + 1] = { id = id, q = q } end end
+        table.sort(walls, function(a, b) local s, t = #Build.get(a.q.e).prev, #Build.get(b.q.e).prev if s ~= t then return s < t end return a.id < b.id end)
+        for i = 1, #walls do local q = walls[i].q Build.put(q.e, q.f, q.x, q.y, q.z, 7, p) Ghost.drop(walls[i].id) end
+        c.plans = c.plans - #walls
         for _, id in ipairs(c.made) do
             local r = Store.get(id)
             for _ = 1, 8 do Skills.levelUp(r, "Woodwork", "test") end
@@ -173,6 +194,8 @@ local function step()
     elseif c.n == 8 then
         local left, last = 0, nil
         for id, q in pairs(Ghost.all()) do if not c.before[id] then left = left + 1 last = q.e .. " " .. q.f .. " " .. (q.x - c.x) .. "," .. (q.y - c.y) .. "," .. q.z .. " " .. tostring(Work.why[id]) end end
+        if left ~= c.leftWas then c.leftWas, c.leftAt = left, now end
+        if left > 0 and now - c.leftAt > 150000 then tell(c) return fail("nobody goes on, " .. left .. " of " .. c.plans .. " are left (the log says why)") end
         if left < c.plans / 2 and not c.pic then c.pic = true shot("copy6") end
         for _, id in ipairs(c.made) do for _, k in ipairs({ "hunger", "thirst", "fatigue" }) do HN.Needs.set(Store.get(id), k, 0) end end -- (nobody walks off to look for water)
         if left > 0 then
