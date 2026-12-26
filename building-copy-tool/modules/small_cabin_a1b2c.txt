@@ -1,0 +1,25 @@
+Human Nature module 1
+id = small_cabin_a1b2c
+name = Small cabin
+width = 3
+height = 4
+build = WoodenWallLvl1 n 0,0,0
+build = WoodenWallLvl1 w 0,0,0
+build = WoodenWallLvl1 n 1,0,0 2,0,0
+build = WoodenWallLvl1 w 3,0,0 0,1,0 3,1,0 0,2,0 3,2,0 0,3,0 3,3,0
+build = WoodDoorFrameLvl1 n 0,4,0
+build = WoodenWallLvl1 n 1,4,0 2,4,0
+build = Wood_Stairs w 2,1,0
+build = WoodenDoorLvl1 n 0,4,0
+build = Wood_Crate_Lvl1 s 0,0,0
+build = WoodFloorLvl1 w 0,0,1 1,0,1
+build = WoodFloorLvl2 w 2,0,1
+build = WoodFloorLvl1 w 0,1,1 1,1,1 0,2,1 1,2,1 0,3,1 1,3,1
+build = WoodenWallLvl1 n 0,0,1
+stand = 1,0,0 S guard
+stand = 0,0,0 - store
+stand = 0,2,0 E sit
+stand = 1,3,0 W stand
+socket = S 0-0 path
+socket = N 0-0 path
+left = 0

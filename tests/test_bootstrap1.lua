@@ -40156,6 +40156,7 @@ CARS.s172 = function()
     Mo.list = { { key = "ready", name = "Ready", type = "work", turns = {}, faces = {} } } HN.Copy.n = HN.Copy.n + 1
     Mo.list = { { key = "ready", name = "Ready", type = "work", turns = {}, faces = {} } }; local n0 = #Mo.all(); Co.all(true); H.expect(#Mo.all() == n0 + 1 and Mo.find("flat").name == "A friend's" and Mo.all()[1].mine and Mo.all()[#Mo.all()].mine ~= true, "a file put into the folder is there after another look, yours before the ready-made; a broken one is passed over (" .. #Mo.all() - n0 .. ")")
     H.expect(Mo.find(id) ~= nil and Mo.find(id).type == "mine", "and what was kept too"); files["modules/broken.txt"] = nil
+    local ex = assert(io.open("building-copy-tool/modules/small_cabin_a1b2c.txt", "rb")); local ext = ex:read("*a"); ex:close(); local exr = Co.parse(ext); H.expect(exr ~= nil and #exr.steps == 27 and #exr.stand == 4 and #exr.sockets == 2 and exr.name == "Small cabin", "the example in the guide can be read")
     local w1 = Mo.find("wall_log"); H.expect(w1 == nil or w1.one.sockets ~= nil, "(the ready-made have their joins)")
     local joins = dofile(LUA .. "/shared/HumanNature/HN_PieceJoins.lua") local d9, no9 = Mo.data(), 0 for _, p in ipairs(d9.pieces) do if p.cat == "player" and joins[p.id] == nil then no9 = no9 + 1 end end; H.expect(no9 == 0, "every ready-made piece says where it joins (" .. no9 .. ")")
 

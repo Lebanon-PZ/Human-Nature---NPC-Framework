@@ -2,6 +2,10 @@
 
 Copy a building you made in Project Zomboid, right in the game, and turn it into a module: a piece you can place again anywhere, share with a friend, or send back to us.
 
+![The old cabin at the left, its copy in the hand at the right](placing.jpg)
+
+*Left: the cabin that was built. Right: its copy, about to be placed.*
+
 You need **Project Zomboid build 42.23** or newer, single player. The tool is built into the mod in this repository: switch on Human Nature and it is there.
 
 ## Install
@@ -50,6 +54,8 @@ Below the joins you choose **who may join there**: "Anything that fits", or only
 
 With a module in your hand, it jumps onto the nearest join that fits.
 
+![A second cabin in the hand has jumped onto the door of the first](joining.jpg)
+
 ## Keep it, and place it
 
 Press **Keep it** and give it a name. It is now under **Yours** in every world you play. Pick it, turn it with **R**, and click to place it on your land. It goes up as see-through plans and is built one thing after the other from real materials, by the people who live with you or by yourself (Plans, "Build it myself").
@@ -74,7 +80,13 @@ C:\Users\<you>\Zomboid\mod_storage\humannature\modules\<name>.txt
 - **Take one in:** put the file into the same folder and press "Look again" under Yours. Or copy the text and press "From a text".
 - **Send it to us:** open an **Issue** in this repository, put the module's name in the title, and paste the text or attach the file. A picture of it helps.
 
-The file is only read, never run, so a module can't do anything to your computer. What is in it, line by line: [FORMAT.md](FORMAT.md).
+The file is only read, never run, so a module can't do anything to your computer. What is in it, line by line: [FORMAT.md](FORMAT.md). An example to try: [modules/small_cabin_a1b2c.txt](modules/small_cabin_a1b2c.txt).
+
+## What is still being worked on
+
+- **Upper floors:** your people build the ground floor and the stairs, and lay some of the floor above. They can still get stuck at the foot of stairs they have just built. Then finish it yourself: go up, press **;**, and pick "Build it myself" under Plans.
+- **Survivors who choose modules by themselves** (the [naming rule](NAMING.md)): new, and so far checked only outside the game. The names will stay as they are, so you can use them now.
+- **Stand and Sit points:** the places get marked in your base, but nobody has been seen using them in the game yet.
 
 ## Something wrong?
 
