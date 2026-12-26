@@ -1,4 +1,4 @@
-# Human Nature (v0.3.42)
+# Human Nature (v0.3.43)
 
 Stage 1 (Walkers), first two pieces. Bootstrap 1: spawn, look, walk, doors, save and reload. Bootstrap 2: windows, low fences, stairs, keeping away from zombies. Single player only. Fresh saves only. Built and checked against game 42.23.0.
 
@@ -305,7 +305,9 @@ Dealing with other groups (v0.3.40; `HN_Deal.lua`, `HN_BaseTrade.lua`): the base
 
 Riding along (v0.3.42; `HN_Ride.lua`, the plan is `driving-plan.md`): whoever is with you gets into the car you sit in. They walk to a door, it opens, they are in; they get out by it again when you are out and the car stands. Nobody boards a rolling car, nobody takes the wheel, and with more friends than seats somebody says there is no room. In the car they are not drawn, as you are not. A crash that hurts you hurts them by the same rule. One-press test: Ride test (K, Routes page). Survivors who drive themselves are the next stage.
 
-Loaded line: `[HumanNature] loaded v0.3.42`.
+Driving (v0.3.43; `HN_Drive.lua`): one of ours can drive a car that really stands in the world. They get in at the wheel, the engine starts, and the car goes along its way on its own wheels: slower through a corner, slower toward the end, stopping short of a wall, another car, you, or one of ours on foot, and standing at the end. Stuck, they stop pushing; blocked for good, they give up. If you get in at the wheel the car is yours. Who drives when, and where to, comes next. One-press tests: Drive test and Road test (K, Routes page).
+
+Loaded line: `[HumanNature] loaded v0.3.43`.
 
 Everything below this line was written for the 0.1 builds (walking, doors, sight, sound) and is kept as it was.
 
