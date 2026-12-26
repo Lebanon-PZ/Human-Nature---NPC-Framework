@@ -492,7 +492,20 @@ end
 -- somebody saved in the middle of it starts over).
 Paper.work, Paper.workN = {}, 0
 Paper.STEP = 2
-Paper.WORK_REAL_MS = 20 -- real ms between two steps, at least
+Paper.WORK_REAL_MS = 20 -- real ms between two turns, at least
+Paper.WORK_MS = 250     -- game ms a turn is worth
+Paper.WORK_SAVED = 40   -- turns that may be saved up, at most (a second or so of the fastest speed)
+local turns, turnAt = 0, nil
+-- One turn, if there is one to be had by the game's clock.
+function Paper.workTurn(now)
+    if Paper.workN == 0 then turns, turnAt = 0, now return false end
+    turns = math.min(Paper.WORK_SAVED, turns + math.max(0, now - (turnAt or now)) / Paper.WORK_MS)
+    turnAt = now
+    if turns < 1 then return false end
+    turns = turns - 1
+    Paper.workStep()
+    return true
+end
 function Paper.search(rec, p)
     local w = Paper.work[rec.id]
     if w ~= nil then return w end

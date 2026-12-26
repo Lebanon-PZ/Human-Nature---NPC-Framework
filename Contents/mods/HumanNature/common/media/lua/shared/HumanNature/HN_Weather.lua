@@ -76,7 +76,7 @@ Weather.WORK = { asleep = 0.8, still = 1.5, walk = 3.1, run = 6.9 } -- what the 
 Weather.PACE = { [0] = 1, 1, 0.66, 0.33, 0.2 }
 Weather.STEP = 120                   -- units a step, at most
 Weather.FAR_STEP = 720               -- ... and for somebody far away, whom nobody sees shiver (in the worst frost or heat half a degree off; mostly far less)
-Weather.SAME = { air = 3, need = 0.2, c = 0.15 } -- far away, neither cold nor hot, dry and well: until the air, their hunger or thirst has changed by so much, the sums are left alone
+Weather.SAME = { air = 3, need = 0.2, c = 0.15 } -- far away, no more than chilly or a little hot, dry and well: until the air, their hunger or thirst has changed by so much, the sums are left alone
 Weather.WETS, Weather.DRIES = 0.015, 0.01
 Weather.CATCH, Weather.SHAKE_OFF = 0.003, 0.22 -- (the game takes 0.175 off a frame: 60 frames are 48 units)
 Weather.COLD_START, Weather.COLD_RATE = 20, 0.0112
@@ -109,6 +109,7 @@ local function soft(a, b, t) return lerp(a, b, (1 - math.cos(t * math.pi)) / 2) 
 -- (v0.3.47) id -> { air, work, roof, h, t }: what somebody far away has settled in. Nothing of it changed since: they are as warm
 -- as they were, and none of the sums are done. Most hours of most people are like that.
 local settled = {}
+Weather.count = { done = 0, left = 0 } -- hours worked out, and left alone
 function Weather.reset() levels, lastMin, settled = {}, nil, {} end
 function Weather.forget(id) levels[id], settled[id] = nil, nil end
 
@@ -402,13 +403,15 @@ function Weather.paper(id)
     local was, S = settled[id], Weather.SAME
     if was ~= nil and x.c == was.c and x.w == 0 and x.cw == 0 and x.cs == nil and was.work == e.work and was.roof == e.roof and math.abs(was.air - e.air) <= S.air and math.abs(was.h - h) <= S.need and math.abs(was.t - t) <= S.need then
         x.at = now
+        Weather.count.left = Weather.count.left + 1
         return
     end
     settled[id] = nil
+    Weather.count.done = Weather.count.done + 1
     local c0 = x.c
     Weather.advance(rec, now, e, Weather.FAR_STEP)
     -- (dry, well, and no different from an hour ago)
-    if e.rain == 0 and x.w == 0 and x.cw == 0 and x.cs == nil and x.k < 1 and math.abs(x.c - c0) <= S.c and Weather.coldLevel(rec) == 0 and Weather.hotLevel(rec) == 0 then
+    if e.rain == 0 and x.w == 0 and x.cw == 0 and x.cs == nil and x.k < 1 and math.abs(x.c - c0) <= S.c and Weather.coldLevel(rec) <= 1 and Weather.hotLevel(rec) <= 1 then
         settled[id] = { air = e.air, work = e.work, roof = e.roof, h = h, t = t, c = x.c }
     end
     if x.c < 27 then x.c = 27 end

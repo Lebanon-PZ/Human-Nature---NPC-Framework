@@ -90,7 +90,7 @@ local function people()
 end
 local function tally()
     local t = {}
-    for _, m in ipairs({ "FarFolk", "Travel", "News", "Happen", "World" }) do
+    for _, m in ipairs({ "FarFolk", "Travel", "News", "Happen", "World", "Weather" }) do
         for k, v in pairs(HN[m] ~= nil and HN[m].count or {}) do if type(v) == "number" then t[m .. "." .. k] = v end end
     end
     return t

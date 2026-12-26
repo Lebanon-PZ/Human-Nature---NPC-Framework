@@ -897,6 +897,27 @@ do
     H.expect(settled == S.count(), "in five minutes everybody far away has been looked at once (" .. settled .. " of " .. S.count() .. ")")
     Nd.homeHook = realHook
 
+    -- (v0.3.47) houses gone through: four turns a game second at any speed. Our own clock moves only ten times a real
+    -- second on fast forward, and once it was one turn each time it moved: a hundred people waited at the door
+    do
+        local Pp = HN.Paper
+        local step, did, wn = Pp.workStep, 0, Pp.workN
+        Pp.workStep = function() did = did + 1 end
+        local function second(speed)
+            did = 0
+            local clock = 5000000
+            Pp.workN = 0 Pp.workTurn(clock) Pp.workN = 50
+            for t = 0, 1980, Pp.WORK_REAL_MS do Pp.workTurn(clock + math.floor(t / 100) * 100 * speed) end
+            return did / 2
+        end
+        local a, b, c = second(1), second(5), second(40)
+        H.expect(a >= 3 and a <= 4 and b >= 17 and b <= 20 and c >= 45 and c <= 50, "turns a real second: " .. a .. " at normal speed, " .. b .. " at x5, " .. c .. " at x40")
+        Pp.workN = 0
+        did = 0 Pp.workTurn(9000000)
+        H.expect(did == 0, "nobody at a house: nothing")
+        Pp.workStep, Pp.workN = step, wn
+    end
+
     -- far people meeting: only those near are looked at, and nobody near is missed
     for _, r in pairs(S.records()) do S.remove(r.id) end
     Fa.ON = true
