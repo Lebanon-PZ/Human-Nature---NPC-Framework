@@ -123,11 +123,10 @@ end
 -- of a wall: that is how a roof is laid where no staircase goes up.
 local function wallOn(x, y, z, f)
     local sq = getCell():getGridSquare(x, y, z)
-    local p = sq ~= nil and sq:getProperties() or nil
-    if p == nil then return false end
-    if p:has(IsoFlagType.WallNW) then return true end
-    if f == "n" then return p:has(IsoFlagType.WallN) or p:has(IsoFlagType.WindowN) or p:has(IsoFlagType.DoorWallN) end
-    return p:has(IsoFlagType.WallW) or p:has(IsoFlagType.WindowW) or p:has(IsoFlagType.DoorWallW)
+    if sq == nil then return false end
+    local P = IsoPropertyType -- (the same four the game asks for)
+    if f == "n" then return sq:has(P.WALL_N, P.WALL_NW, P.WINDOW_FRAME_N, P.DOOR_WALL_N) end
+    return sq:has(P.WALL_W, P.WALL_NW, P.WINDOW_FRAME_W, P.DOOR_WALL_W)
 end
 local function floorOn(x, y, z) local sq = getCell():getGridSquare(x, y, z) return sq ~= nil and sq:getFloor() ~= nil end
 function Ghost.held(thing, f, x, y, z)
@@ -325,14 +324,18 @@ function Ghost.look(x, y, z, now)
     near = list
     Ghost.near = near
 end
--- Something has come into its way since.
-function Ghost.bad(p, thing)
+-- May it stand there? (not counting itself: a plan of the same on the same spot is this one)
+local function no(p, thing)
     index() -- (before one of them is left out for a moment, or it is missing from the index till the next change)
     local keep = Ghost.all()
     local why = nil
-    -- (not itself: a plan of the same on the same spot is this one)
     local id, q = same(p.e, p.f, p.x, p.y, p.z)
     if q == p then keep[id] = nil why = Ghost.no(thing, p.f, p.x, p.y, p.z) keep[id] = q end
+    return why
+end
+-- Something has come into its way since.
+function Ghost.bad(p, thing)
+    local why = no(p, thing)
     if why == "planned" or why == "there" and Build.stands(p.e, p.f, p.x, p.y, p.z) ~= nil then return nil end
     if why == "frame" or why == "doorway" then return nil end -- (it waits for something: Ghost.ready, Ghost.lost)
     if why == "ground" and p.g ~= nil and p.z > 0 and Ghost.waits(p) then return nil end
@@ -350,7 +353,7 @@ function Ghost.waits(p)
 end
 -- What it waits for is neither there nor planned any more.
 function Ghost.lost(p, thing)
-    local why = Ghost.no(thing, p.f, p.x, p.y, p.z)
+    local why = no(p, thing) -- (v0.3.49: itself did count, and it was never lost: what came after it waited for ever)
     return why == "frame" or why == "doorway"
 end
 

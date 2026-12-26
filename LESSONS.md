@@ -8821,3 +8821,21 @@ Then it does the opposite as a check: is the name in the file the one we would w
 **What went wrong.** The first try in the game read a cabin of 3 by 4 as 4 by 4. The street there is gravel, and gravel can be laid by a player too, so the street counted as part of the cabin. Our pretend world had only grass. Now the ground only counts when somebody built it, and the pretend world has some gravel.
 
 **Try it.** Open a module's file, change `tier = 2` to `tier = 1` and press "Look again" in the game. It is still yours to place, but survivors no longer choose it.
+
+## 300. The test that blamed hunger (v0.3.49)
+
+**What happened.** Three survivors were to rebuild a cabin. Four times they stopped at the same spot: walls and stairs up, no door, no upper floor. The first time the clock had run out. The second time they had gone to look for water, the third time to forage. Each time that seemed to explain it, and each time it was not the reason.
+
+**How we found it.** We took the excuses away: no thirst, no foraging. They still stopped, and now they said "no longer needed" about building, with twelve plans left. So the question was: why does nobody want the next one? The next one was the door, and a door wants a frame:
+
+```lua
+if e:getType() == ty or instanceof(e, "IsoThumpable") and e:isDoorFrame() and e:isNorth() == (face == "n") then return true end
+```
+
+We only had the first of these questions. The game asks three, because a wooden frame says it is one only in its picture. So the frame stood there and nobody saw it.
+
+**Why everything waited.** A plan that can't be done must say so, or those behind it wait for ever. Ours did look whether a door had lost its frame, but it counted its own plan as something in the way, and never came to that answer.
+
+**The lesson.** When something fails at the same place twice, it is not bad luck. Look at what is always the same, not at what was different this time.
+
+**Try it.** In `HN_Build.lua` take out everything after `== ty` in that line, run `lua5.1 tests/test_bootstrap1.lua`, and see which checks fail.

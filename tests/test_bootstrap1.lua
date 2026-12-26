@@ -37707,7 +37707,7 @@ local function onGround(t) local n9 = 0 for _, l9 in pairs(lying) do for _, w9 i
     H.expect(all9 == 12 and inside == 0, "walls all round: they stand outside of it, wherever they come from (" .. inside .. ")")
     local fr = { id = "DoorFrame", kind = "door", frame = true, skills = {}, xp = {}, prev = {}, open = {}, time = 1, needs = {}, faces = { n = { w = 1, h = 1, tiles = { { x = 0, y = 0, z = 0, s = "df" } } }, w = { w = 1, h = 1, tiles = { { x = 0, y = 0, z = 0, s = "df" } } } } }
     local dr = { id = "DoorLeaf", kind = "door", leaf = true, skills = {}, xp = {}, prev = {}, open = {}, time = 1, needs = {}, faces = fr.faces }; things.DoorFrame, things.DoorLeaf = fr, dr
-    IsoObjectType = IsoObjectType or { doorFrN = "dn", doorFrW = "dw" }
+    IsoPropertyType = IsoPropertyType or setmetatable({}, { __index = function(_, k) return k end }); IsoObjectType = IsoObjectType or { doorFrN = "dn", doorFrW = "dw" }
     H.expect(select(2, Gh.plan(key, "DoorLeaf", "n", 39001, 39003, 0)) == "doorway", "a door goes into a door frame")
     local df = Gh.plan(key, "DoorFrame", "n", 39001, 39003, 0); H.expect(df ~= nil and #Gh.on(39001, 39003, 0) == 1, "a door frame where a wall is planned: in its place")
     local dl = Gh.plan(key, "DoorLeaf", "n", 39001, 39003, 0); H.expect(dl ~= nil and not Gh.ready(Gh.get(dl)) and Gh.bad(Gh.get(dl), dr) == nil, "and the door into that, once it stands")
@@ -40030,6 +40030,7 @@ CARS.s172 = function()
     Bu.things, Bu.list = things, list
     IsoFlagType = setmetatable({}, { __index = function(_, k) return k end })
     local FLAG = { wn = "WallN", ww = "WallW", fn = "WallN", fw = "WallW", dfn = "DoorWallN", dfw = "DoorWallW", fl = "solidfloor", grass = "solidfloor", townwall = "WallN", roof = "solidfloor", bush = "vegitation", tree = "solid" }
+    local SAYS = { wn = "WALL_N", ww = "WALL_W", fn = "WALL_N", fw = "WALL_W", dfn = "DOOR_WALL_N", dfw = "DOOR_WALL_W" }
     local world, W = {}, 0
     local function sk(x, y, z) return x .. " " .. y .. " " .. z end
     local function put(s, x, y, z, more)
@@ -40039,7 +40040,8 @@ CARS.s172 = function()
         o.getProperties = function() return { has = function(_, f) return FLAG[o.s] == f end } end
         o.isCorner = function() return o.corner == true end
         o.isNorth = function() if o.north ~= nil then return o.north end return string.sub(o.s, 1, 2) ~= "ww" and FLAG[o.s] ~= "WallW" and FLAG[o.s] ~= "DoorWallW" and o.s ~= "dw" and o.s ~= "ew" end
-        o.getSprite = function() return { getSpriteGrid = function() return o.grid ~= nil and { getSpriteIndex = function() return o.grid end } or nil end } end
+        o.getType, o.isDoorFrame = function() return nil end, function() return false end -- (so it is with a wooden door frame, in the game)
+        o.getSprite = function() return { getProperties = function() return { has = function(_, f) return SAYS[o.s] == f end } end, getSpriteGrid = function() return o.grid ~= nil and { getSpriteIndex = function() return o.grid end } or nil end } end
         o.at = { x, y, z }
         world[sk(x, y, z)] = world[sk(x, y, z)] or {}
         table.insert(world[sk(x, y, z)], o)
@@ -40056,6 +40058,7 @@ CARS.s172 = function()
         q.getSpecialObjects = function() local o = {} for _, e in ipairs(l) do if e.t == "IsoThumpable" then o[#o + 1] = e end end return arr(o) end
         q.getFloor = function() for _, e in ipairs(l) do if FLAG[e.s] == "solidfloor" then return e end end if z == 0 then return { getSpriteName = function() return "grass" end } end return nil end
         q.getProperties = function() return { has = function(_, f) for _, e in ipairs(l) do if FLAG[e.s] == f then return true end end return false end } end
+        q.has = function(_, ...) for _, f in ipairs({ ... }) do for _, e in ipairs(l) do if SAYS[e.s] == f then return true end end end return false end
         q.HasStairs = function() for _, e in ipairs(l) do if things.Stairs and string.find(e.s, "^s%d") then return true end end return false end
         q.isFree = function() for _, e in ipairs(l) do if e.s == "cr" or string.find(e.s, "^s%d") or string.find(e.s, "^t[abcd]") then return false end end return true end
         q.getN, q.getW = function() return sq(x, y - 1, z) end, function() return sq(x - 1, y, z) end
@@ -40072,7 +40075,7 @@ CARS.s172 = function()
     HN.Body.isStandable = function(q) return q ~= nil and (q.z == 0 or q:getFloor() ~= nil) and q:isFree() end
     ISMoveableSpriteProps = { fromObject = function(o) return { isMoveable = o.bed ~= nil, name = o.bed } end }
     Translator = { getMoveableDisplayName = function(n) return "a " .. n end }
-    local dw0 = Bu.doorway; Bu.doorway = function(q, f) for _, o in ipairs(world[sk(q.x, q.y, q.z)] or {}) do if o.s == "df" .. f then return true end end return false end
+    local ot0, pt0 = IsoObjectType, IsoPropertyType; IsoObjectType, IsoPropertyType = { doorFrN = "doorFrN", doorFrW = "doorFrW" }, setmetatable({}, { __index = function(_, k) return k end })
     Bu.opening, Bu.boards = function(q, f) return BOARD172 ~= nil and f == "n" and {} or nil end, function() return BOARD172 or 0 end
     local files = {}
     getModStorage = function() return { list = function(_, d) local l = {} for n in pairs(files) do if string.sub(n, 1, string.len(d) + 1) == d .. "/" then l[#l + 1] = string.sub(n, string.len(d) + 2) end end table.sort(l) return arr(l) end,
@@ -40206,6 +40209,7 @@ CARS.s172 = function()
     local hi = Gh.plan("me", "Floor", "s", 41600, 41600, 1, "gg", 11); local lo = Gh.plan("me", "Wall", "n", 41600, 41600, 0, "gg", 2)
     H.expect(hi ~= nil and lo ~= nil and Gh.plan("me", "Floor", "s", 41610, 41600, 1) == nil, "a floor upstairs with nothing under it: only as a part of something that will hold it"); H.expect(not Gh.ready(Gh.get(hi)) and Gh.bad(Gh.get(hi), things.Floor) == nil, "until then it waits"); for i9 in pairs(Gh.all()) do if i9 ~= hi then Gh.drop(i9) end end
     H.expect(Gh.bad(Gh.get(hi), things.Floor) == "ground", "nothing to come any more: it can't be built"); put("wn", 41600, 41600, 0, { name = "Wall" }); H.expect(Gh.ready(Gh.get(hi)), "a wall under it: now"); Gh.drop(hi)
+    put("dfn", 41620, 41620, 0, { name = "DoorFrame" }); local d9 = Gh.plan("me", "Door", "n", 41620, 41620, 0, "dd", 3); H.expect(d9 ~= nil and Gh.ready(Gh.get(d9)), "a door goes into a frame that only its picture calls one"); H.expect(not Gh.lost(Gh.get(d9), things.Door), "and it is not lost"); world[sk(41620, 41620, 0)] = nil; H.expect(Gh.lost(Gh.get(d9), things.Door) and not Gh.ready(Gh.get(d9)), "its frame gone: lost, and it holds nothing up"); Gh.drop(d9)
 
     -- what joins what
     local hall = { id = "hall", name = "Hall", w = 3, h = 2, steps = { { e = "Fence", f = "n", x = 0, y = 0, z = 0 } }, stand = {}, sockets = { { side = "N", from = 1, to = 1, kind = "path" }, { side = "W", from = 0, to = 1, kind = "wall" }, { side = "S", from = 0, to = 2, kind = "clear" } }, bring = {}, left = 0 }
@@ -40266,7 +40270,7 @@ CARS.s172 = function()
     local wrong = nil for k9 in pairs(HN.disabled) do for _, n9 in ipairs({ "copy", "ghost", "work", "points", "module" }) do if string.find(k9, n9, 1, true) then wrong = k9 end end end; H.expect(wrong == nil, "nothing failed along the way (" .. tostring(wrong) .. ")")
     Pl.onSquare, ONSQ172 = ONSQ172, nil
     getCell, instanceof, getSprite, IsoFlagType, SpriteConfigManager, getModStorage, ZombRand, HN.Body.isStandable, Bu.things, Bu.list, ISMoveableSpriteProps, Translator, getSpecificPlayer, Bu.opening, Bu.boards = unpack(g0, 1, 15)
-    Bu.doorway, Mo.list, timeOfDay = dw0, nil, nil
+    IsoObjectType, IsoPropertyType, Mo.list, timeOfDay = ot0, pt0, nil, nil
     HN.removeAll()
 end
 do local ok154, err154 = pcall(section154)

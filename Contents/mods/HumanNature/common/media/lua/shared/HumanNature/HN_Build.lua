@@ -135,8 +135,15 @@ function Build.doorway(sq, face)
     local o = nil
     if face == "n" then o = sq:getN() elseif face == "w" then o = sq:getW() end
     if o == nil or sq:getDoorTo(o) ~= nil then return false end
-    local l, ty = sq:getObjects(), face == "n" and IsoObjectType.doorFrN or IsoObjectType.doorFrW
-    for i = 0, l:size() - 1 do if l:get(i):getType() == ty then return true end end
+    -- (v0.3.49, seen in game: nobody ever hung a door in a wooden frame. By its type alone it is none. The game looks
+    -- three ways, ISBuildIsoEntity: is it called a frame, is it of the type, does its picture say so)
+    local l, ty, says = sq:getObjects(), face == "n" and IsoObjectType.doorFrN or IsoObjectType.doorFrW, face == "n" and IsoPropertyType.DOOR_WALL_N or IsoPropertyType.DOOR_WALL_W
+    for i = 0, l:size() - 1 do
+        local e = l:get(i)
+        if e:getType() == ty or instanceof(e, "IsoThumpable") and e:isDoorFrame() and e:isNorth() == (face == "n") then return true end
+        local sp = e:getSprite()
+        if sp ~= nil and sp:getProperties():has(says) then return true end
+    end
     return false
 end
 -- How many planks are over it (sheet metal and bars: as good as all four), and which of the two sides.
