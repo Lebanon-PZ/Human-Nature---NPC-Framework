@@ -4,7 +4,7 @@
 HN.TestWindow = { ROWS = { { tab = "World" }, { "x", "x" } }, ACTIONS = {} }
 package.loaded["HumanNature/HN_TestWindow"] = true
 dofile(LUA .. "/client/HumanNature/HN_LiveTest.lua")
-H.expect(#HN.TestWindow.ROWS == 5 and HN.TestWindow.ROWS[2][2] == "live300" and HN.TestWindow.ROWS[4][2] == "live1500", "three buttons on the World page")
+H.expect(#HN.TestWindow.ROWS == 6 and HN.TestWindow.ROWS[2][2] == "live300" and HN.TestWindow.ROWS[3][2] == "live450" and HN.TestWindow.ROWS[5][2] == "live1500", "four buttons on the World page")
 local S, Sp, P, LT = HN.Store, HN.Spawn, HN.Paper, HN.LiveTest
 SandboxVars.Zombies = 4
 local seed = 20261225

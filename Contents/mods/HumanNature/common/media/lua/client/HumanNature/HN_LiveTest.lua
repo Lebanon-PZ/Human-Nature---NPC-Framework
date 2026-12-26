@@ -41,9 +41,9 @@ LT.SETTLE_S = 4                        -- real seconds after a change of speed t
 LT.FILL_MOST_S = 900                   -- real seconds the filling may take
 LT.FREEZE = 200
 LT.run = nil
-if HN.Auto ~= nil and HN.Auto.LONG ~= nil then for _, n in ipairs({ 300, 900, 1500 }) do HN.Auto.LONG["live" .. n] = 90000 end end -- (counted on the mod's clock, which runs forty times as fast)
+if HN.Auto ~= nil and HN.Auto.LONG ~= nil then for _, n in ipairs({ 300, 450, 900, 1500 }) do HN.Auto.LONG["live" .. n] = 90000 end end -- (counted on the mod's clock, which runs forty times as fast)
 
-local COUNT = { { "ate", " eats " }, { "drank", " drinks " }, { "lay down to sleep", " to sleep" }, { "set out for something", " goes looking for " }, { "came home", " is home" }, { "died", " dies " } }
+local COUNT = { { "ate", " eats " }, { "drank", " drinks " }, { "lay down to sleep", " to sleep" }, { "set out for something", " goes looking for " }, { "went through a house (and home again)", " has been through a house" }, { "came home in the evening", " is home" }, { "died", " dies " } }
 
 local ms2 = Sched.Class.ms2
 local function real() return getTimestampMs() end
@@ -257,7 +257,7 @@ end
 if Win.ACTIONS.live300 == nil then
     for i = 1, #Win.ROWS do
         if Win.ROWS[i].tab == "World" then
-            for k, n in ipairs({ 300, 900, 1500 }) do
+            for k, n in ipairs({ 300, 450, 900, 1500 }) do
                 table.insert(Win.ROWS, i + k, { "Living world, " .. n .. " people: the cost, and do they live? (a world you can lose; Invisible on)", "live" .. n, sp = true })
                 Win.ACTIONS["live" .. n] = function(_, p) LT.go(p, n) return "Living world " .. n .. ": stand still, no zooming; the answer comes in about a quarter of an hour" end
             end
