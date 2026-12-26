@@ -73,7 +73,8 @@ local hitX, hitY = nil, nil
 
 -- What is known of the ground, by floor, for everybody. By square (y * 100000 + x):
 --   sq: 1 a room, 2 something solid on it, 3 open.   n, w: its north and west edge: 0 open, 1 a low fence, 2 a shut
---   door with a square on both sides (a garden gate), 3 a wall.
+--   door with a square on both sides (a garden gate), 3 a wall.   steps: where one can go from here, for Outside.find:
+--   eight numbers in the order of DX, DY: the edge that is crossed, or 9: no way there.
 local known, knownAt = {}, nil
 local G = nil         -- this floor's
 function Outside.forget() known, knownAt, G = {}, nil, nil end
@@ -87,7 +88,7 @@ local function begin(z, x0, y0, x2, y2, fence, gate)
     local now = HN.now()
     if knownAt == nil or now - knownAt >= Outside.KEEP_MS or now < knownAt then known, knownAt = {}, now end
     G = known[z]
-    if G == nil then G = { sq = {}, n = {}, w = {} } known[z] = G end
+    if G == nil then G = { sq = {}, n = {}, w = {}, steps = {} } known[z] = G end
 end
 
 -- The square itself, when the game has to be asked.
@@ -302,6 +303,72 @@ end
 local DX = { 1, -1, 0, 0, 1, 1, -1, -1 }
 local DY = { 0, 0, 1, -1, 1, -1, 1, -1 }
 
+-- The same questions as sqAt and edgeN / edgeW, by place alone (k = y * 100000 + x) and not only inside the box of one
+-- search: for the steps, which everybody shares. START: where this search begins counts as open.
+local START, missed = nil, false
+local byK = {}
+local function sqK(k, x, y)
+    local sq = byK[k]
+    if sq == nil then sq = CELL:getGridSquare(x, y, Z) byK[k] = sq end
+    return sq
+end
+local function openK(k, x, y)
+    if k == START then return true end
+    local c = G.sq[k]
+    if c == nil then
+        asked = asked + 1
+        local sq = sqK(k, x, y)
+        if sq == nil then missed = true return false end
+        if sq:getRoom() ~= nil then c = 1
+        elseif sq:isFree(false) and (Z == 0 or sq:TreatAsSolidFloor()) then c = 3
+        else c = 2 end
+        G.sq[k] = c
+    end
+    return c == 3
+end
+local function north(k, x, y) -- between (x, y) and (x, y - 1)
+    local c = G.n[k]
+    if c == nil then
+        local a, b = sqK(k, x, y), sqK(k - 100000, x, y - 1)
+        if a:has(IsoFlagType.HoppableN) then c = 1
+        elseif not a:isBlockedTo(b) then c = 0
+        elseif a:getDoorTo(b) ~= nil then c = 2 else c = 3 end
+        G.n[k] = c
+    end
+    return c
+end
+local function west(k, x, y) -- between (x, y) and (x - 1, y)
+    local c = G.w[k]
+    if c == nil then
+        local a, b = sqK(k, x, y), sqK(k - 1, x - 1, y)
+        if a:has(IsoFlagType.HoppableW) then c = 1
+        elseif not a:isBlockedTo(b) then c = 0
+        elseif a:getDoorTo(b) ~= nil then c = 2 else c = 3 end
+        G.w[k] = c
+    end
+    return c
+end
+-- Where one can go from (x, y). A step corner to corner only when both ways round that corner are open, with
+-- no fence.
+local function stepsFrom(k, x, y)
+    missed = false
+    local t = { 9, 9, 9, 9, 9, 9, 9, 9 }
+    if openK(k + 1, x + 1, y) then t[1] = west(k + 1, x + 1, y) end
+    if openK(k - 1, x - 1, y) then t[2] = west(k, x, y) end
+    if openK(k + 100000, x, y + 1) then t[3] = north(k + 100000, x, y + 1) end
+    if openK(k - 100000, x, y - 1) then t[4] = north(k, x, y) end
+    if t[1] == 0 then
+        if t[3] == 0 and openK(k + 100001, x + 1, y + 1) and north(k + 100001, x + 1, y + 1) == 0 and west(k + 100001, x + 1, y + 1) == 0 then t[5] = 0 end
+        if t[4] == 0 and openK(k - 99999, x + 1, y - 1) and north(k + 1, x + 1, y) == 0 and west(k - 99999, x + 1, y - 1) == 0 then t[6] = 0 end
+    end
+    if t[2] == 0 then
+        if t[3] == 0 and openK(k + 99999, x - 1, y + 1) and north(k + 99999, x - 1, y + 1) == 0 and west(k + 100000, x, y + 1) == 0 then t[7] = 0 end
+        if t[4] == 0 and openK(k - 100001, x - 1, y - 1) and north(k - 1, x - 1, y) == 0 and west(k - 100000, x, y - 1) == 0 then t[8] = 0 end
+    end
+    for d = 1, 4 do if t[d] == 3 then t[d] = 9 end end
+    return t
+end
+
 -- The shortest walk over open ground from (sx, sy) to (gx, gy) on floor z, looking
 -- only inside the box x0..x2-1, y0..y2-1. fence: what hopping a low fence adds in
 -- tiles (nil: fences are not crossed). gate: what opening a shut garden gate adds
@@ -329,10 +396,18 @@ function Outside.find(z, sx, sy, gx, gy, x0, y0, x2, y2, fence, gate)
         Outside.looked, Outside.asked, Outside.why = looked, asked, "nowhere to stand there"
         return nil
     end
-    local g, par, done, st = {}, {}, {}, {}
+    local g, par, done = {}, {}, {}
     hk, hv, hn = {}, {}, 0
     g[si] = 0
     push(si, 0)
+    byK = {}
+    local sk = sy * 100000 + sx
+    -- (a start that is not open ground itself: what lies round it is worked out for this search alone)
+    local odd = G.sq[sk] ~= 3
+    START = sk
+    local steps, floor, abs = G.steps, math.floor, math.abs
+    local add = { [0] = 0, FENCE, GATE }
+    local x9, y9 = OX + W, OY + H
     while hn > 0 do
         local i = pop()
         if not done[i] then
@@ -342,37 +417,39 @@ function Outside.find(z, sx, sy, gx, gy, x0, y0, x2, y2, fence, gate)
                 Outside.looked, Outside.asked, Outside.why = looked, asked, "too much ground to look over"
                 return nil
             end
-            local x = OX + HN.mod(i - 1, W)
-            local y = OY + math.floor((i - 1) / W)
+            local row = floor((i - 1) / W)
+            local x, y = OX + i - 1 - row * W, OY + row
+            local k = y * 100000 + x
+            local t = steps[k]
+            if t == nil or odd and abs(x - sx) <= 1 and abs(y - sy) <= 1 then
+                t = stepsFrom(k, x, y)
+                if not missed and not (odd and abs(x - sx) <= 1 and abs(y - sy) <= 1) then steps[k] = t end
+            end
             local gHere = g[i]
-            -- the four straight steps, then the four corner steps; a corner step needs
-            -- both straight steps beside it open and fence-free (st[]), and then the
-            -- two steps that close the square
+            -- the four straight steps, then the four corner steps
             for d = 1, 8 do
-                local dx, dy = DX[d], DY[d]
-                local step = nil
-                if d <= 4 then
-                    local e = orth(i, x, y, dx, dy)
-                    st[d] = e
-                    if e ~= nil then step = 1 + e end
-                else
-                    local a, b = 1, 3
-                    if dx < 0 then a = 2 end
-                    if dy < 0 then b = 4 end
-                    if st[a] == 0 and st[b] == 0 and orth(i + dx, x + dx, y, 0, dy) == 0 and orth(i + dy * W, x, y + dy, dx, 0) == 0 then
-                        step = SQRT2
-                    end
-                end
-                if step ~= nil then
-                    local j = i + dx + dy * W
-                    local ng = gHere + step
-                    if not done[j] and (g[j] == nil or ng < g[j]) then
-                        g[j] = ng
-                        par[j] = i
-                        local ax, ay = math.abs(gx - x - dx), math.abs(gy - y - dy)
-                        local far, near = ax, ay
-                        if ay > ax then far, near = ay, ax end
-                        push(j, ng + far + (SQRT2 - 1) * near)
+                local c = t[d]
+                if c ~= 9 then
+                    local extra = add[c]
+                    if extra then
+                        local nx, ny = x + DX[d], y + DY[d]
+                        if nx >= OX and ny >= OY and nx < x9 and ny < y9 then
+                            local j = i + DX[d] + DY[d] * W
+                            if not done[j] then
+                                local ng = gHere + (d <= 4 and 1 + extra or SQRT2)
+                                local old = g[j]
+                                if old == nil or ng < old then
+                                    if old == nil then looked = looked + 1 end
+                                    g[j] = ng
+                                    par[j] = i
+                                    local ax, ay = gx - nx, gy - ny
+                                    if ax < 0 then ax = -ax end
+                                    if ay < 0 then ay = -ay end
+                                    if ay > ax then ax, ay = ay, ax end
+                                    push(j, ng + ax + (SQRT2 - 1) * ay)
+                                end
+                            end
+                        end
                     end
                 end
             end

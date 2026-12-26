@@ -8692,7 +8692,7 @@ elseif not d:isAnimal() and (HN.Pyre == nil or HN.Pyre.takes(d)) then return d, 
 
 **The idea: an average hides what you feel.** Twenty people cost nothing you could measure on average. But ten times a minute one frame took 16 to 46 ms, and once, when somebody began to clear away the dead, 800. You do not see an average. You see the hitch.
 
-**The two mends are the two that always come up.** One big job, done in bites:
+**Two mends that always come up.** One big job, done in bites:
 
 ```lua
 while Pyre.looked < upTo and getTimestampMs() - from < 1 do   -- a millisecond, then the next frame's turn
@@ -8709,6 +8709,10 @@ Twenty people run round one house: each used to ask the game about every square 
 
 **What to watch with remembering.** It can be out of date. So it is kept briefly, and only the answers are kept, never the game's own square: the game uses those again for another place, and we would be reading the wrong yard.
 
-**How we know nothing changed.** The old and the new search were set the same 1500 tasks on made-up ground. Same way every time, with a third of the questions.
+**What went wrong.** The second mend did not do what I said it would. I took it for granted that asking the game was the slow part. The next run in the game said otherwise: a search that knew every square already still took 12 ms. The sums themselves are slow in the game's Lua. So now each square also remembers where one can step from it, which saves about a third, measured by running the game's own Lua engine at the desk. The biggest searches can still be felt. Taking them apart over several frames is the real mend, and it is not built.
+
+**Measure first, then mend.** A guess that sounds right costs more than a stopwatch.
+
+**How we know the ways are the same.** The old and the new search were set the same 1500 tasks on made-up ground.
 
 **Try it.** In `HN_Outside.lua` set `Outside.KEEP_MS` to 0 and run `lua5.1 tests/test_bootstrap1.lua`. The check "the next one round the same corner" fails and says how many squares it had to ask about.
