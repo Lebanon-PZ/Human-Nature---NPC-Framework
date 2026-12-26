@@ -2,7 +2,7 @@
 
 Branch `night/people`, cut from `night/hub` (v0.3.40). Local commits only, nothing pushed. The version number is untouched: whoever merges sets it.
 
-**Checked at the desk only. Nothing here has run in the game yet:** a game was open all the while.
+**Run in the game on 2026-12-25, 18:51 to 18:57: all eight tests passed (self-test, Missed, Face, Bitten, You-bitten, Scan, Turned, News), no errors.** Not yet done: a save and a load with somebody turned; the talks about your own bite read through on screen; how long the scan feels in play.
 
 ## What is in
 
@@ -28,7 +28,7 @@ Test window, page "People who matter". Stand in the open, by day.
 6. Turned test (Invisible on first)
 7. News test
 
-For a self-run the names are `matterSelf missed face bitten youbit turned news`, and `radioSelf` for the streets. Things only the game can show:
+For a self-run the names are `matterSelf missed faceBody bitten youbit radioScan` with Invisible off, `turned` with it on, `news` with it off; `radioSelf` for the streets (steps ready in `hn-night/people-steps.txt`). Things only the game can show:
 - does the note on a corpse reach the zombie that gets up (the Turned test says so);
 - the same after a save and a load: make somebody turn, save, load, point at them;
 - how the standing and sitting by somebody looks.
@@ -44,5 +44,8 @@ For a self-run the names are `matterSelf missed face bitten youbit turned news`,
 
 ## Left for later
 
+- One who promises that you won't get up again does nothing about it yet if you die.
+- The scan runs on game time: on fast-forward it is quicker by the clock on your wall, not in the game.
+- After your bite it took 40 seconds until somebody came to sit down. It could be sooner.
 - Somebody bitten can still ask strangers to come along; nobody asks to see an arm first.
 - A group told about the news of another group: that is the groups' own way.
