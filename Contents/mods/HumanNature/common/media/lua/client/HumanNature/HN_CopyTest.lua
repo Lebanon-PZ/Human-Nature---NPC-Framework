@@ -224,6 +224,24 @@ local function step()
     RT.after(1.3, step)
 end
 
+-- What a test that was cut off left standing about (only when the tests run by themselves, in their own world).
+local OURS = { WoodenWallLvl1 = true, WoodenWallFrame = true, WoodDoorFrameLvl1 = true, WoodenDoorLvl1 = true, Wood_Crate_Lvl1 = true, Wood_Stairs = true, WoodFloorLvl1 = true, WoodFloorLvl2 = true }
+local function sweep(x, y)
+    if HN.Auto == nil or HN.Auto.run == nil then return end
+    local n = 0
+    for z = 1, 0, -1 do for i = x - 45, x + 60 do for j = y - 45, y + 60 do
+        local sq = getCell():getGridSquare(i, j, z)
+        local l = sq ~= nil and sq:getObjects() or nil
+        for k = l ~= nil and l:size() - 1 or -1, 0, -1 do
+            local o = l:get(k)
+            if instanceof(o, "IsoThumpable") and (o:isCorner() or OURS[o:getName() or ""]) or z == 1 and sq:getRoom() == nil and o:getSpriteName() == "carpentry_02_57" then
+                sq:transmitRemoveItemFromSquare(o)
+                n = n + 1
+            end
+        end
+    end end end
+    if n > 0 then HN.log("copy test: " .. n .. " things of an earlier one cleared away") end
+end
 -- Open ground, flat and free, near (x, y).
 local function ground(x, y)
     for r = 0, 45, 3 do for dx = -r, r, 3 do for dy = -r, r, 3 do
@@ -232,6 +250,10 @@ local function ground(x, y)
             for i = -1, CT.W do for j = -2, CT.H do
                 local sq = ok and getCell():getGridSquare(x + dx + i, y + dy + j, 0) or nil
                 if ok and (sq == nil or sq:getRoom() ~= nil or not sq:isFree(false) or sq:getObjects():size() > 3 or sq:HasTree()) then ok = false end
+                for z = 1, ok and 2 or 0 do -- (and nothing hangs over it: a balcony is not a part of the cabin)
+                    local up = getCell():getGridSquare(x + dx + i, y + dy + j, z)
+                    if up ~= nil and up:getObjects():size() > 0 then ok = false end
+                end
             end if not ok then break end end
             if ok then return x + dx, y + dy end
         end
@@ -255,6 +277,7 @@ function CT.go(player)
         local id, why = Base.here(player)
         c.id = id
         if id == nil then return done(c, "COPY TEST NOT RUN: this house can't be it (" .. tostring(why) .. ")") end
+        sweep(math.floor(best.x), math.floor(best.y))
         c.x, c.y = ground(math.floor(best.x), math.floor(best.y))
         if c.x == nil then return done(c, "COPY TEST NOT RUN: no open ground near this house") end
         local b = Base.get(id)
