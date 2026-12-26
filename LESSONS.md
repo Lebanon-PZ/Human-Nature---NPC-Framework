@@ -8621,3 +8621,32 @@ Then the first run in the game passed at the first try: 0.8 tiles off its line a
 **A limit to know.** Lua will not load a function with more than 200 local names. The big test file's main function hit it with this section; two names that were only needed for a moment went into a `do ... end` block, and a name inside a block is free again after it.
 
 **Try it.** In `HN_Drive.lua`, set `Drive.TURN_SLOW` to 0 and run the desk checks: the car takes the corner at full speed and leaves its line.
+
+## 290. Two things at once in one folder, and an error the game keeps to itself
+
+**What we built.** Nothing new to play. A test run failed, and finding out why taught two things. Then the Month test, read closely, showed a real fault in old code.
+
+**The failed run.** The game said `require("HumanNature/HN_Band") failed`: it could not find the file with the group stories. The file was fine. The clue was one line higher in the log: `loaded v0.3.40`. This branch is 0.3.30. So the game had loaded somebody else's copy of the mod. Two test runs had started in the same seconds, and each copies its own branch into the one shared game folder before it starts the game. The folder ended up half one branch and half the other.
+
+**The idea: a lock.** When two things must not happen together, the first one puts up a sign and the second one looks for it. Making a folder is a good sign, because the computer does "is it there? if not, make it" as one step. Two runs can never both succeed:
+
+```bash
+if mkdir "$L" 2>/dev/null; then got=1; break; fi   # I have the turn
+trap 'rmdir "$L"' EXIT                              # give it back, whatever happens
+```
+
+"Is a game open? No? Then I start one" is two steps, and two runs can both get "no" before either starts. That is what went wrong.
+
+**The fault the Month test showed.** A cupboard far away is filled by asking the game for a loot list by name. Some rooms name a list the game does not have, and the game then throws an error inside itself. Normally a failed call comes back to us as a failure and `HN.tryOnce` switches it off and says so. This one did not: the game wrote the error in its log, handed back nothing, and carried on. The test said PASS with four errors behind it.
+
+```lua
+local known = ProceduralDistributions ~= nil and ProceduralDistributions.list or nil
+local function weight(p)
+    if known ~= nil and known[p.name] == nil then return 0 end   -- the game has no such list
+```
+
+**Why it works.** The names are picked by weight. A name with weight 0 is never picked, so the game is never asked for a list it does not have. We look in the game's own table of lists first, which costs one table lookup.
+
+**What went wrong, and how we found it.** PASS was not the whole truth. The run's report also says `errors +8` beside the step. Reading that number, then the game's full log for those seconds, gave the exact line of ours and the exact line of the game's.
+
+**Try it.** In `tests/test_bootstrap1.lua` find "a list the game does not have". Change `Cans = {}` to `Gone = {}` in that check and run `lua5.1 tests/test_bootstrap1.lua`: read what it says was picked.

@@ -151,9 +151,41 @@ Still to run: the same order again with the gate fix, and `world1500` for the re
 3. **Newcomers:** how fast "now and then" is.
 4. **Trips and far-away deaths** are untouched, as asked.
 
-## Game run of 2026-12-25, 16:17 (after driving): did not finish
+## START HERE (written 2026-12-25, evening, for a fresh chat)
 
-- The run gave no answer in 20 minutes and logged one fault: when the game started, the group-story part (families, coworkers, friends, neighbors) did not load. Line in the game log: `HN_Spawn.lua> require("HumanNature/HN_Band") failed`.
-- Not yet known why: either the new file never reached the game's copy of the mod, or it stopped with a fault of its own while loading. The desk checks load it fine.
-- Because of that, nothing from this run counts: the road fix, the presets and the group stories are still unproven in the game.
-- Next: find which of the two it is, fix it, and run the same tests again (only when the game is free, driving first).
+**Where it stands:** natural spawning is built and passes in the game: people at the start, newcomers from the map's edge, presets, group stories. All on `night/spawning`, local commits only, nothing pushed, version number not bumped. Joe has not played it yet.
+
+**The 16:17 run that failed was not a code fault.** Two chats started a test game in the same seconds. Each copies its own branch into the one shared game folder first (`run-game.sh`, a mirror copy), so the game loaded a mix: another branch's core (it said v0.3.40) with this branch's spawning file and no story file. Hence `require("HumanNature/HN_Band") failed`. How to tell next time: the line `[HumanNature] loaded v...` in the game log must say this branch's number (0.3.30).
+
+**Taking a turn in the game (the coordinator's rule, plus Joe's):**
+
+1. `mkdir /c/Users/josep/Zomboid/hn-night/GAME-LOCK`. If it fails, somebody has the turn: wait.
+2. Write your chat's name and the time in a file inside.
+3. Holding it, close every open Zomboid (Joe, 2026-12-25: "Close all open zomboid instances before opening a test one"). Without it, close nothing.
+4. Run: `HN_SRC=/c/Users/josep/Zomboid/hn-night/spawning bash /c/Users/josep/Zomboid/hn-night/run-game.sh "<steps>" <seconds>`
+5. Close your window, remove the folder.
+
+The saved game log (`hn-night/console-<run>.txt`) is cut off at the front on a long run. The whole log of a run is in `game-home/Logs/logs_<date>_<time>/..._DebugLog.txt` once the next game has started.
+
+## Game run of 2026-12-25, 18:31 (run 1798252262): all four passed, no errors naming the mod
+
+Steps: `do:removeAll wait:2 god:on invisible:on hour:10 wait:3 worldSelf month spawnStart do:removeAll wait:2 world300 quit`
+
+| Test | Result | What the game said |
+| --- | --- | --- |
+| World self-test | PASS | 12 things asked of the game, all answered |
+| Month test | PASS | 133 people, 121 of them newcomers; after 30 days 125 alive, **86 with a home** (26 of 119 before the road fix); 592 journeys, 133 back home; 198 traces; 501 pieces of news; 58 seconds, the slowest hour 341 ms |
+| Spawn test (40 people) | PASS | 25 households, 25 people living with somebody they know, 7 people in your part of the map, the nearest 286 tiles away; slowest household 10 ms. **10 groups with a story: 5 family, 2 friends, 2 neighbors, 1 work.** One said: "My friend Laquita. We go back years. We just never split up." |
+| World of 300 | PASS | 300 made in 19 game seconds (184 slices, the longest 17 ms), through their houses after 106 |
+
+**Now proven in the game:** the road fix for newcomers (three times as many found a home), the map's edge, group stories made at the start and said in words, a natural start of 300.
+
+**One fault the Month test showed, fixed the same evening:** some rooms on the map name a loot list the game does not have. When somebody far away went through such a house, the game logged an error (four in that month; nothing broke, the cupboard just came up empty). Such lists are never picked now. The Month test did not count these as a failure because the game swallows the error: read the step's `errors +N` in the run's report, not only PASS.
+
+**Still not proven in the game:**
+
+- The talk itself: nobody has opened the talk window on a survivor and asked "Who are they to you?". The Spawn test proves the line can be said, not how it reads in a conversation. Needs Joe's eyes.
+- Danger far away: the test world has no zombies, so the dead were met 0 times again.
+- The presets as a sandbox choice (the tests ask for a number directly), and a world of 1,500 (for the Merge and Test chat, after the merge).
+- Hungry coworkers splitting, family staying: desk only.
+
