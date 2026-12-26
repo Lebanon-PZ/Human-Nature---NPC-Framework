@@ -150,3 +150,10 @@ Still to run: the same order again with the gate fix, and `world1500` for the re
 2. **How many near you** at the start (4 to 14 households by the size of the world).
 3. **Newcomers:** how fast "now and then" is.
 4. **Trips and far-away deaths** are untouched, as asked.
+
+## Game run of 2026-12-25, 16:17 (after driving): did not finish
+
+- The run gave no answer in 20 minutes and logged one fault: when the game started, the group-story part (families, coworkers, friends, neighbors) did not load. Line in the game log: `HN_Spawn.lua> require("HumanNature/HN_Band") failed`.
+- Not yet known why: either the new file never reached the game's copy of the mod, or it stopped with a fault of its own while loading. The desk checks load it fine.
+- Because of that, nothing from this run counts: the road fix, the presets and the group stories are still unproven in the game.
+- Next: find which of the two it is, fix it, and run the same tests again (only when the game is free, driving first).
