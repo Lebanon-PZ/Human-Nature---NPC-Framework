@@ -2685,7 +2685,9 @@ do
     -- the straight walk: open, something small, or a wall
     H.expect(O.line(0, 1190, 1195, 1196, 1195) == 0, "open ground: the straight walk is open")
     solids[key(1193, 1195, 0)] = true
-    H.expect(O.line(0, 1190, 1195, 1196, 1195) == 1, "a bin on the line: something small, left to the game")
+    H.expect(O.line(0, 1190, 1195, 1196, 1195) == 0, "a bin put there this moment: what was asked just now still holds (v0.3.44)")
+    seconds(O.KEEP_MS / 1000 + 0.5)
+    H.expect(O.line(0, 1190, 1195, 1196, 1195) == 1, "a bin on the line, a few seconds on: something small, left to the game")
     solids[key(1193, 1195, 0)] = nil
     local k2, hx, hy = O.line(0, 1205, 1204, 1205, 1197)
     H.expect(k2 == 2 and hx == 1205 and hy == 1203, "the house on the line: a wall, and where it was met")
@@ -2834,7 +2836,11 @@ do
     H.expect(roundEnd, "the same fence when fences may not be hopped: round its end")
     for x = 1400, 1420 do flags[key(x, 1410, 0) .. ":HoppableN"] = nil end
     for x = 1408, 1411 do flags[key(x, 1410, 0) .. ":HoppableN"] = true end
+    O.forget()
     pts, n = O.find(0, 1410, 1412, 1410, 1407, 1395, 1400, 1426, 1420, 4)
+    O.first = O.asked
+    O.find(0, 1411, 1412, 1410, 1407, 1395, 1400, 1426, 1420, 4)
+    H.expect(O.first > 20 and O.looked > 20 and O.asked <= 3, "the next one round the same corner asks the game next to nothing (" .. O.first .. " squares, then " .. O.asked .. ")")
     H.expect(n == 2 and pts[1] == 1412 and pts[2] == 1409 and pts[3] == 1410 and pts[4] == 1407,
         "a short fence: round its end, no hop (" .. tostring(n) .. " stops, first " .. tostring(pts and pts[1]) .. "," .. tostring(pts and pts[2]) .. ")")
     for x = 1408, 1411 do flags[key(x, 1410, 0) .. ":HoppableN"] = nil end

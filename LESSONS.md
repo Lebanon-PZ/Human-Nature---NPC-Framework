@@ -8685,3 +8685,30 @@ elseif not d:isAnimal() and (HN.Pyre == nil or HN.Pyre.takes(d)) then return d, 
 **How we keep it.** Each fault became a short story in `tests/meets`, told in a fresh world. On the build without the mends 31 of the 48 checks fail, so they do look at the right thing.
 
 **Try it.** Take `and (HN.Pyre == nil or HN.Pyre.takes(d))` out of `HN_Zone.lua` and run `lua5.1 tests/test_meets.lua`. See which story breaks.
+
+## 295. The average was fine, the spikes were not (v0.3.44)
+
+**What we built.** A test that counts long frames and says what was behind each one, and two mends for what it found.
+
+**The idea: an average hides what you feel.** Twenty people cost nothing you could measure on average. But ten times a minute one frame took 16 to 46 ms, and once, when somebody began to clear away the dead, 800. You do not see an average. You see the hitch.
+
+**The two mends are the two that always come up.** One big job, done in bites:
+
+```lua
+while Pyre.looked < upTo and getTimestampMs() - from < 1 do   -- a millisecond, then the next frame's turn
+```
+
+And the same question asked again and again, asked once and remembered:
+
+```lua
+local c = G.sq[k]              -- does anybody know this square already?
+if c == nil then ... G.sq[k] = c end
+```
+
+Twenty people run round one house: each used to ask the game about every square of the yard. Now the first one asks, and the rest know for five seconds.
+
+**What to watch with remembering.** It can be out of date. So it is kept briefly, and only the answers are kept, never the game's own square: the game uses those again for another place, and we would be reading the wrong yard.
+
+**How we know nothing changed.** The old and the new search were set the same 1500 tasks on made-up ground. Same way every time, with a third of the questions.
+
+**Try it.** In `HN_Outside.lua` set `Outside.KEEP_MS` to 0 and run `lua5.1 tests/test_bootstrap1.lua`. The check "the next one round the same corner" fails and says how many squares it had to ask about.

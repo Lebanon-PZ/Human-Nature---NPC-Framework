@@ -1751,25 +1751,25 @@ local function roundCorner(body, rec, st, gx, gy)
     if st.fleeing then fence = fence / 2 end
     local t0 = getTimestampMs()
     local pts, n = HN.tryOnce("walk.outside", Outside.find, z, sx, sy, gx, gy, x0, y0, x2, y2, fence, Walk.COST_DOOR)
-    local looked = Outside.looked
+    local looked, asked = Outside.looked, Outside.asked
     if pts == nil and Outside.why == "walled in" then
         -- (v0.1.87, Joe's log: a fenced yard beside the house, its gate more than 3
         -- tiles out, read as "walled in") once more over a wider piece of ground
         local w = Outside.MARGIN_WIDE - Outside.MARGIN
         pts, n = HN.tryOnce("walk.outside", Outside.find, z, sx, sy, gx, gy, x0 - w, y0 - w, x2 + w, y2 + w, fence, Walk.COST_DOOR)
-        looked = looked + Outside.looked
+        looked, asked = looked + Outside.looked, asked + Outside.asked
     end
     local ms = getTimestampMs() - t0
     if pts == nil then
         st.outNo = { gx = gx, gy = gy, sx = sx, sy = sy }
         HN.dlog(Store.fullName(rec) .. " finds no way round outside to " .. gx .. "," .. gy .. " (" .. tostring(Outside.why) ..
-            "; " .. looked .. " squares looked at, " .. ms .. " ms)")
+            "; " .. looked .. " squares looked at, " .. (looked - asked) .. " of them known, " .. ms .. " ms)")
         return nil, nil, nil, true
     end
     if n < 2 then return nil end
     st.out = { gx = gx, gy = gy, z = z, pts = pts, n = n, i = 1 }
     HN.dlog(Store.fullName(rec) .. " works out the way round to " .. gx .. "," .. gy .. ": " .. (n - 1) .. " corner(s), " ..
-        looked .. " squares looked at, " .. ms .. " ms")
+        looked .. " squares looked at, " .. (looked - asked) .. " of them known, " .. ms .. " ms")
     return pts[1], pts[2], z
 end
 

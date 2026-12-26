@@ -40,6 +40,10 @@
 -- tiles, and gives up after Outside.MAX_SQUARES squares. A house is a few hundred
 -- squares: a few milliseconds, once per walk. The stops are kept for the walk, so
 -- reaching a corner costs nothing.
+-- (v0.3.44) What the game said about a square and its edges is kept for Outside.KEEP_MS of game time and shared:
+-- with twenty people running round one house each of them asked it all again, up to 37 ms in one
+-- go. Only answers are kept, never a square itself (the game uses those again for other places). A door
+-- that is opened or shut meanwhile is noticed that much later; the walk copes, as with a door shut just after a look.
 
 local HN = require "HumanNature/HN_Core"
 
@@ -50,6 +54,8 @@ Outside.MARGIN = 3        -- tiles of open ground looked at beyond the building'
 Outside.MARGIN_WIDE = 10  -- and on a second try, when the first found the place walled in (v0.1.87)
 Outside.MAX_SPAN = 80     -- a walk or a building wider than this is left to the game
 Outside.MAX_SQUARES = 1500 -- squares looked at in one search before giving up (about 30 squares a millisecond, Joe's log)
+Outside.KEEP_MS = 5000    -- game ms the answers about the ground are kept
+Outside.asked = 0         -- squares the game was asked about by the last search (the rest was known)
 Outside.searches = 0      -- searches run this session (for the tests and the log)
 Outside.looked = 0        -- squares looked at by the last search
 Outside.why = ""          -- why the last search found nothing
@@ -58,19 +64,40 @@ local SQRT2 = 1.4142
 
 -- One search's notes (made fresh for each line check or search)
 local CELL, Z, OX, OY, W, H = nil, 0, 0, 0, 0, 0
-local open, hard, sqs, eN, eW = {}, {}, {}, {}, {}
+local open, hard, gone, sqs, keys = {}, {}, {}, {}, {}
 local FENCE = false   -- what hopping a low fence adds, or false: fences are walls
 local GATE = false    -- what opening a shut gate adds, or false: a shut gate is not crossed
-local looked = 0
+local looked, asked = 0, 0
 local kind = 0        -- why the last step was refused: 1 something small, 2 a wall or a room
 local hitX, hitY = nil, nil
 
+-- What is known of the ground, by floor, for everybody. By square (y * 100000 + x):
+--   sq: 1 a room, 2 something solid on it, 3 open.   n, w: its north and west edge: 0 open, 1 a low fence, 2 a shut
+--   door with a square on both sides (a garden gate), 3 a wall.
+local known, knownAt = {}, nil
+local G = nil         -- this floor's
+function Outside.forget() known, knownAt, G = {}, nil, nil end
+
 local function begin(z, x0, y0, x2, y2, fence, gate)
     CELL, Z, OX, OY, W, H = getCell(), z, x0, y0, x2 - x0, y2 - y0
-    open, hard, sqs, eN, eW = {}, {}, {}, {}, {}
+    open, hard, gone, sqs, keys = {}, {}, {}, {}, {}
     FENCE = fence or false
     GATE = gate or false
-    looked = 0
+    looked, asked = 0, 0
+    local now = HN.now()
+    if knownAt == nil or now - knownAt >= Outside.KEEP_MS or now < knownAt then known, knownAt = {}, now end
+    G = known[z]
+    if G == nil then G = { sq = {}, n = {}, w = {} } known[z] = G end
+end
+
+-- The square itself, when the game has to be asked.
+local function square(i)
+    local sq = sqs[i]
+    if sq == nil then
+        sq = CELL:getGridSquare(OX + HN.mod(i - 1, W), OY + math.floor((i - 1) / W), Z)
+        sqs[i] = sq
+    end
+    return sq
 end
 
 -- Can square i at (x, y) be walked on? Open ground only: loaded, not in a room,
@@ -79,48 +106,54 @@ local function sqAt(i, x, y)
     local o = open[i]
     if o == nil then
         looked = looked + 1
-        local sq = CELL:getGridSquare(x, y, Z)
-        o = false
-        if sq == nil or sq:getRoom() ~= nil then
-            hard[i] = true
-        elseif sq:isFree(false) and (Z == 0 or sq:TreatAsSolidFloor()) then
-            o = true
+        local k = y * 100000 + x
+        keys[i] = k
+        local c = G.sq[k]
+        if c == nil then
+            asked = asked + 1
+            local sq = CELL:getGridSquare(x, y, Z)
+            sqs[i] = sq
+            if sq == nil then gone[i] = true c = 1 -- (not loaded: not kept)
+            else
+                if sq:getRoom() ~= nil then c = 1
+                elseif sq:isFree(false) and (Z == 0 or sq:TreatAsSolidFloor()) then c = 3
+                else c = 2 end
+                G.sq[k] = c
+            end
         end
-        sqs[i] = sq
+        o = c == 3
+        if c == 1 then hard[i] = true end
         open[i] = o
     end
     return o
 end
 
 -- The north edge of open square i (between it and the square above), and its west
--- edge: false = can't be crossed, 0 = open, more = a low fence to hop.
+-- edge: 0 open, 1 a low fence to hop, 2 a shut gate, 3 a wall.
 local function edgeN(i)
-    local e = eN[i]
-    if e == nil then
-        local a = sqs[i]
-        if a:has(IsoFlagType.HoppableN) then e = FENCE
-        elseif a:isBlockedTo(sqs[i - W]) then
-            e = false
-            -- (a shut door with open ground on both sides: a garden gate)
-            if GATE and a:getDoorTo(sqs[i - W]) ~= nil then e = GATE end
-        else e = 0 end
-        eN[i] = e
+    local k = keys[i]
+    local c = G.n[k]
+    if c == nil then
+        local a, b = square(i), square(i - W)
+        if a:has(IsoFlagType.HoppableN) then c = 1
+        elseif not a:isBlockedTo(b) then c = 0
+        elseif a:getDoorTo(b) ~= nil then c = 2 else c = 3 end
+        G.n[k] = c
     end
-    return e
+    return c
 end
 
 local function edgeW(i)
-    local e = eW[i]
-    if e == nil then
-        local a = sqs[i]
-        if a:has(IsoFlagType.HoppableW) then e = FENCE
-        elseif a:isBlockedTo(sqs[i - 1]) then
-            e = false
-            if GATE and a:getDoorTo(sqs[i - 1]) ~= nil then e = GATE end
-        else e = 0 end
-        eW[i] = e
+    local k = keys[i]
+    local c = G.w[k]
+    if c == nil then
+        local a, b = square(i), square(i - 1)
+        if a:has(IsoFlagType.HoppableW) then c = 1
+        elseif not a:isBlockedTo(b) then c = 0
+        elseif a:getDoorTo(b) ~= nil then c = 2 else c = 3 end
+        G.w[k] = c
     end
-    return e
+    return c
 end
 
 -- One step straight from open square i at (x, y). Returns what it adds (0, or a fence
@@ -136,16 +169,16 @@ local function orth(i, x, y, dx, dy)
         if hard[j] then kind, hitX, hitY = 2, nx, ny else kind = 1 end
         return nil
     end
-    local e
-    if dy < 0 then e = edgeN(i) elseif dy > 0 then e = edgeN(j) elseif dx < 0 then e = edgeW(i) else e = edgeW(j) end
+    local c
+    if dy < 0 then c = edgeN(i) elseif dy > 0 then c = edgeN(j) elseif dx < 0 then c = edgeW(i) else c = edgeW(j) end
+    if c == 0 then return 0 end
+    local e = false
+    if c == 1 then e = FENCE elseif c == 2 then e = GATE end
     if e == false then
         -- a low fence that may not be hopped is something small; a wall is not
-        local fenced
-        if dy < 0 then fenced = sqs[i]:has(IsoFlagType.HoppableN) elseif dy > 0 then fenced = sqs[j]:has(IsoFlagType.HoppableN)
-        elseif dx < 0 then fenced = sqs[i]:has(IsoFlagType.HoppableW) else fenced = sqs[j]:has(IsoFlagType.HoppableW) end
         -- (so is a shut door with open ground on both sides: a garden gate. The game
         -- walks up to it and the survivor opens it, as on any plain walk)
-        if fenced or sqs[i]:getDoorTo(sqs[j]) ~= nil then kind = 1 else kind, hitX, hitY = 2, nx, ny end
+        if c ~= 3 then kind = 1 else kind, hitX, hitY = 2, nx, ny end
         return nil
     end
     return e
@@ -204,7 +237,7 @@ local function lineKind(ax, ay, bx, by, scan)
             sqAt(j, x + mx, y + my)
             if hard[j] then
                 hitX, hitY = x + mx, y + my
-                if sqs[j] == nil then hitX, hitY = nil, nil end
+                if gone[j] then hitX, hitY = nil, nil end
                 return 2
             end
         end
@@ -223,7 +256,7 @@ function Outside.line(z, ax, ay, bx, by)
     begin(z, x0, y0, x2, y2, false)
     local i = (ay - OY) * W + (ax - OX) + 1
     sqAt(i, ax, ay)
-    if sqs[i] == nil then return 2, nil, nil end
+    if gone[i] then return 2, nil, nil end
     open[i] = true -- (where they stand counts as open, whatever is on it)
     hitX, hitY = nil, nil
     local k = lineKind(ax, ay, bx, by, true)
@@ -278,7 +311,7 @@ local DY = { 0, 0, 1, -1, 1, -1, 1, -1 }
 -- nil when there is no way (Outside.why says why).
 function Outside.find(z, sx, sy, gx, gy, x0, y0, x2, y2, fence, gate)
     Outside.searches = Outside.searches + 1
-    Outside.looked, Outside.why = 0, ""
+    Outside.looked, Outside.asked, Outside.why = 0, 0, ""
     if x2 - x0 > Outside.MAX_SPAN or y2 - y0 > Outside.MAX_SPAN then
         Outside.why = "too far"
         return nil
@@ -287,13 +320,13 @@ function Outside.find(z, sx, sy, gx, gy, x0, y0, x2, y2, fence, gate)
     local si = (sy - OY) * W + (sx - OX) + 1
     local gi = (gy - OY) * W + (gx - OX) + 1
     sqAt(si, sx, sy)
-    if sqs[si] == nil then
+    if gone[si] then
         Outside.why = "not loaded"
         return nil
     end
     open[si] = true
     if not sqAt(gi, gx, gy) then
-        Outside.looked, Outside.why = looked, "nowhere to stand there"
+        Outside.looked, Outside.asked, Outside.why = looked, asked, "nowhere to stand there"
         return nil
     end
     local g, par, done, st = {}, {}, {}, {}
@@ -306,7 +339,7 @@ function Outside.find(z, sx, sy, gx, gy, x0, y0, x2, y2, fence, gate)
             done[i] = true
             if i == gi then break end
             if looked > Outside.MAX_SQUARES then
-                Outside.looked, Outside.why = looked, "too much ground to look over"
+                Outside.looked, Outside.asked, Outside.why = looked, asked, "too much ground to look over"
                 return nil
             end
             local x = OX + HN.mod(i - 1, W)
@@ -345,7 +378,7 @@ function Outside.find(z, sx, sy, gx, gy, x0, y0, x2, y2, fence, gate)
             end
         end
     end
-    Outside.looked = looked
+    Outside.looked, Outside.asked = looked, asked
     if not done[gi] then
         Outside.why = "walled in"
         return nil
