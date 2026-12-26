@@ -28993,6 +28993,30 @@ local function section123()
         return out
     end
 
+    -- a room that names a list the game does not have: never picked (asking the game for it throws
+    -- inside the game: seen in the Month test, 2026-12-25)
+    do
+        local was = SuburbsDistributions.kitchen.counter.procList
+        ProceduralDistributions = { list = { Cans = {} } }
+        SuburbsDistributions.kitchen.counter.procList = { { name = "Gone", weightChance = 100 }, { name = "Cans", weightChance = 1 } }
+        local bad, got = 0, 0
+        for _ = 1, 40 do
+            for _, c in ipairs(Pp.plan({ "kitchen" })) do
+                if c.kind == "counter" then
+                    got = got + 1
+                    if c.list ~= "Cans" then bad = bad + 1 end
+                end
+            end
+        end
+        H.expect(got >= 40 and bad == 0, "a list the game does not have is never picked for a cupboard: the one it has is (" .. got .. " cupboards, " .. bad .. " wrong)")
+        SuburbsDistributions.kitchen.counter.procList = { { name = "Gone", weightChance = 100 } }
+        local n = 0
+        for _, c in ipairs(Pp.plan({ "kitchen" })) do if c.kind == "counter" then n = n + 1 end end
+        H.expect(n == 0, "a cupboard whose only list the game does not have is left out")
+        SuburbsDistributions.kitchen.counter.procList = was
+        ProceduralDistributions = nil
+    end
+
     -- the map
     local h1 = houseAt("h1", 20300, 20000, { "kitchen", "bathroom", "bedroom" })
     local h2 = houseAt("h2", 20330, 20000, { "kitchen", "bathroom", "bedroom" })
