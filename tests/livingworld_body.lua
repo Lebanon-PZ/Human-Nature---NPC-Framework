@@ -682,6 +682,27 @@ do
     T.hour(a, now, 12)
     H.expect(a.x == x1, "nor while they are off to a house for water")
     a.pp = nil
+    -- (v0.3.45, HN_Wheels) the same hour with a car: further, less in the tank, the legs spared.
+    -- Tried on a way of its own, and everything put back, so the trip above goes on as it was.
+    if HN.Wheels ~= nil then
+        local keepTv, kx, ky, kf = a.tv, a.x, a.y, Nd.value(a, "fatigue", now)
+        HN.Wheels.ON = true -- (off as it ships)
+        local trial = { why = keepTv.why, x = a.x + 3000, y = a.y, at = now, st = "go", path = { a.x, a.y, a.x + 3000, a.y }, i = 2 }
+        a.tv = trial
+        T.hour(a, now, 12)
+        local walked, tiredW = a.x - kx, Nd.value(a, "fatigue", now) - kf
+        a.x, a.y, a.tv, trial.i, trial.st, trial.near = kx, ky, trial, 2, "go", nil
+        Nd.set(a, "fatigue", kf, now)
+        a.car = { s = "Base.CarNormal", skin = 0, parts = { { id = "GasTank", c = 100, a = 30, cap = 40 } } }
+        T.hour(a, now, 12)
+        local drove, tiredD = a.x - kx, Nd.value(a, "fatigue", now) - kf
+        H.expect(walked > 100 and drove > walked * (HN.Wheels.RATIO - 0.5), "the same hour with a car: " .. HN.round(drove) .. " tiles on, against " .. HN.round(walked) .. " on foot")
+        H.expect(a.car ~= nil and HN.Wheels.tank(a.car) < 30, "... with less in the tank")
+        H.expect(tiredD < tiredW, "... and the legs spared")
+        HN.Wheels.ON = false
+        a.car, a.tv, a.x, a.y = nil, keepTv, kx, ky
+        Nd.set(a, "fatigue", kf, now)
+    end
     Nd.sleep(a, Nd.BED.averageBed, now)
     T.hour(a, now, 12)
     H.expect(a.x == x1, "nor asleep")

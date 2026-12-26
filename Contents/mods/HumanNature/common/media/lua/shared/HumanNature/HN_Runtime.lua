@@ -147,7 +147,10 @@ require "HumanNature/HN_Zone" -- (v0.3.32: stores by kind, rooms, the dump, the 
 require "HumanNature/HN_Settle" -- (v0.3.11: other people make their homes better)
 require "HumanNature/HN_Scout" -- (v0.3.8: scouting: out, a look round, back, a report)
 require "HumanNature/HN_Ride" -- (v0.3.42: riding along in a car)
+require "HumanNature/HN_Lane" -- (v0.3.46: a way for a car that keeps to the road)
 require "HumanNature/HN_Drive" -- (v0.3.43: one of ours drives a car)
+require "HumanNature/HN_Car" -- (v0.3.45: a car out of the world and back, the same car)
+require "HumanNature/HN_Wheels" -- (v0.3.45: a trip by car, and whether to take the car)
 require "HumanNature/HN_Stand" -- (v0.3.7: standing together against the dead)
 require "HumanNature/HN_Back" -- (T6: backing off from them in turns)
 require "HumanNature/HN_Rally" -- (T6: a place to meet)
@@ -448,6 +451,7 @@ function RT.buildBodyTimed(rec, isNew)
     HN.tryOnce("bag.sync", HN.Bag.sync, body, rec, st) -- (v0.2.98)
     HN.tryOnce("paper.arrive", Paper.arrive, rec) -- (v0.1.107) awake, and back from a search on paper
     HN.tryOnce("ride.resume", HN.Ride.resume, rec, body) -- (v0.3.42: they ride in a car: into it at once, never drawn)
+    HN.tryOnce("wheels.built", HN.Wheels.built, rec, body) -- (v0.3.45: their car stands in the world again; on a trip they are driving it)
     if rec.goalX ~= nil then Walk.resume(body, rec, st) end
     return body
 end
@@ -575,6 +579,7 @@ local function jobBody(id, now)
     Look.keepSkin(body, rec)
     local d2 = nearestPlayerD2(body:getX(), body:getY())
     if (d2 ~= nil and d2 > DESPAWN2) or RT.edgeDist(body:getX(), body:getY()) < RT.EDGE_PARK then
+        HN.tryOnce("wheels.parked", HN.Wheels.parked, rec, body) -- (v0.3.45: their car near them goes on paper with them)
         parkBody(id, rec)
         HN.dlog(Store.fullName(rec) .. " left range; body removed at " .. rec.x .. "," .. rec.y)
         return Sched.SKIP
@@ -1394,7 +1399,7 @@ function RT.ghosts(now) -- (v0.3.10)
     HN.tryOnce("work.step", HN.Work.step, now)
 end
 job("talk.step", RT.STEP_MS, "game", false, function(now) HN.Talk.step(now) HN.Signs.step(now) HN.tryOnce("party.trail", HN.Party.trail, now) HN.tryOnce("form.step", HN.Form.step, now) HN.tryOnce("form.drive", HN.Form.drive, now) HN.tryOnce("way.step", HN.Way.step, now) HN.tryOnce("ride.carry", HN.Ride.carry) HN.tryOnce("drive.look", HN.Drive.look, now) HN.tryOnce("order.step", HN.Order.step, now) HN.tryOnce("stand.step", HN.Stand.step, now) HN.tryOnce("rally.step", HN.Rally.step, now) HN.tryOnce("read.step", HN.Read.step, now) if HN.Store.houseCount("plan") > 0 or #(HN.Ghost.near or {}) > 0 then RT.ghosts(now) end HN.tryOnce("chat.step", HN.Chat.step, now) if HN.YouKnow ~= nil then HN.YouKnow.step(now) end end, "someone being talked to: do they stay?") -- (v0.2.105)
-job("ride.watch", 1000, "game", false, function(now) HN.tryOnce("ride.watch", HN.Ride.watch, now) end, "people riding in a car: is it time to get out") -- (v0.3.42: one empty table with nobody riding)
+job("ride.watch", 1000, "game", false, function(now) HN.tryOnce("ride.watch", HN.Ride.watch, now) HN.tryOnce("car.step", HN.Car.step) end, "people riding in a car: is it time to get out") -- (v0.3.42: one empty table with nobody riding)
 job("zone.step", 1000, "game", false, function(now) HN.Zone.step(now) end, "the people of a base: the alarm, their beds, what is to be done") -- (v0.3.32)
 job("deal.step", 1000, "game", false, function(now) if HN.Deal ~= nil then HN.Deal.step(now) end end, "your people who set out for another group, and what they bring back") -- (v0.3.40)
 job("zone.pull", RT.STEP_MS, "game", false, function(now) HN.Zone.pull(now) end, "a body that is being dragged comes along") -- (v0.3.32: no work while nobody drags one)

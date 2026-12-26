@@ -496,8 +496,10 @@ function Travel.hour(rec, now, hour)
         Travel.count.near = Travel.count.near + 1
         return
     end
+    local drove = false
+    if rec.car ~= nil and HN.Wheels ~= nil then tiles, drove = HN.Wheels.paper(rec, tiles) end -- (v0.3.45: by car: further, and the legs are spared)
     local done = Travel.move(rec, tv, tiles)
-    Needs.set(rec, "fatigue", min(1, Needs.value(rec, "fatigue", now) + Travel.TIRE), now)
+    if not drove then Needs.set(rec, "fatigue", min(1, Needs.value(rec, "fatigue", now) + Travel.TIRE), now) end
     HN.tryOnce("travel.walked", Happen.walked, rec, now, Paper.isNight(hour))
     if done and rec.tv == tv then Travel.there(rec, tv, now) end
 end
@@ -517,7 +519,9 @@ function Travel.second()
         else
             near[id] = wnow
             if HN.RT.bodies[id] == nil and walksNow(rec, tv, Places.now(), hour) and wnow > last then
-                local done = Travel.move(rec, tv, (wnow - last) * Travel.perMinute() * Travel.SHARE * Travel.pace(rec))
+                local tiles = (wnow - last) * Travel.perMinute() * Travel.SHARE * Travel.pace(rec)
+                if rec.car ~= nil and HN.Wheels ~= nil then tiles = HN.Wheels.paper(rec, tiles) end -- (v0.3.45)
+                local done = Travel.move(rec, tv, tiles)
                 local l = HN.Party ~= nil and HN.Party.of(id) or nil
                 for i = 1, l ~= nil and #l or 0 do
                     local o = Store.get(l[i])
@@ -586,6 +590,10 @@ end
 function Travel.walk(body, rec, st, g, now)
     local tv = rec.tv
     if tv == nil or tv.st ~= "go" then return "is no longer on the road" end
+    if HN.Wheels ~= nil then -- (v0.3.45: by car, when they have one or see one worth taking)
+        local car = HN.tryOnce("wheels.travel", HN.Wheels.travel, body, rec, st, g, now)
+        if car == true then return nil elseif car ~= nil then return car end
+    end
     local x, y = body:getX(), body:getY()
     -- a stop is made when they are at it, or already past it (nearer the one after than it is)
     local path = tv.path

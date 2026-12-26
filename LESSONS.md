@@ -8716,3 +8716,37 @@ Twenty people run round one house: each used to ask the game about every square 
 **How we know the ways are the same.** The old and the new search were set the same 1500 tasks on made-up ground.
 
 **Try it.** In `HN_Outside.lua` set `Outside.KEEP_MS` to 0 and run `lua5.1 tests/test_bootstrap1.lua`. The check "the next one round the same corner" fails and says how many squares it had to ask about.
+
+## 292. The same car, written down (v0.3.45)
+
+**What we built.** A car can leave your sight with its driver and be the same car when it is seen again. And somebody on a long trip weighs whether to take a car at all.
+
+**The problem.** The game only keeps a car going where the map is loaded. Joe's rule is that no car is made from nothing. So a car that drives off the loaded map is taken out of the world *as it is*, and set down again where it is left.
+
+**The idea: turn a thing into a plain table.** Everything that makes this car this car goes into a table of plain values: numbers, words, true and false. Plain values can be saved with a person, and survive a reload:
+
+```lua
+local d = { s = v:getScriptName(), skin = v:getSkinIndex(), keyId = v:getKeyId(), hot = v:isHotwired(), parts = {} }
+for i = 0, v:getPartCount() - 1 do
+    local p = v:getPartByIndex(i)
+    local e = { id = p:getId(), c = p:getCondition() }
+    ...
+    d.parts[#d.parts + 1] = e
+end
+```
+
+Setting it down is the same walk the other way: let the game make a car of that kind, then go over every part and make it what was written. A tyre that was off comes off again; a full tank the game gave is emptied to what it was.
+
+**Why a test with a fake car is worth it here.** The desk check makes a worn car with a life behind it, writes it down, sets it down, and writes *that* down again. The two tables must say the same. 21 breaks were made in the code, one at a time (the lock forgotten, the boot doubled, the key changed). One was missed: the made-up new car had an empty boot, so "the boot is emptied first" could not show. A fake has to be as untidy as the real thing.
+
+**Weighing, not ruling.** Whether to drive is one sum, with nothing in it that says yes or no by itself:
+
+```lua
+local v = p.far + p.load + p.hurt + p.tired + p.folk + p.flee - p.fuel - p.dead - p.caution
+```
+
+The fuel part is the "need and wealth" Joe asked for. With plenty left after the trip it counts nothing. Under a third of a tank it counts more the less is left, a little at a time. Getting away from danger, it counts for little: that is what the last tank was kept for.
+
+**What the game taught this time.** The first drive down a real road ended against a lamp post. One can stand on a lamp's square, so the driver took it for open ground; the game gives every street lamp a post that stops a car. The driver now reads what stands on a square. Found in the game's own code by looking for what makes a thing solid for cars, not for people.
+
+**Try it.** In `HN_Wheels.lua`, set `Wheels.KEEP` to 0.9 and run the desk checks: nobody drives unless the tank is nearly full.

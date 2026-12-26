@@ -93,13 +93,19 @@ Win.ROWS = {
     { "List survivors (console)", "list", sp = true },
     { "Send nearest survivor to a tile (click one)", "pickWalk", sp = true },
     { "Make zombies on tiles (click them)", "pickZombie", sp = true },
-    { tab = "Sight", head = "Zombies and sight" },
+    { tab = "Senses", head = "Zombies and sight; noise, hearing and voices" },
     { "Zombie self-test", "zombieTest", sp = true },
     { "Sight self-test", "sightTest", sp = true },
     { "Sight check: why am I (not) seen?", "sightCheck", sp = true },
     { "Zombie by the nearest survivor", "flee", sp = true },
     { "Chase test: does a zombie come?", "chase", sp = true },
     { "Leap test: zombies leap a low fence at somebody (near a fence)", "leap", sp = true },
+    { "Noise test: do zombies hear?", "noise", sp = true },
+    { "Alarm test: do they get away from it?", "alarm", sp = true },
+    { "Hearing self-test", "hearTest", sp = true },
+    { "Voice self-test", "voiceTest", sp = true },
+    { "Nearest survivor coughs", "cough", sp = true },
+    { "Nearest survivor sneezes", "sneeze", sp = true },
     { tab = "Behaviour", head = "What survivors do: the answer shows over your head" },
     { "Escape test: do they lose the zombies?", "escape", sp = true },
     { "Hide test: do they hide behind a door?", "hide", sp = true },
@@ -108,13 +114,6 @@ Win.ROWS = {
     { "Indoors test: do they stay in?", "stay", sp = true },
     { "Way-back test: do they avoid the spot?", "back", sp = true },
     { "Come-out test: do they look out first?", "out", sp = true },
-    { tab = "Sound", head = "Noise, hearing and voices" },
-    { "Noise test: do zombies hear?", "noise", sp = true },
-    { "Alarm test: do they get away from it?", "alarm", sp = true },
-    { "Hearing self-test", "hearTest", sp = true },
-    { "Voice self-test", "voiceTest", sp = true },
-    { "Nearest survivor coughs", "cough", sp = true },
-    { "Nearest survivor sneezes", "sneeze", sp = true },
     { tab = "Fighting", head = "Fighting" },
     { "Hit test: does a shove push a zombie?", "hit", sp = true },
     { "Shove test: do they shove one off themselves?", "shove", sp = true },
@@ -254,9 +253,6 @@ Win.ROWS = {
     { "Out-of-my-way test: you walk at three people in a row (you are walked)", "way", sp = true },
     { "Order test: hold, come on, behind me, go ahead (you are walked; Invisible off)", "order", sp = true },
     { "Pass test: two who meet head-on let each other by", "pass", sp = true },
-    { "Ride test: two who are with you get into your car, ride and get out", "ride", sp = true },
-    { "Drive test: somebody drives a car round a corner, and stops for one in the way", "drive", sp = true },
-    { "Road test: you ride while somebody drives you down the road (near a road)", "road", sp = true },
     { "Flank test: posts to the side, over the road, at houses; moving up", "flank", sp = true },
     { "Scout test: 50 tiles out, a look round, back, a report", "scout", sp = true },
     { "Hold test: sharing out, covering, a door, swapping (in a town; Invisible off)", "hold", sp = true },
@@ -283,6 +279,12 @@ Win.ROWS = {
     { "Clearing test: do they clear the dead from round the house? (in a house, by day)", "landClear", sp = true },
     { "Burying test: do they bury one of theirs? (in a house with grass round it, by day)", "landBury", sp = true },
     { "Fire test: a pile of the dead, burnt and watched (ONLY in a world you can lose; in a house, by day)", "landFire", sp = true },
+    { tab = "Cars", head = "Cars: riding along, driving, and a car that leaves your sight" },
+    { "Ride test: two who are with you get into your car, ride and get out", "ride", sp = true },
+    { "Drive test: somebody drives a car round a corner, and stops for one in the way", "drive", sp = true },
+    { "Road test: you ride while somebody drives you down the road (near a road)", "road", sp = true },
+    { "Car test: a car is taken out of the world and set down again, the same car", "car", sp = true },
+    { "Trip test: two drive off down the road, out of sight, and come back (near a road, by day)", "cartrip", sp = true },
     { tab = "Tools", head = "Background work, logs (console) and old tests" },
     { "Scheduler self-test", "schedTest", sp = true },
     { "Show job timings (and console)", "schedReport", sp = true },
@@ -403,6 +405,8 @@ Win.ACTIONS = {
     ride = function(win, p) HN.RideTest.go(p) return "Ride test: the answer shows over your head in about a minute" end, -- (v0.3.42)
     drive = function(win, p) HN.DriveTest.go(p) return "Drive test: the answer shows over your head in about a minute" end, -- (v0.3.43)
     road = function(win, p) HN.DriveTest.road(p) return "Road test: the answer shows over your head in about a minute" end, -- (v0.3.43)
+    car = function(win, p) HN.DriveTest.car(p) return "Car test: the answer shows over your head in a few seconds" end, -- (v0.3.45)
+    cartrip = function(win, p) HN.DriveTest.trip(p) return "Trip test: the answer shows over your head in some minutes" end, -- (v0.3.45)
     base = function(win, p) HN.BaseTest.go(p) return "Base test: the answer shows over your head within a minute" end, -- (v0.3.10)
     flank = function(win, p) HN.FlankTest.go(p) return "Flank test: the answer shows over your head in up to four minutes" end, -- (v0.3.9)
     backOff = function(win, p) HN.SquadTest.go(p, "back", 4) return "Back-off test: the answer shows over your head in about a minute" end, -- (T6)

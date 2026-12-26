@@ -557,6 +557,12 @@ function Ride.onCrash(player, kind, f)
     local now = HN.now()
     if crashCar == v and crashAt ~= nil and now - crashAt < 500 then return end -- (once a crash, however many players sit in it)
     crashAt, crashCar = now, v
+    Ride.crashed(v, f)
+end
+-- Everybody of ours in this car is in a crash of this strength. (Also from HN_Drive, when no
+-- player is aboard and the game says nothing.) Not with the world's crash damage switched off.
+function Ride.crashed(v, f)
+    if SandboxVars ~= nil and SandboxVars.PlayerDamageFromCrash == false then return end
     local protect = v:getScript():getPlayerDamageProtection()
     local ids = {} -- (first who, then the hurt: somebody may die of it, and is taken off the list they are read from)
     for id in pairs(Ride.on) do

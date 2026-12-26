@@ -96,7 +96,7 @@ Auto.STEP_S = 0.5    -- one look this often while a run is on
 Auto.QUIET_S = 3     -- no new answer for this long, and nothing running: the test is over
 Auto.SILENT_S = 30   -- pressed, nothing running, nothing said: not a test that answers
 Auto.TIMEOUT_S = 320 -- the longest any one test is waited on
-Auto.LONG = { day = 6000 } -- (v0.2.104) ... but for these (the mod's clock: on fast forward it runs as fast as the game)
+Auto.LONG = { day = 6000, cartrip = 480 } -- (v0.2.104) ... but for these (the mod's clock: on fast forward it runs as fast as the game)
 Auto.DO_S = 1.5      -- after a do: step
 Auto.KEEP = 12       -- answer lines kept per step
 

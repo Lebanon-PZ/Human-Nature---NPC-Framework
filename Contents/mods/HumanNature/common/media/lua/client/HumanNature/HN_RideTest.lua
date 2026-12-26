@@ -1,4 +1,4 @@
--- HN_RideTest.lua (v0.3.42): the one-press test of riding along in a car (test window, Routes
+-- HN_RideTest.lua (v0.3.42): the one-press test of riding along in a car (test window, Cars
 -- page; HN_Ride). Debug tool: a player never runs this.
 --
 -- Ride test. Stand on open ground. The TEST makes a car beside you and takes it away again
@@ -152,7 +152,7 @@ local function step()
             if body:getDoRender() ~= false then return fail(c, "somebody in the car is still drawn") end
             if body:getVehicle() ~= v then return fail(c, "somebody in the car is not the car's") end
         end
-        c.words[#c.words + 1] = "both in after " .. HN.round((now - c.at) / 1000) .. " s, seats " .. a .. " and " .. b
+        c.words[#c.words + 1] = "both in after " .. HN.round((now - c.at) / 1000) .. " s, seats " .. a .. " and " .. b .. (HN.RiderShade ~= nil and "; " .. tostring(HN.RiderShade.drawn) .. " shape(s) shown in the seats" or "")
         shot("ride2")
         -- the car rolls
         c.x0, c.y0 = v:getX(), v:getY()
