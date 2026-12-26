@@ -150,7 +150,7 @@ end
 
 -- A house gone through on paper (HN_Paper.back): n things taken; looted: somebody was there before.
 function World.searched(rec, p, n, looted)
-    if not World.ON or p == nil or p.x == nil then return end
+    if not World.ON or p == nil or p.x == nil or p.own then return end -- (own: their own house, at the world's start: HN_Spawn)
     if n == 0 then
         rec.tvE = (rec.tvE or 0) + 1
         if looted then News.note(rec, "bare", p.x, p.y) end
@@ -231,11 +231,13 @@ World.install()
 
 local function on() return World.ON and RT.active and getSpecificPlayer(0) ~= nil end
 Sched:add({ name = "travel.work", every = 250, clock = "game", perNpc = false, minRealMs = RT.FAST_CAP_MS,
-    fn = function() if on() then Travel.work() end end, why = "a traveller's route, a bit at a time; one compare when none is wanted" })
+    fn = function() if on() then Roads.boundsStep() Travel.work() end end, why = "a traveller's route, a bit at a time; one compare when none is wanted (and, once a session, how big the map is)" })
 Sched:add({ name = "travel.second", every = 1000, clock = "game", perNpc = false, minRealMs = RT.FAST_CAP_MS,
     fn = function() if on() then Travel.second() end end, why = "travellers whose way is near you walk it by the clock; one compare when there are none" })
 Sched:add({ name = "trace.step", every = 5000, clock = "game", perNpc = false, minRealMs = 1000,
     fn = function() if on() then Trace.step() end end, why = "what happened far away is made real out of your sight; one compare when nothing waits" })
+Sched:add({ name = "needs.rest", every = 250, clock = "game", perNpc = false, minRealMs = RT.FAST_CAP_MS,
+    fn = function() Needs.rest() end, why = "with over 300 people, the rest of the once-a-minute look at everybody's needs, 300 at a time; one compare otherwise" })
 Sched:onClock("day", "world.day", function() if Store.ready() then Happen.tidy(Places.now()) end end, false)
 
 -- A world starts: the map may be another one, and nobody is known to be near you yet.

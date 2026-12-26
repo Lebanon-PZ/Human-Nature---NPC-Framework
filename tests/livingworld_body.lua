@@ -6,8 +6,26 @@
 ---------------------------------------------------------------------------
 LW = { zones = {}, dead = {}, defs = {}, asked = 0 }
 local function hits(z, x, y, w, h) return z.x < x + w and z.x + z.w > x and z.y < y + h and z.y + z.h > y end
+LW.cells = { 0, 0, 400, 400 } -- the map, in cells of 256 tiles: from and to
 function LW.clear()
     LW.zones, LW.dead, LW.defs, LW.asked = {}, {}, {}, 0
+    LW.cells = { 0, 0, 400, 400 }
+end
+-- a building of the map: rooms by name, 5 tiles square each, in a row. more: { seen, mine }
+function LW.house(id, x, y, names, more)
+    local rds = {}
+    for i, n in ipairs(names) do
+        local rx = x + (i - 1) * 5
+        local rect = H.java("RoomRect", { getX = function() return rx end, getY = function() return y end, getW = function() return 5 end, getH = function() return 5 end })
+        rds[i] = H.java("RoomDef", { getIDString = function() return id .. "r" .. i end, getName = function() return n end, getZ = function() return 0 end, getRects = function() return jlist({ rect }) end })
+    end
+    local h = more or {}
+    h.x, h.y, h.w, h.h, h.id = x, y, #names * 5, 5, id
+    h.def = H.java("BuildingDef", { getIDString = function() return id end, getRooms = function() return jlist(rds) end,
+        isUserDefined = function() return h.mine == true end, isHasBeenVisited = function() return h.seen == true end,
+        getX = function() return x end, getY = function() return y end, getX2 = function() return x + h.w end, getY2 = function() return y + 5 end })
+    LW.defs[#LW.defs + 1] = h
+    return h
 end
 function LW.rect(kind, x, y, w, h)
     local z = { x = x, y = y, w = w, h = h }
@@ -46,7 +64,12 @@ function LW.grid()
         getBuildingsIntersecting = function(_, x, y, w, h, out)
             for _, d in ipairs(LW.defs) do if hits(d, x, y, w, h) then out.add(d.def) end end
         end,
-        getMinX = function() return 0 end, getMinY = function() return 0 end, getMaxX = function() return 400 end, getMaxY = function() return 400 end,
+        getMinX = function() return LW.cells[1] end, getMinY = function() return LW.cells[2] end, getMaxX = function() return LW.cells[3] end, getMaxY = function() return LW.cells[4] end,
+        getBuildings = function()
+            local out = {}
+            for i, d in ipairs(LW.defs) do out[i] = d.def end
+            return jlist(out)
+        end,
         getBuildingAt = function(_, x, y)
             for _, d in ipairs(LW.defs) do if x >= d.x and x < d.x + d.w and y >= d.y and y < d.y + d.h then return d.def end end
             return nil
@@ -79,7 +102,7 @@ function LW.session()
     local root = ModData.getOrCreate("HumanNature")
     for k in pairs(root) do root[k] = nil end
     local HN = startSession()
-    for _, m in ipairs({ "Roads", "News", "Trace", "Happen", "Travel", "World" }) do
+    for _, m in ipairs({ "Roads", "News", "Trace", "Happen", "Travel", "World", "Band", "Spawn" }) do
         package.loaded["HumanNature/HN_" .. m] = nil
         local f = io.open(LUA .. "/shared/HumanNature/HN_" .. m .. ".lua", "r")
         if f ~= nil then

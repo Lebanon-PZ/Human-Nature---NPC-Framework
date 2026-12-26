@@ -8459,3 +8459,129 @@ return a.name < b.name
 **What nearly went wrong.** The first idea was to add points. On paper it broke at once: with enough logs in the store, felling trees is worth 1 point ("no hurry"), and plus 11 for the number they would go on for ever. Multiplied, a small wish stays small.
 
 **Try it.** In `HN_Module.lua`, change `medical = "sleep"` to `"work"` in `Module.TYPES` and see where the sick bed goes.
+
+## 286. A job that does a little, and remembers where it got to (spawning)
+
+**What we built.** `HN_Spawn.lua`. A new world now has people in it: 25 by default, alone or in pairs, in real houses all over the map. Later, newcomers walk in from the edge.
+
+**The problem.** Making 25 people means picking 20 houses, reading their rooms, and making each person's trade, traits and name. Done in one go as the world starts, that is a freeze on a weak PC. And it must happen once per world, not every time the save is loaded.
+
+**The idea: keep the progress in the save, and do one piece per pass.** The scheduler calls this once a second. Each call makes one household and writes down how far it has got:
+
+```lua
+function Spawn.startStep()
+    local s = Spawn.state()            -- a table inside the save
+    if s.done then return end          -- one compare, for the rest of the world's life
+    ...
+    if s.made < s.want and (s.miss or 0) < Spawn.MISSES then
+        local n = HN.tryOnce("spawn.household", Spawn.household, s, Places.now())
+        if n == nil then s.miss = Spawn.MISSES
+        elseif n == 0 then s.miss = (s.miss or 0) + 1
+        else s.made, s.miss = s.made + n, 0 end
+        return
+    end
+    s.done = true
+end
+```
+
+**Why it works.**
+- `s` is part of the save, so `s.made` survives a save and a load. Saved after 8 people, the next session carries on to 25 and stops. Nobody is made twice.
+- One household per call is small work, so no frame is long.
+- Three answers come back from one call: a number over 0 (made that many), 0 (no house found this time, try again), and `nil` (the code itself failed). They are kept apart on purpose. "No house this time" is normal and is counted, so a map with no houses gives up after 120 tries. "It failed" stops at once, so a broken call is not tried every second for ever.
+
+**The house list.** There is no list of towns in the mod. The game keeps every building of the whole map, and of every map mod, in one list from the start (`getBuildings()`). Picking by dice from that list puts more people where there are more houses, with no knowledge of the map at all.
+
+**What went wrong.** In the big desk check only 2 of 25 people were made. The pretend game's dice do not roll: they count up 1, 2, 3. So "pick a house by dice" picked the same house 120 times and gave up. The real game's dice are fine. The lesson: when a test gives a strange number, ask first what the pretend game is doing. That check now has dice of its own.
+
+**Try it.** In `HN_Spawn.lua` set `Spawn.PAIR = 1`. Now every household is a pair. Run `lua5.1 tests/test_spawn.lua` and read which checks complain, and which one proves that three wanted people still come out as two and one, not four.
+
+## 287. Three numbers the game gave us that were not what they looked like
+
+**What happened.** The spawning code passed every desk check. Then two readers who had not written it went through it with the game's own program open beside them. They found three places where the game answered a question, and the answer meant something else.
+
+**1. "How big is the map?"** The game has `getMinX()` and `getMaxX()`. They say -250 to 250 cells, for every map. That is the real map plus 64,000 tiles of made-up wilderness on each side. Newcomers "at the edge of the map" would have been made out there for ever. The real map is cells 0 to 77. So we stopped asking, and measure it ourselves: walk the building list once and keep the smallest and largest place.
+
+```lua
+local d = list:get(box.i)
+local x, y = d:getX(), d:getY()
+if x < box.x0 then box.x0 = x end
+if x > box.x1 then box.x1 = x end
+```
+
+**2. "Which buildings are in this box?"** `getBuildingsIntersecting(x, y, w, h, list)` takes a width and a height. But to decide which pieces of the map to look in, it reads the size of the whole map where it should read your box. A small box works. A box 1,800 tiles wide comes back with only its north-west corner, and no error. So a wide box is now asked one map cell at a time.
+
+**3. "What day is it?"** `getWorldAgeHours()` starts counting at seven in the morning, not at midnight. "Day times 24, plus 8 hours" is therefore three in the afternoon. For a clock time, ask the clock (`HN.hourOfDay()`), and add the hours still to go.
+
+**Why the desk missed all three.** The desk has a pretend game that we wrote. It answers the way we believed the game answers. A wrong belief gets written into the code and into the pretend game, and the two agree with each other.
+
+**The idea to keep.** When a number comes from the game, check once what it really is: print it in the game, or read how the game works it out (`javap -c`). The World self-test button now prints the map's size both ways, so the next surprise shows on one press.
+
+**Try it.** In the game, open the test window, page World, and press "World self-test". Read the line "the built map" in the console: our box, and the game's own bounds beside it.
+
+## 288. Everybody against everybody: fine for a street, not for a world
+
+**What we found.** With 1,500 people on the desk, an hour of far-away life took four times as long per person as with 100. Something was growing faster than the number of people. Timing each job showed where: far-away people looking for somebody to meet.
+
+**The old code** asked, for each person, about every other person:
+
+```lua
+for id, o in pairs(Store.records()) do
+    if id > rec.id and free(o) ... then
+        local d2 = HN.dist2(rec.x, rec.y, o.x, o.y)
+```
+
+For 20 people that is 400 looks an hour. For 1,500 it is 2,250,000. The work goes up with the square of the people.
+
+**The idea: sort first, then look near.** Once an hour everybody is put into a square of the map, 90 tiles wide (90 is how far apart two can be and still meet). Then each person looks only into their own square and the eight round it:
+
+```lua
+local k = math.floor(o.x / Far.R) * 65536 + math.floor(o.y / Far.R)
+local l = where[k]
+if l == nil then l = {} where[k] = l end
+l[#l + 1] = id
+```
+
+**Why it works.** Anybody within 90 tiles of you is in your square or one beside it. It cannot be otherwise: the squares are 90 wide. So nothing is missed, and nearly everything far away is never looked at. Sorting 1,500 people is 1,500 steps. The work now goes up with the people, not with their square: 1,071 ms an hour became 22.
+
+**Two more of the same kind.** Once a game minute the mod asked the game about every survivor's home. Asking is only useful for a home on loaded ground, so now it asks only about homes near a player. And choosing a house for a new person asked every person "is this yours?": now a list of taken houses is made once per slice.
+
+**What went wrong on the way.** The test's own dice broke. They multiplied by 1,103,515,245, and a Lua number keeps only about 16 digits: the low digits were lost and the dice fell into a short loop, picking the same house for ever. With 100 people nobody noticed; with 1,500 only 306 were made. A smaller multiplier (16,807) keeps every product exact. And the memory first read 700 MB: that was the pretend game keeping every pretend tin it ever handed out, not the mod. The mod itself holds about 14 MB for 1,500 people.
+
+**The idea to keep.** A loop inside a loop over the same list is fine while the list is short. Before a list is allowed to get long, time it at several sizes and see whether the time per item stays the same.
+
+**Try it.** Run `lua5.1 tests/test_scale.lua 100` and then `... 700`. Compare the line that starts with HOURS: the number of thousandths of a millisecond per person should be about the same.
+
+## 289. One story, kept once, told by several people
+
+**What we built.** `HN_Band.lua`. People who start the game together now have a reason: family, friends, workmates, neighbors. They share one story (where they were when it started, whom they lost), and each can tell it.
+
+**The idea: keep a thing once, and point at it.** Three sisters share a story. If each kept her own copy, the copies could drift apart. So the story is written down once, in a table in the save, under a name. Each sister only holds that name:
+
+```lua
+t[id] = s                 -- the story, once
+for i = 1, #list do
+    list[i].band = id     -- each member: just the name of it
+end
+
+function Band.of(rec) return rec ~= nil and rec.band ~= nil and all()[rec.band] or nil end
+```
+
+**Why it works.** Whoever is asked, `Band.of` hands back the same table. Change it in one place and everybody's story has changed. This is how a save stays small and true: facts live in one spot, and other things carry a pointer to it.
+
+**A hook that stacks.** The mod's trust has one opening for "anything else that adds trust": `Bond.more`. Three modules now want to add to it. Each one keeps the function that was there, and calls it first:
+
+```lua
+local more = Bond.more
+Bond.more = function(rec, who, now)
+    local v = more ~= nil and more(rec, who, now) or 0
+    local k = rec.kin ~= nil and rec.kin[who] or nil
+    if k ~= nil then v = v + (Band.TRUST[k] or 0) end
+    return v
+end
+```
+
+`local more = Bond.more` remembers the old one before we replace it. That local lives on inside our new function (a closure), so nobody's addition is lost, in whatever order the files load. Family trust then flows into every place that already asks about trust: sharing food, coming along, moving out. We wrote no rule that says "family stays".
+
+**What went wrong.** Lines came out as "my sister Anna. Family." with a small m. The name is filled into a written sentence, and the filled-in part cannot know it stands first. Fixed by making it always start with a capital and writing every line so that it does stand first. And the main test said "nothing says whether band.has is true": it starts its own pretend game, and nothing there had asked for the new file. One `require` line in the runtime, next to the other talk files.
+
+**Try it.** In `HN_Band.lua` swap the numbers for `coworker` and `sibling` in `Band.TRUST`. Run `lua5.1 tests/test_spawn.lua` and read which check says family should trust each other more than workmates.

@@ -223,7 +223,7 @@ for _, row in ipairs(Win.ROWS) do
         seen[row[2]] = true
     end
 end
-H.expect(rows == 186, "186 buttons (zones, trade, set-up: three; groups: one; passing: one; riding: one; building and homes: three; squads: seven; weather and food: four; the land and graves: three; groups: one, and four for groups near you; prices: one; zones: one; zones, trade, set-up, work: four) (" .. rows .. ")")
+H.expect(rows == 192, "192 buttons (zones, trade, set-up: three; groups: one; passing: one; riding: one; building and homes: three; squads: seven; weather and food: four; the land and graves: three; groups: one, and four for groups near you; prices: one; zones: one; zones, trade, set-up, work: four; the world and spawning: six) (" .. rows .. ")")
 local okLayout = true
 for id, b in pairs(w.buttons) do
     if b.x < 0 or b.x + b.width > w.width or b.y + b.height > w.height then okLayout = false end

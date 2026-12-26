@@ -34,8 +34,11 @@ local function zone(kind, x, y, w, h)
         getWidth = function() return w end, getHeight = function() return h end, isRectangle = function() return true end, isPolyline = function() return false end }) }
 end
 local zones, defs = { zone("Nav", 7000, 9020, 5000, 8), zone("Nav", 10000, 7000, 8, 5000), zone("TownZone", 8900, 8900, 700, 300) }, {}
-for n = 0, 39 do
-    local x, y = 8950 + math.floor(n / 2) * 60, n - math.floor(n / 2) * 2 == 0 and 8990 or 9040
+-- (ALL_HOUSES: tests/test_scale.lua asks for a bigger map: towns of 40 houses like the first, six to a row, 1500 tiles apart)
+for n = 0, (ALL_HOUSES or 40) - 1 do
+    local town, m = math.floor(n / 40), n - math.floor(n / 40) * 40
+    local x, y = 8950 + math.floor(m / 2) * 60, m - math.floor(m / 2) * 2 == 0 and 8990 or 9040
+    x, y = x + (town - math.floor(town / 6) * 6) * 1500, y + math.floor(town / 6) * 700
     local id, rds = "h" .. n, {}
     for i, nm in ipairs({ "kitchen", "bathroom", "bedroom" }) do rds[i] = roomDef(id .. "r" .. i, nm, x + (i - 1) * 5, y, 5, 5) end
     defs[#defs + 1] = { x = x, y = y, w = 15, h = 5, obj = H.java("BuildingDef", { getIDString = function() return id end, getRooms = function() return jl(rds) end,
@@ -50,6 +53,7 @@ local grid = H.java("IsoMetaGrid", {
     getChunkDataFromTile = function() return chunkData end,
     getMinX = function() return 0 end, getMinY = function() return 0 end, getMaxX = function() return 70 end, getMaxY = function() return 70 end,
     getBuildingAt = function(_, x, y) return within(defs, x, y)[1] end,
+    getBuildings = function() local out = {} for i, d in ipairs(defs) do out[i] = d.obj end return jl(out) end, -- (the whole map's: HN_Spawn)
     getBuildingsIntersecting = function(_, x, y, w, h, out) for _, d in ipairs(within(defs, x, y, w, h)) do out.add(d) end end,
 })
 getWorld = function() return H.java("IsoWorld", { getMetaGrid = function() return grid end, getWorld = function() return "AllTest" end }) end
@@ -103,6 +107,17 @@ pcall = function(fn, ...)
 end
 farLand = function(x, y) return math.abs(x - player:getX()) > 60 or math.abs(y - player:getY()) > 60 end
 
+-- (the fake game's dice count up one by one, which would pick the same house for ever: the people
+-- of the start are drawn with dice of their own)
+if HN.Spawn ~= nil then
+    SandboxVars.HumanNature.StartPeople, SandboxVars.HumanNature.StartCustom = 7, 25 -- (this map has 40 houses)
+    local seed = 20261225
+    HN.Spawn.rollHook = function()
+        seed = seed * 16807 -- (small enough that every product stays exact in a Lua number)
+        seed = seed - math.floor(seed / 2147483647) * 2147483647
+        return seed / 2147483647
+    end
+end
 local S = HN.Store
 local function person(x, y, home)
     local rec = { id = S.newId() }
@@ -157,6 +172,13 @@ table.sort(bad)
 for _, id in ipairs(bad) do H.expect(false, "went wrong on the way: " .. id) end
 for i = 1, math.min(#why, 8) do io.write("  error: " .. string.sub(why[i], 1, 300) .. "\n") end
 H.expect(#bad == 0, "nothing went wrong in " .. ALL_DAYS .. " days with everything on")
+if HN.Spawn ~= nil then
+    local sp = HN.Spawn.state()
+    io.write("the start: " .. tostring(sp.made) .. " of " .. tostring(sp.want) .. " people in " .. tostring(sp.houses) .. " households; newcomers since: " .. tostring(sp.came or 0) .. "\n")
+    -- (this map has 40 houses, and here a game hour is three seconds long: the others have been
+    -- through every house before the start is over, so it ends short of its number, as it should)
+    H.expect(sp.done == true and (sp.made or 0) >= 10, "the people of the start are there, as many as found a house nobody had been through (" .. tostring(sp.made) .. " of " .. tostring(sp.want) .. ")")
+end
 io.write("switched on: " .. table.concat(off, " ") .. "\nsave size by day: " .. table.concat(sizes, " ") .. "\n")
 table.sort(askedList)
 io.write("answered with nothing: " .. table.concat(askedList, " ") .. "\n")
