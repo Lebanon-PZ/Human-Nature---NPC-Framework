@@ -40211,6 +40211,8 @@ CARS.s172 = function()
     H.expect(Gh.bad(Gh.get(hi), things.Floor) == "ground", "nothing to come any more: it can't be built"); put("wn", 41600, 41600, 0, { name = "Wall" }); H.expect(Gh.ready(Gh.get(hi)), "a wall under it: now"); Gh.drop(hi)
     put("dfn", 41620, 41620, 0, { name = "DoorFrame" }); local d9 = Gh.plan("me", "Door", "n", 41620, 41620, 0, "dd", 3); H.expect(d9 ~= nil and Gh.ready(Gh.get(d9)), "a door goes into a frame that only its picture calls one"); H.expect(not Gh.lost(Gh.get(d9), things.Door), "and it is not lost"); world[sk(41620, 41620, 0)] = nil; H.expect(Gh.lost(Gh.get(d9), things.Door) and not Gh.ready(Gh.get(d9)), "its frame gone: lost, and it holds nothing up"); Gh.drop(d9)
 
+    local tiny = { steps = { { thing = things.Crate, f = "s", x = 0, y = 0, z = 0 } } }; Mo.n = 700; local _, g1 = Mo.plan("me", tiny, 41700, 41700, 0); Mo.n = 700; local _, g2 = Mo.plan("me", tiny, 41710, 41700, 0); H.expect(g1 ~= g2, "another session counts from the beginning: no two pieces under one name (" .. tostring(g1) .. ", " .. tostring(g2) .. ")"); for i9 in pairs(Gh.all()) do Gh.drop(i9) end
+
     -- what joins what
     local hall = { id = "hall", name = "Hall", w = 3, h = 2, steps = { { e = "Fence", f = "n", x = 0, y = 0, z = 0 } }, stand = {}, sockets = { { side = "N", from = 1, to = 1, kind = "path" }, { side = "W", from = 0, to = 1, kind = "wall" }, { side = "S", from = 0, to = 2, kind = "clear" } }, bring = {}, left = 0 }
     Co.save(hall); local hm = Mo.find("hall")

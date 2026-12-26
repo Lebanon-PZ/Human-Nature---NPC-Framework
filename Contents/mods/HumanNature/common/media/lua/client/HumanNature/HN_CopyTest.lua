@@ -294,6 +294,12 @@ function CT.go(player)
     local c = { kind0 = "copy", player = player, n = 0, made = {}, before = {}, walkUp = HN.WalkUp.ON, chatOn = HN.Chat.ON, stanceOn = HN.Stance.ON, day = Work.DAY, unit = Work.UNIT_MS, x0 = player:getX(), y0 = player:getY(), z0 = player:getZ() }
     HN.Defend.testHostile, Party.testing, HN.WalkUp.ON, HN.Chat.ON, HN.Stance.ON, Work.DAY, Work.UNIT_MS = false, true, false, false, false, { 0, 24 }, 5
     player:teleportTo(best.x + 0.5, best.y + 0.5, 0)
+    if HN.Auto ~= nil and HN.Auto.run ~= nil then -- (what a test that was cut off left planned: its own world)
+        local old = {}
+        for id, q in pairs(Ghost.all()) do if q.who == HN.Grudge.key(player) then old[#old + 1] = id end end
+        for i = 1, #old do Ghost.drop(old[i]) end
+        for _, id in ipairs(Base.of(HN.Grudge.key(player))) do Base.giveUp(id) end
+    end
     for id in pairs(Ghost.all()) do c.before[id] = true end
     c.stock, c.forage, HN.Stock.ON, HN.Forage.ON = HN.Stock.ON, HN.Forage.ON, false, false -- (they have no food with them, and would all be off to find some)
     RT.talkTesting = c

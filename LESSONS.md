@@ -8836,6 +8836,8 @@ We only had the first of these questions. The game asks three, because a wooden 
 
 **Why everything waited.** A plan that can't be done must say so, or those behind it wait for ever. Ours did look whether a door had lost its frame, but it counted its own plan as something in the way, and never came to that answer.
 
+**And then it still stopped.** With the door hung, nobody touched the rest. This time the test had to say, for every plan left, why nobody takes it. The answer was "I wait for number 4", and there was no number 4. An older test had been cut off and had left its plans in the world, and by chance both cabins had the same name inside the mod. One waited for a door of the other. Now a new piece looks whether its name is taken.
+
 **The lesson.** When something fails at the same place twice, it is not bad luck. Look at what is always the same, not at what was different this time.
 
 **Try it.** In `HN_Build.lua` take out everything after `== ty` in that line, run `lua5.1 tests/test_bootstrap1.lua`, and see which checks fail.

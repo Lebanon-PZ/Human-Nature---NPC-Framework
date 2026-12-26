@@ -164,6 +164,8 @@ function Module.plan(who, piece, x, y, z)
     local n = 0
     Module.n = (Module.n or 0) + 1
     local set = "m" .. HN.Places.now() .. "_" .. Module.n
+    -- (v0.3.49: the count begins again with every session: a set of an earlier one may have this name still, and each would wait for the other)
+    while Ghost.set(set) do Module.n = Module.n + 1 set = "m" .. HN.Places.now() .. "_" .. Module.n end
     for i = 1, #piece.steps do
         local s = piece.steps[i]
         if Ghost.plan(who, s.thing.id, s.f, x + s.x, y + s.y, z + s.z, set, s.o or i) ~= nil then n = n + 1 end
