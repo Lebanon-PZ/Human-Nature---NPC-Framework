@@ -53,6 +53,7 @@ function Check.selfTest()
     if Check.running or not Store.ready() then return { "GROUPS SELF-TEST: not now" } end
     Check.running = true
     local people, houses = {}, {}
+    Group.sync() -- (a group whose people are gone already goes now, not halfway through the test)
     local before, groupsBefore = Store.count(), 0
     for _ in pairs(Group.all()) do groupsBefore = groupsBefore + 1 end
     local now = Group.now()
