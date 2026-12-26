@@ -179,6 +179,33 @@ end
 ---------------------------------------------------------------------------
 -- Spawn test
 ---------------------------------------------------------------------------
+-- (S6) The stories of the people just made: how many groups of each kind, how many people share a
+-- house with no story (there should be none), and one story said as its owner would say it to you.
+local function stories(ids, player)
+    local Band, Thread, Talk, House = HN.Band, HN.Thread, HN.Talk, HN.House
+    if Band == nil or Thread == nil or Talk == nil then return nil, 0, "the stories did not load" end
+    local kinds, seen, bare, line, groups = {}, {}, 0, nil, 0
+    for i = 1, #ids do
+        local r = Store.get(ids[i])
+        local s = r ~= nil and Band.of(r) or nil
+        if r ~= nil and s == nil and r.hh ~= nil and House ~= nil and #House.members(r.hh) > 1 then bare = bare + 1 end
+        if s ~= nil and not seen[r.band] then
+            seen[r.band] = true
+            groups = groups + 1
+            kinds[s.k] = (kinds[s.k] or 0) + 1
+            if line == nil and #Band.mates(r) > 0 then
+                local c = Thread.context(r.id, r, {}, nil, player)
+                local key, args = Thread.wording(c, "kin." .. s.k, "plain")
+                if key ~= nil then line = tostring(r.first) .. " says: " .. tostring(Talk.text(key, args)) end
+            end
+        end
+    end
+    local l = {}
+    for k, n in pairs(kinds) do l[#l + 1] = n .. " " .. k end
+    table.sort(l)
+    return line, bare, groups .. " groups with a story (" .. table.concat(l, ", ") .. ")"
+end
+
 function SpT.spawn(player)
     player = player or getSpecificPlayer(0)
     if player == nil or not RT.active then return end
@@ -209,13 +236,17 @@ function SpT.spawn(player)
             if r.home == nil then homeless = homeless + 1 end
         end
     end
-    local text = s.made .. " of " .. s.want .. " people in " .. s.houses .. " households, " .. floor(pairs2 / 2) .. " of them pairs, " .. here .. " people in your part of the map, the nearest " .. floor(nearest or 0) ..
+    local text = s.made .. " of " .. s.want .. " people in " .. s.houses .. " households, " .. pairs2 .. " of them living with somebody they know, " .. here .. " people in your part of the map, the nearest " .. floor(nearest or 0) ..
         " tiles from you; " .. ms .. " ms in all, the slowest household " .. worst .. " ms, " .. tries .. " passes"
+    local okS, line, bare, told = pcall(stories, ids, player)
+    if not okS then line, bare, told = nil, 0, "the stories failed: " .. tostring(line) end
+    text = text .. "; " .. tostring(told) .. (line ~= nil and "; " .. line or "")
     local fails = newFails(before)
     if not ok then return RT.say(player, "SPAWN TEST FAIL: " .. tostring(err)) end
     if #fails > 0 then return RT.say(player, "SPAWN TEST FAIL: " .. table.concat(fails, ", ") .. " failed; " .. text) end
     if s.made < s.want then return RT.say(player, "SPAWN TEST FAIL: not enough houses found; " .. text) end
     if homeless > 0 or (nearest ~= nil and nearest < Spawn.KEEP) then return RT.say(player, "SPAWN TEST FAIL: " .. homeless .. " without a home, or somebody too near; " .. text) end
+    if not okS or line == nil or bare > 0 then return RT.say(player, "SPAWN TEST FAIL: " .. bare .. " people share a house with no story, or no story could be said; " .. text) end
     if here == 0 then return RT.say(player, "SPAWN TEST NOT PROVEN: nobody was put in your part of the map (no houses within " .. Spawn.NEAR .. " tiles?); " .. text) end
     RT.say(player, "SPAWN TEST PASS: " .. text)
 end

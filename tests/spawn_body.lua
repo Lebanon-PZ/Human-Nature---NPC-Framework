@@ -1038,6 +1038,54 @@ do
     H.expect(S.count() == 120 and bad == 0, "120 people: everybody who lives with others shares one story with them, and knows what each is to them")
     H.expect(size[1] > size[2] and size[2] > size[3] and size[3] + size[4] >= 2 and size[4] >= 1 and size[1] + size[2] > (size[3] + size[4]) * 3, "mostly alone or two, a few of three or four (" .. table.concat(size, ", ") .. " households of 1, 2, 3, 4)")
     H.expect((kinds.family or 0) >= 1 and (kinds.friends or 0) >= 1 and (kinds.work or 0) >= 1, "families, friends, people from one workplace (" .. (kinds.family or 0) .. ", " .. (kinds.friends or 0) .. ", " .. (kinds.work or 0) .. ", neighbors " .. (kinds.neighbors or 0) .. ")")
+    -- the Spawn test button (the game's own check) tells the stories of the people it made
+    for _, r in pairs(S.records()) do S.remove(r.id) end
+    package.loaded["HumanNature/HN_SpawnTest"] = nil
+    require "HumanNature/HN_SpawnTest"
+    -- (the desk's talk is a small one: the four stories' lines are added as the real file has them)
+    do
+        local d = { threads = {}, count = {}, slots = {}, own = {} }
+        for _, k in ipairs({ "family", "friends", "work", "neighbors" }) do
+            d.count["kin." .. k], d.own["kin." .. k] = { plain = 1, rough = 1, sweet = 1 }, true
+            for _, v in ipairs({ "plain", "rough", "sweet" }) do d.slots["IGUI_HNT_kin_" .. k .. "_" .. v .. "_1"] = { "mates" } end
+        end
+        HN.Thread.add(d)
+    end
+    local RT, T = HN.RT, HN.SpawnTest
+    local say, active, gt, gp, ts = RT.say, RT.active, getText, getSpecificPlayer, getTimestampMs
+    local said = nil
+    local you = { getX = function() return 1 end, getY = function() return 1 end }
+    RT.say = function(_, t) said = t end
+    RT.active = true
+    getText = function(k, a1, a2) return k .. "|" .. tostring(a1) .. "|" .. tostring(a2) end
+    getSpecificPlayer = function() return you end
+    getTimestampMs = getTimestampMs or function() return 0 end
+    local keep = Sp.KEEP
+    Sp.KEEP = 0
+    T.PEOPLE = 30
+    T.spawn(you)
+    said = tostring(said)
+    H.expect(string.find(said, "30 of 30 people") ~= nil and string.find(said, "%d+ groups with a story %(") ~= nil, "the Spawn test counts the groups and their kinds: " .. said)
+    H.expect(string.find(said, " says: IGUI_HNT_kin_%a+_plain_%d|%u") ~= nil and string.find(said, "share a house with no story") == nil, "and one of them says their story, with the names in it")
+    -- a group made with no story is a failure of the test, said so
+    local make = Bd.make
+    Bd.make = function() return nil end
+    for _, r in pairs(S.records()) do S.remove(r.id) end
+    said = nil
+    T.spawn(you)
+    H.expect(string.find(tostring(said), "SPAWN TEST FAIL") ~= nil and string.find(tostring(said), "FAIL: [1-9]%d* people share a house with no story") ~= nil, "people put together with no story: the Spawn test fails and says how many")
+    Bd.make = make
+    -- stories written, but none of them can be said: a failure too
+    local wording = HN.Thread.wording
+    HN.Thread.wording = function() return nil end
+    for _, r in pairs(S.records()) do S.remove(r.id) end
+    said = nil
+    T.spawn(you)
+    H.expect(string.find(tostring(said), "SPAWN TEST FAIL: 0 people share") ~= nil and string.find(tostring(said), " says: ") == nil, "groups with a story nobody can tell: the Spawn test fails")
+    HN.Thread.wording = wording
+    Sp.KEEP = keep
+    RT.say, RT.active, getText, getSpecificPlayer, getTimestampMs = say, active, gt, gp, ts
+    for _, r in pairs(S.records()) do S.remove(r.id) end
     setPeople(nil)
     Sp.rollHook, Bd.rollHook = nil, nil
 end
