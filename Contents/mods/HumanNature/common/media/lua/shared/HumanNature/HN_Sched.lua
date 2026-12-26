@@ -839,8 +839,8 @@ function Class.selfTest(Dice)
     step("a high frame rate and more work than its share: the limit grows, nothing piles up", function()
         local c = make()
         local runs = 0
-        for i = 1, 60 do -- 60 jobs, four times a second, 1 ms each: 240 ms of work a second
-            c.S:add({ name = "job" .. i, every = 250, clock = "game", fn = function() c.t = c.t + 1 runs = runs + 1 end })
+        for i = 1, 200 do -- 200 jobs, four times a second, 0.3 ms each: 240 ms of work a second
+            c.S:add({ name = "job" .. i, every = 250, clock = "game", fn = function() c.t = c.t + 0.3 runs = runs + 1 end })
         end
         c.S.fine = function() return c.t end
         c.S:reset()
@@ -854,7 +854,7 @@ function Class.selfTest(Dice)
             c.g = c.g + c.t - t0
             if c.t - from > 2000 and c.S.late > late then late = c.S.late end
         end
-        if runs < 1900 then return "only " .. runs .. " of about 2300 runs in 10 s" end
+        if runs < 5400 then return "only " .. runs .. " of about 6000 runs in 10 s" end
         if late > Class.LATE_FULL + 50 then return "work waited " .. HN.round(late) .. " ms" end
         return true, runs .. " runs in 10 s, at most " .. HN.round(late) .. " ms late"
     end)
