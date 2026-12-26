@@ -184,8 +184,21 @@ function BM.addTab(k, tab, at) BM.tabs[k] = tab if at == nil then BM.order[#BM.o
 BM.BIG, BM.MID, BM.SMALL = BIG, MID, SMALL
 BM.T, BM.me, BM.key, BM.icon, BM.width, BM.cut = T, me, key, icon, width, cut
 -- Things to build. Their pictures are the game's own.
+-- (v0.3.43) with the whole pieces open the kinds at the left are theirs: what each piece is for
+BM.PIECES = { "back", "all", "wall", "open", "fence", "sleep", "food", "store", "work" }
+BM.piece = "all"
 BM.tabs.build = {
-    kinds = function() return BM.KINDS, "sort_" end,
+    kinds = function()
+        local whole = BM.kind == "whole"
+        BM.tabs.build.kindKey = whole and "piece" or "kind"
+        return whole and BM.PIECES or BM.KINDS, whole and "piece_" or "sort_"
+    end,
+    pickKind = function(k)
+        if BM.kind ~= "whole" then BM.kindWas, BM.kind, BM.piece = BM.kind, k, "all"
+        elseif k == "back" then BM.kind = BM.kindWas ~= "whole" and BM.kindWas or BM.KINDS[1]
+        else BM.piece = k end
+        BM.top, BM.sel = 0, 1
+    end,
     fill = function(add)
         if BM.kind == "whole" then return BM.wholes(add) end
         local _, list = Build.all()
@@ -216,9 +229,12 @@ function BM.shape(t, f)
 end
 -- Whole pieces (HN_Module): a room, a gate, a stretch of wall, as one picture and one click.
 function BM.wholes(add)
-    local list = HN.Module.all()
+    local all, list, last = HN.Module.all(), {}, nil
+    for _, k in ipairs(BM.PIECES) do for i = 1, #all do if all[i].type == k and (BM.piece == "all" or BM.piece == k) then list[#list + 1] = all[i] end end end
     for i = 1, #list do
         local m = list[i]
+        local head = BM.piece == "all" and m.type ~= last and T("piece_" .. m.type) or nil
+        last = m.type
         local can = true
         for k = 1, #m.one.steps do local t = m.one.steps[k].thing if can and not BM.youKnow(t) and BM.who(t) == nil then can = false end end
         if m.pics == nil then
@@ -229,7 +245,7 @@ function BM.wholes(add)
                 for j = 1, #t do m.pics[#m.pics + 1] = { s = t[j].s, x = s.x + t[j].x, y = s.y + t[j].y, z = s.z + t[j].z } end
             end
         end
-        add({ key = "m:" .. m.key, list = m.pics, name = m.name, dull = not can, note = not can and m.skill ~= nil and m.skill.perk:getName() .. " " .. math.floor(m.lv) or nil, act = function() BM.placeWhole(m) end, card = function(c)
+        add({ key = "m:" .. m.key, head = head, list = m.pics, name = m.name, dull = not can, note = not can and m.skill ~= nil and m.skill.perk:getName() .. " " .. math.floor(m.lv) or nil, act = function() BM.placeWhole(m) end, card = function(c)
             c.title(m.name)
             c.line(T("card_steps", #m.one.steps))
             for k = 1, math.min(6, #m.one.order) do
@@ -332,7 +348,7 @@ function BM.living()
     return out
 end
 -- At the left their work: whose picture is picked gets it.
-BM.jobKinds = { "any", "watch", "build", "sort", "clear", "chop", "farm" }
+BM.jobKinds = { "any", "watch", "build", "sort", "clear", "chop", "farm", "out" }
 function BM.setJob(k)
     local r = Store.get(BM.person)
     if r == nil then return end
@@ -376,20 +392,50 @@ local function sortOf(t)
     return k == "rest" and "stuff" or k
 end
 BM.sort = "all"
-BM.tabs.stores = { kinds = function() return BM.SORTS, "stores_" end, kindKey = "sort", fill = function(add)
-    local s, l = Work.supply[BM.id], {}
-    for t, places in pairs(s ~= nil and s.list or {}) do
-        local n = 0
-        for i = 1, #places do n = n + places[i].n end
-        if n > 0 and (BM.sort == "all" or sortOf(t) == BM.sort) then l[#l + 1] = { t = t, n = n, at = places } end
-    end
-    table.sort(l, function(a, b) if a.n ~= b.n then return a.n > b.n end return a.t < b.t end)
-    for i = 1, math.min(#l, 120) do
-        local e = l[i]
-        add({ key = e.t, tex = item(e.t).tex, name = item(e.t).name, note = tostring(math.floor(e.n)), light = e.at,
-            card = function(c) c.title(item(e.t).name) c.need(nil, T("card_there"), tostring(math.floor(e.n))) c.line(T("card_where", #e.at)) end })
-    end
-end, none = "none_stores" }
+-- (v0.3.43; Joe: "instead of giant pictures, should be small thumbnails, then listed, with a sorting feature")
+-- A line for each kind of thing. A click on the head of a column sorts by it, the same again turns it round.
+-- tab.list: what BM.fill, dockAt and paintDock go by: { k = its word, w = how much of the width, right }.
+BM.by = { k = "n", down = true }
+local BY = { name = function(q) return q.name end, type = function(q) return q.rank end, n = function(q) return -q.n end, at = function(q) return -#q.light end }
+BM.tabs.stores = { kinds = function() return BM.SORTS, "stores_" end, kindKey = "sort",
+    list = { { k = "name", w = 0.50 }, { k = "type", w = 0.22 }, { k = "n", w = 0.14, right = true }, { k = "at", w = 0.14, right = true } },
+    fill = function(add)
+        local s, now = Work.supply[BM.id], getTimestampMs()
+        local c = BM.storeList
+        -- (put in order when the look through the base is new, or something was picked; and every five seconds: what is taken meanwhile)
+        if c == nil or c.of ~= (s ~= nil and s.list or nil) or c.id ~= BM.id or c.sort ~= BM.sort or c.k ~= BM.by.k or c.down ~= BM.by.down or now - c.t >= 5000 then
+            c = { of = s ~= nil and s.list or nil, id = BM.id, sort = BM.sort, k = BM.by.k, down = BM.by.down, t = now }
+            local rank = {}
+            for i, k in ipairs(BM.SORTS) do rank[k] = i end
+            for t, places in pairs(c.of or {}) do
+                local n = 0
+                for i = 1, #places do n = n + places[i].n end
+                local k = sortOf(t)
+                if n > 0 and (BM.sort == "all" or k == BM.sort) then
+                    c[#c + 1] = { key = t, tex = item(t).tex, name = item(t).name, n = n, rank = rank[k] or 99, light = places,
+                        cells = { item(t).name, T("stores_" .. k), tostring(math.floor(n)), tostring(#places) },
+                        card = function(q) q.title(item(t).name) q.need(nil, T("card_there"), tostring(math.floor(n))) q.line(T("card_where", #places)) end }
+                end
+            end
+            local by, down = BY[c.k], c.down == (c.k == "n" or c.k == "at") -- (numbers begin with the most, words with A)
+            table.sort(c, function(a, b)
+                local p, q = by(a), by(b)
+                if p ~= q then if down then return p < q end return p > q end
+                if a.name ~= b.name then return a.name < b.name end
+                return a.key < b.key
+            end)
+            BM.storeList = c
+        end
+        for i = 1, #c do add(c[i]) end
+    end, none = "none_stores" }
+-- Sort by this column (k nil: the next one, for a controller).
+function BM.sortBy(k)
+    local l = BM.tabs[BM.tab].list
+    if l == nil then return end
+    if k == nil then for i = 1, #l do if l[i].k == BM.by.k then k = l[HN.mod(i, #l) + 1].k end end end
+    if BM.by.k == k then BM.by.down = not BM.by.down else BM.by.k, BM.by.down = k, k == "n" or k == "at" end
+    BM.top, BM.sel, BM.filledAt = 0, 1, 0
+end
 
 -- What is planned, one picture for each kind of thing.
 BM.tabs.plans = { fill = function(add)
@@ -594,6 +640,8 @@ function BM.layout(sw, sh, f, s)
     L.gridX = L.kindX + L.kindW + L.pad
     L.cardX = L.gridX + L.gridW + L.pad * 2
     L.wide = math.floor((L.gridW + L.kindW + L.pad) / (L.tile + L.gap))
+    L.listH, L.listTop = f + 7, s + 9 -- (a line of a list, and the head over it)
+    L.lines = math.max(1, math.floor((L.h - L.pad * 2 - L.listTop) / L.listH))
     return L
 end
 -- Where the pictures of the open tab begin, and how many stand in a row.
@@ -615,9 +663,10 @@ function BM.fill()
     local tab = BM.tabs[BM.tab]
     BM.kindList, BM.kindWord = nil, nil
     if tab.kinds ~= nil and BM.base ~= nil then BM.kindList, BM.kindWord = tab.kinds() end
-    BM.own = tab.paint
+    BM.own, BM.list = tab.paint, tab.list
     local tiles, L = {}, BM.L
     tab.fill(function(t)
+        if tab.list ~= nil then tiles[#tiles + 1] = t return end
         -- (a long name on two lines, unless there is a line under it already)
         local w, a, b = L.tile - 6, t.name, t.sub
         if b == nil and width(a, SMALL) > w then
@@ -637,6 +686,7 @@ function BM.fill()
     BM.none = #tiles == 0 and tab.none ~= nil and T(tab.none) or nil
     -- who stands where: a heading begins a row
     local _, cols = grid()
+    if BM.list ~= nil then cols = 1 end
     local r, c = 0, cols
     BM.heads, BM.headed = {}, false
     for i = 1, #tiles do
@@ -646,7 +696,7 @@ function BM.fill()
         t.r, t.c, c = r, c, c + 1
     end
     BM.nRows = r
-    BM.shownRows = BM.own ~= nil and math.min(r, tab.rows or 0) or L.rows -- (the tab draws the rest itself)
+    BM.shownRows = BM.own ~= nil and math.min(r, tab.rows or 0) or BM.list ~= nil and L.lines or L.rows -- (the tab draws the rest itself)
     BM.top = math.max(0, math.min(BM.top or 0, r - BM.shownRows))
     -- the base itself
     BM.stats, BM.mats, BM.warn = {}, {}, {}
@@ -654,6 +704,7 @@ function BM.fill()
         local people = BM.living()
         BM.folk = {}
         for i = 1, #people do BM.folk[i] = people[i].id end
+        if BM.own ~= nil and tab.none == "none_people" and #people > 0 then BM.none = nil end -- (v0.3.43: these draw people, not pictures; the words flashed up twice a second)
         local on = 0
         for _ in pairs(Watch.there(BM.base)) do on = on + 1 end
         local houses = 0
@@ -722,6 +773,15 @@ local function dockAt(x, y)
         return BM.kindList[i] ~= nil and y >= 0 and "kind" or nil, i
     end
     local gx, cols = grid()
+    if BM.list ~= nil then
+        if x < gx or x >= gx + cols * (L.tile + L.gap) - L.gap or y < 0 then return nil end
+        if y < L.listTop then
+            local at = gx
+            for i = 1, #BM.list do at = at + BM.list[i].w * (cols * (L.tile + L.gap) - L.gap) if x < at or i == #BM.list then return "column", i end end
+        end
+        local i = math.floor((y - L.listTop) / L.listH) + 1
+        return i <= BM.shownRows and BM.tiles[i + BM.top] ~= nil and "tile" or nil, i + BM.top
+    end
     if x >= gx and x < gx + cols * (L.tile + L.gap) and y >= 0 and y < BM.shownRows * L.rowH then
         local c, r = math.floor((x - gx) / (L.tile + L.gap)), math.floor(y / L.rowH) + 1 + BM.top
         for i = 1, #BM.tiles do if BM.tiles[i].r == r and BM.tiles[i].c == c then return "tile", i end end
@@ -738,12 +798,13 @@ function BM.keys()
         if t.turns ~= nil and #t.turns > 1 then out[#out + 1] = { pad and "X" or "R", T("do_turn") } end
         out[#out + 1] = { pad and "B" or T("key_right"), T("do_put") }
     else
-        if pad then out[1] = { "LB RB", T("do_tabs") } if BM.kindList ~= nil then out[2] = { "Y", T("do_kind") } end elseif BM.tab == "build" or BM.tab == "plans" then out[1] = { "X", T("do_takeaway") } end
+        if pad then out[1] = { "LB RB", T("do_tabs") } if BM.kindList ~= nil then out[2] = { "Y", T("do_kind") } end if BM.list ~= nil then out[#out + 1] = { "X", T("do_sort") } end elseif BM.tab == "build" or BM.tab == "plans" then out[1] = { "X", T("do_takeaway") } end
         out[#out + 1] = { pad and "B" or "Esc", T("do_leave") }
     end
     return out
 end
 local DARK = { 0.11, 0.12, 0.09, 1 }
+BM.DARK = DARK
 
 -- The left of it: the base.
 local function paintBase(ui, y0, over)
@@ -836,6 +897,41 @@ local function paintTile(ui, q, cx, cy, h, on, hot)
     if q.note ~= nil then ui:drawText(q.note, cx + w - q.noteW - 6, cy + 3, c[1], c[2], c[3], 1, SMALL) end
 end
 
+-- (v0.3.43) A list: the heads of its columns, and a thin line for each thing with a small picture.
+function BM.paintList(ui, x, y, w, over, n, sel)
+    local S, L = BM.S, BM.L
+    local cx = x
+    for i = 1, #BM.list do
+        local c = BM.list[i]
+        local cw = math.floor(c.w * w)
+        local on, word = BM.by.k == c.k, T("by_" .. c.k)
+        if over == "column" and n == i then ui:drawRect(cx, y - 2, cw - 2, L.listTop - 3, 0.14, S.line[1], S.line[2], S.line[3]) end
+        local tx = c.right and cx + cw - 20 - width(word, SMALL) or cx + 6
+        Style.text(ui, S, on and S.text or S.dim, word, tx, y, SMALL)
+        if on then -- (an arrow: which way it is sorted)
+            local ax, ay = tx + width(word, SMALL) + 5, y + math.floor(L.s / 2) - 2
+            for k = 0, 3 do ui:drawRect(ax + k, BM.by.down and ay + k or ay + 3 - k, 7 - k * 2, 1, 1, S.line[1], S.line[2], S.line[3]) end
+        end
+        cx = cx + cw
+    end
+    ui:drawRect(x, y + L.listTop - 4, w, 1, 0.25, S.line[1], S.line[2], S.line[3])
+    for i = 1, math.min(BM.shownRows, #BM.tiles - BM.top) do
+        local q, ry = BM.tiles[i + BM.top], y + L.listTop + (i - 1) * L.listH
+        local hot = over == "tile" and n == i + BM.top or sel == i + BM.top
+        ui:drawRect(x, ry, w, L.listH - 1, hot and 0.20 or HN.mod(i + BM.top, 2) == 0 and 0.03 or 0.07, S.line[1], S.line[2], S.line[3])
+        pic(ui, q.tex, x + 4, ry + 1, L.listH - 3, L.listH - 3)
+        cx = x
+        for k = 1, #BM.list do
+            local c = BM.list[k]
+            local cw = math.floor(c.w * w)
+            local first = k == 1 and L.listH + 6 or 6
+            local text = cut(q.cells[k], SMALL, cw - first - 6)
+            Style.text(ui, S, (k == 1 or c.k == "n") and S.text or S.dim, text, c.right and cx + cw - 20 - width(text, SMALL) or cx + first, ry + math.floor((L.listH - 1 - L.s) / 2), SMALL)
+            cx = cx + cw
+        end
+    end
+end
+
 -- Somebody's face in the card, when there is room for it and they are about.
 function BM.showFace(ui, id, x, y, w, h, low)
     local body = id ~= nil and RT.bodies[id] or nil
@@ -867,6 +963,11 @@ end
 -- The words for the card when it is about no picture: a key for it, its title, a line.
 local function tabAbout(over, n)
     local tab = over == "tab" and n or BM.tab
+    if over == "own" and BM.tabs[tab].about ~= nil or BM.tabs[tab].about ~= nil and HN.Pad ~= nil and HN.Pad.on() then -- (a tab that knows what is pointed at)
+        local k, a, b = BM.tabs[tab].about()
+        if k ~= nil then return k, a, b end
+    end
+    if over == "column" then return "column" .. n, T("by_" .. BM.list[n].k), T("about_by") end
     if over == "kind" and BM.kindList ~= nil and BM.kindList[n] ~= nil then
         local w = BM.kindWord .. BM.kindList[n]
         return w, T(w), T("about_" .. w)
@@ -959,7 +1060,8 @@ local function paintDock(ui)
     for r = BM.top + 1, BM.top + rows do
         if BM.heads[r] ~= nil then Style.text(ui, S, S.dim, BM.heads[r], gx, ty + (r - 1 - BM.top) * L.rowH, SMALL) end
     end
-    for i = 1, #BM.tiles do
+    if BM.list ~= nil then BM.paintList(ui, gx, ty, cols * (L.tile + L.gap) - L.gap, over, n, sel) end
+    for i = 1, BM.list == nil and #BM.tiles or 0 do
         local q = BM.tiles[i]
         if q.r > BM.top and q.r <= BM.top + rows then
             paintTile(ui, q, gx + q.c * (L.tile + L.gap), ty + (q.r - 1 - BM.top) * L.rowH + head, th, t ~= nil and t.pic == q.key or t == nil and q.on == true, over == "tile" and n == i or sel == i)
@@ -972,17 +1074,17 @@ local function paintDock(ui)
         HN.tryOnce("basemode.own." .. BM.tab, BM.own, ui, BM.ownAt[1], BM.ownAt[2], BM.ownAt[3], BM.ownAt[4], over == "own")
     end
     -- more of them: a thin bar at the side
-    if BM.own == nil and BM.nRows > L.rows then
+    if BM.own == nil and BM.nRows > rows then
         local h = L.rows * L.rowH - L.gap
-        local bh, bx = math.max(12, math.floor(h * L.rows / BM.nRows)), L.gridX + L.gridW + math.floor(L.pad / 2)
+        local bh, bx = math.max(12, math.floor(h * rows / BM.nRows)), L.gridX + L.gridW + math.floor(L.pad / 2)
         ui:drawRect(bx, ty, 3, h, 0.10, 1, 1, 1)
-        ui:drawRect(bx, ty + math.floor((h - bh) * BM.top / (BM.nRows - L.rows)), 3, bh, 0.75, S.line[1], S.line[2], S.line[3])
+        ui:drawRect(bx, ty + math.floor((h - bh) * BM.top / (BM.nRows - rows)), 3, bh, 0.75, S.line[1], S.line[2], S.line[3])
     end
     -- the card: of the mark on the plan, the picture pointed at, or the one in the hand
     local q = over == "tile" and BM.tiles[n] or sel ~= nil and BM.tiles[sel] or nil
     local mark = BM.planHot ~= nil and BM.zone(BM.planHot.p) or nil
     if mark ~= nil then for i = 1, #BM.tiles do if BM.tiles[i].key == (mark.s or mark.k) then q = BM.tiles[i] end end end
-    local other = over == "tab" and n ~= BM.tab or over == "kind" or over == "floor" or BM.help ~= nil
+    local other = over == "tab" and n ~= BM.tab or over == "kind" or over == "floor" or over == "column" or BM.help ~= nil
     if q == nil and not other then for i = 1, #BM.tiles do if t ~= nil and BM.tiles[i].key == t.pic or t == nil and BM.tiles[i].on == true then q = BM.tiles[i] end end end
     ui:drawRect(L.cardX - L.pad, ty, 1, L.h - L.pad * 2, 0.16, S.line[1], S.line[2], S.line[3])
     if BM.light == nil and q ~= nil then BM.light = q.light end
@@ -1495,6 +1597,7 @@ function Dock:onMouseUp(x, y)
     elseif what == "kind" then
         BM.pickKind(n)
     elseif what == "tile" then BM.click(n)
+    elseif what == "column" then BM.sortBy(BM.list[n].k)
     elseif what == "floor" then BM.nextFloor() end
     return true
 end
@@ -1502,7 +1605,7 @@ function Dock:onMouseWheel(del)
     if BM.L == nil then return true end
     local tab = BM.tabs[BM.tab]
     if tab.wheel ~= nil then HN.tryOnce("basemode.wheel", tab.wheel, del > 0 and 1 or -1) return true end
-    BM.top = math.max(0, math.min(BM.nRows - BM.shownRows, BM.top + (del > 0 and 1 or -1)))
+    BM.top = math.max(0, math.min(BM.nRows - BM.shownRows, BM.top + (del > 0 and 1 or -1) * (BM.list ~= nil and 3 or 1)))
     return true
 end
 function BM.down() if BM.on and BM.padX == nil then press() end end
@@ -1529,7 +1632,7 @@ function Dock:onJoypadDown(b)
             if not BM.tabs[k].debug or HN.debug then BM.go(k) break end
         end
     elseif b == Joypad.BButton then if BM.tool ~= nil then BM.put() else BM.close() end
-    elseif b == Joypad.XButton then BM.turn(1)
+    elseif b == Joypad.XButton then if BM.list ~= nil and BM.tool == nil then BM.sortBy(nil) else BM.turn(1) end
     elseif b == Joypad.YButton and BM.kindList ~= nil then -- (the next kind of thing, or the next work for whoever is picked)
         local tab, at = BM.tabs[BM.tab], 0
         for i = 1, #BM.kindList do if BM.kindList[i] == BM[tab.kindKey or "kind"] then at = i end end
@@ -1549,6 +1652,7 @@ local function move(dx, dy)
         at = to or at
     end
     BM.sel = at
+    if BM.list ~= nil then BM.top = math.max(0, math.min(at - 1, math.max(at - BM.shownRows, BM.top))) return end
     BM.top = math.max(0, math.min(BM.nRows - BM.shownRows, (BM.tiles[at] ~= nil and BM.tiles[at].r or 1) - 1))
 end
 function Dock:onJoypadDirUp() move(0, -1) end

@@ -267,6 +267,7 @@ Win.ROWS = {
     { tab = "Base", head = "A base, the homes of others, and the land round them" },
     { "Base test: a house made yours, its window, land drawn, a watch, given up", "base", sp = true },
     { "Set-up test: a base set up in one press", "setup", sp = true },
+    { "Work test: who does what, by numbers", "work", sp = true },
     { "Zones test: stores, the dead, wood and the alarm of a base", "zones", sp = true },
     { "Build test: things planned as ghosts, built by one of them", "build", sp = true },
     { "Homes test: what others make of the house they live in", "homes", sp = true },
@@ -380,6 +381,7 @@ Win.ACTIONS = {
     pair = function(win, p) HN.PairTest.pair(p) return "Walk-together test: the answer shows over your head in about two minutes" end, -- (v0.3.2)
     build = function(win, p) HN.BuildTest.go(p) return "Build test: the answer shows over your head in up to four minutes" end, -- (v0.3.10)
     homes = function(win, p) HN.SettleTest.go(p) return "Homes test: the answer shows over your head in a minute and a half" end, -- (v0.3.11)
+    work = function(win, p) HN.ZoneTest.go(p, "work") return "Work test: the answer shows over your head in up to three minutes" end, -- (v0.3.43)
     setup = function(win, p) HN.SetupTest.go(p) return "Set-up test: the answer shows over your head in up to three minutes" end, -- (v0.3.42)
     deal = function(win, p) HN.DealTest.go(p) return "Trade test: the answer shows over your head in up to seven minutes" end, -- (v0.3.40)
     zones = function(win, p) HN.ZoneTest.go(p) return "Zones test: the answer shows over your head in up to six minutes" end, -- (v0.3.32)

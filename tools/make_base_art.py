@@ -374,7 +374,16 @@ def go(d):  # off they go
     d.line((49, 24), (59, 34), (49, 44))
 
 
-NEW = (go, home, hours, trade, folk, talk, gift, peace, demand, raid, radio, pot, garden, arms, ammo, meds, tools, mats, clothes, drop, beds, sick, mineonly, dump, wood, patrol, bell, yard, size, job)
+def work(d):  # a list, one line of it ticked
+    d.line((8, 16), (14, 22), (24, 9), w=5)
+    d.line((33, 16), (56, 16))
+    d.line((9, 34), (21, 34), w=4)
+    d.line((33, 34), (56, 34))
+    d.line((9, 51), (21, 51), w=4)
+    d.line((33, 51), (56, 51))
+
+
+NEW = (work, go, home, hours, trade, folk, talk, gift, peace, demand, raid, radio, pot, garden, arms, ammo, meds, tools, mats, clothes, drop, beds, sick, mineonly, dump, wood, patrol, bell, yard, size, job)
 shade("shade_down", 255, 0, curve=0.7)
 shade("shade_up", 0, 255, curve=1.6)
 

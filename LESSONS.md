@@ -8435,3 +8435,27 @@ They were found by asking of each number: is it the same before and after? Since
 **Somebody else reads it.** Two readers who had not written it found fifteen faults more. The best one: the game lets you pack six tins into a box. The box had a price of its own, so a man with a full larder gave sixteen tins for a box of six. A box has no price now. It is taken apart, and what counts is what is in it. And a mistake in the checks themselves: they used a stand-in for the game's list of skills that knew every name. The real one does not know "FirstAid" (it calls that skill "Doctor"), so first aid books were worth nothing and all was green.
 
 **Try it.** In `HN_Value.lua`, set `["Base.Pencil"] = 5` in the hand-written list (`Value.HAND`), and see what they give you for a pencil. Then offer them ten.
+
+## 292. A number that weighs, not a rule that locks (v0.3.43)
+
+**What we built.** The Work tab: everybody has a number from 1 to 4 for every work, or never.
+
+**The idea: multiply.** Every survivor already gives each thing they could do a score, and does the highest. So the number does not need a new system. It is one factor on a score that was there:
+
+```lua
+Zone.RANK = { 1.6, 1.265, 1, 0.79 }
+s = s * Zone.RANK[n]
+```
+
+Why those numbers? Building scores 24, felling trees 19. For "wood at 1" to win over "building at 2", a step has to be bigger than 24 / 19 = 1.263. So it is 1.265. And 24 x 1.6 is 38: still far under real hunger (60). Nobody starves because of a number.
+
+**Sorting a list.** `table.sort` wants a function that says which of two comes first. For two with the same value it needs a second answer, or lines jump about while you look:
+
+```lua
+if p ~= q then return p < q end
+return a.name < b.name
+```
+
+**What nearly went wrong.** The first idea was to add points. On paper it broke at once: with enough logs in the store, felling trees is worth 1 point ("no hurry"), and plus 11 for the number they would go on for ever. Multiplied, a small wish stays small.
+
+**Try it.** In `HN_Module.lua`, change `medical = "sleep"` to `"work"` in `Module.TYPES` and see where the sick bed goes.

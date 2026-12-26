@@ -37085,10 +37085,48 @@ local function section156()
     hx(8); U.dock:onMouseDown(U.dock.mx, U.dock.my) draw() hx(17) draw() U.dock:onMouseUp(U.dock.mx, U.dock.my) draw(); H.expect(r3.hours == "aaaaaaaawwwwwwwwwwaaaaaa", "dragged from eight to five: work (" .. tostring(r3.hours) .. ")")
     hx(3); draw(); H.expect(r3.hours == "aaaaaaaawwwwwwwwwwaaaaaa", "let go: no more is painted"); U.pickKind(4); U.fill(); H.expect(Hm.brush == "s", "sleep"); hx(0); U.dock:onMouseDown(U.dock.mx, U.dock.my) hx(5) draw() U.dock:onMouseUp(U.dock.mx, U.dock.my); H.expect(r3.hours == "ssssssaawwwwwwwwwwaaaaaa", "and the night")
     U.pickKind(1); U.dock.mx = U.ownAt[1] + 5; U.dock:onMouseDown(U.dock.mx, U.dock.my) U.dock:onMouseUp(U.dock.mx, U.dock.my); H.expect(r3.hours == nil, "a click on the name: the whole day"); U.dock.over = false
+    -- (v0.3.43) the work of everybody, by numbers
+    do
+        package.loaded["HumanNature/HN_BaseWork"] = nil; local Wk, Z9 = require "HumanNature/HN_BaseWork", HN.Zone
+        H.expect(table.concat(U.order, " "):find("people work hours", 1, true) ~= nil, "a tab beside the hours (" .. table.concat(U.order, " ") .. ")")
+        U.go("work"); draw(); H.expect(U.tab == "work" and has("work_build") and has("work_out") and has("rank_1") and U.kindList[1] == "1", "a column for every work, the numbers at the left")
+        local nm9, cw9 = math.floor(U.L.f * 7.5), nil; cw9 = math.floor((U.ownAt[3] - nm9) / #Z9.JOBS)
+        -- (nothing of it flickers: forty frames, each like the first)
+        local function same9(what) draw() draw() local a9, bad9 = table.concat(drew, "|"), false for _ = 1, 40 do ms = ms + 137 draw() if table.concat(drew, "|") ~= a9 then bad9 = true end end H.expect(not bad9, "it stands still: " .. what) end
+        same9("the numbers"); U.go("hours") same9("the hours, with somebody there"); U.go("home") same9("the overview, with somebody there"); U.go("people") same9("the people"); U.go("work") draw()
+        U.dock.over = true; local function at9(c, head) U.dock.mx, U.dock.my = U.ownAt[1] + (c == 0 and 5 or nm9 + (c - 1) * cw9 + 5), U.ownAt[2] + (head and 4 or U.L.s * 2 + 14) end
+        local function press9() U.dock:onMouseDown(U.dock.mx, U.dock.my) draw() end local function up9() U.dock:onMouseUp(U.dock.mx, U.dock.my) draw() end
+        at9(2) press9() up9(); H.expect(r3.job == "build" and Z9.rank(r3, "build") == 1, "a click: building first of all (" .. tostring(r3.job) .. ")")
+        H.expect(has("rank_1") and has("about_work_build"), "and the card says what that means"); same9("a box pointed at")
+        U.pickKind(5); at9(3) press9() at9(4) draw() at9(5) draw() up9(); H.expect(Z9.rank(r3, "sort") == 0 and Z9.rank(r3, "clear") == 0 and Z9.rank(r3, "chop") == 0 and Z9.rank(r3, "farm") == 3, "dragged: three of them never"); at9(6) draw(); H.expect(Z9.rank(r3, "farm") == 3, "let go: no more is painted")
+        U.pickKind(2); at9(7, true) press9() up9(); H.expect(Z9.rank(r3, "out") == 2, "a click on a work: everybody"); draw(); H.expect(has("about_workcol"), "(the card says so)"); at9(0, true) press9() up9(); H.expect(Z9.rank(r3, "farm") == 3, "(the corner does nothing)")
+        U.pickKind(3); at9(0) press9() up9(); H.expect(r3.ranks == nil and r3.job == nil, "a click on the name: all their work, back to where it began")
+        U.dock.over = false; local pad9 = HN.Pad; HN.Pad = { on = function() return true end }; Wk.row, Wk.col, Wk.brush = 1, 1, "4"; U.tabs.work.padMove(1, 0) U.tabs.work.padA(); H.expect(Z9.rank(r3, "build") == 4, "with a controller too"); U.tabs.work.padMove(-2, 0); H.expect(Wk.col == #Z9.JOBS, "round the end"); draw(); H.expect(has("about_work_out"), "(and the card goes along)"); HN.Pad = pad9; r3.ranks, r3.job = nil, nil
+        for _, k9 in ipairs(Z9.JOBS) do for _, w9 in ipairs({ "work_", "about_work_", "job_", "about_job_" }) do getText("IGUI_HNB_" .. w9 .. k9) end end
+        for _, k9 in ipairs(Wk.KINDS) do getText("IGUI_HNB_rank_" .. k9) getText("IGUI_HNB_about_rank_" .. k9) end
+        -- the stores as a list
+        HN.Work.supply[id] = { done = true, at = HN.now(), list = { ["Base.Plank"] = { { x = 39001, y = 39001, z = 0, n = 7 }, { x = 39002, y = 39001, z = 0, n = 2 } }, ["Base.Apple"] = { { x = 39003, y = 39001, z = 0, n = 3 } }, ["Base.Hammer"] = { { x = 39004, y = 39001, z = 0, n = 1 } } }, bedList = {}, dead = {} }
+        U.sort = "all"; U.go("stores"); draw(); H.expect(names() == "Base.Plank Base.Apple Base.Hammer" and has("by_type") and has("9"), "a line for each kind of thing, the most first (" .. names() .. ")")
+        U.dock.over = true; local gw9 = U.L.cols * (U.L.tile + U.L.gap) - U.L.gap; local function head9(f9) U.dock.mx, U.dock.my = U.L.gridX + f9 * gw9, U.L.tabH + U.L.pad + 3 U.dock:onMouseDown(U.dock.mx, U.dock.my) U.dock:onMouseUp(U.dock.mx, U.dock.my) draw() end
+        head9(0.1); H.expect(names() == "Base.Apple Base.Hammer Base.Plank" and U.by.k == "name", "a click on the head: by name (" .. names() .. ")"); H.expect(has("about_by"), "(the card says what it does)"); head9(0.1); H.expect(names() == "Base.Plank Base.Hammer Base.Apple", "again: the other way round")
+        head9(0.6); H.expect(names():sub(1, 10) == "Base.Apple", "by type: food first (" .. names() .. ")"); head9(0.8); H.expect(names():sub(1, 10) == "Base.Plank", "by how many"); head9(0.97); H.expect(U.by.k == "at" and U.storeList.k == "at" and names():sub(1, 10) == "Base.Plank", "by places"); head9(0.8)
+        U.dock.mx, U.dock.my = U.L.gridX + 20, U.L.tabH + U.L.pad + U.L.listTop + U.L.listH + 3; draw(); H.expect(has("card_there") and U.light ~= nil and U.light[1].x == 39003, "the second line pointed at: its card, its place"); same9("a line pointed at")
+        local many9 = HN.Work.supply[id].list; HN.Work.supply[id].list = {}; for i9 = 1, 60 do HN.Work.supply[id].list["Base.T" .. i9] = { { x = 1, y = 1, z = 0, n = i9 } } end; U.fill(); draw(); H.expect(#U.tiles == 60 and U.nRows == 60 and U.tiles[1].n == 60, "sixty kinds"); U.dock:onMouseWheel(1); H.expect(U.top == 3, "the wheel: three lines on"); for _ = 1, 50 do U.dock:onMouseWheel(1) end; H.expect(U.top == 60 - U.L.lines, "to the end and no further"); draw(); H.expect(has("the Base.T1"), "the last of them is there")
+        U.dock.over = false; HN.Work.supply[id].list = many9; U.go("stores"); U.by.k, U.by.down = "n", true; U.filledAt = 0; for _, k9 in ipairs({ "name", "type", "n", "at" }) do getText("IGUI_HNB_by_" .. k9) end
+        -- the whole pieces by what they are for
+        local all9 = HN.Module.all; local function pc(k) return { key = k, name = k, type = HN.Module.typeOf(k), one = { steps = {}, order = {}, need = {}, bring = {}, left = 0 }, pics = {}, turns = {} } end
+        HN.Module.all = function() return { pc("cook_yard"), pc("fence_wire"), pc("gate_small"), pc("medical"), pc("something_new"), pc("storage_large"), pc("wall_door_log"), pc("wall_log"), pc("corner_log"), pc("wall_window_log") } end
+        U.kind = "door"; U.go("build"); for i9, k9 in ipairs(U.kindList) do if k9 == "whole" then U.pickKind(i9) break end end; U.fill(); draw()
+        H.expect(U.kindList[1] == "back" and U.piece == "all" and names() == "m:wall_log m:corner_log m:wall_door_log m:wall_window_log m:fence_wire m:gate_small m:medical m:cook_yard m:storage_large m:something_new", "whole pieces, sorted by what they are for (" .. names() .. ")")
+        local hd9 = 0 for _, q9 in ipairs(U.tiles) do if q9.head ~= nil then hd9 = hd9 + 1 end end; H.expect(hd9 == 7 and has("piece_wall"), "a heading for each kind (" .. hd9 .. ")")
+        U.pickKind(5); U.fill(); H.expect(names() == "m:fence_wire m:gate_small" and U.tiles[1].head == nil, "only fences and gates (" .. names() .. ")"); U.pickKind(1); U.fill(); H.expect(U.kind == "door" and U.kindList == U.KINDS, "and back to where you were")
+        for _, k9 in ipairs(U.PIECES) do getText("IGUI_HNB_piece_" .. k9) getText("IGUI_HNB_about_piece_" .. k9) end; H.expect(#U.PIECES * U.L.kindH <= U.L.h and #U.jobKinds * U.L.kindH <= U.L.h, "they all have room at the left"); HN.Module.all = all9
+        U.kind = "wall"; U.go("hours")
+    end
     -- (v0.3.40) other people: near you, and groups
     for _, m in ipairs({ "HN_Deal", "HN_BaseTrade" }) do package.loaded["HumanNature/" .. m] = nil end
     local Tr = require "HumanNature/HN_BaseTrade"; local De, Gp = HN.Deal, HN.Group
-    H.expect(table.concat(U.order, " ") == "home build zones people hours stores trade plans land", "a tab for trade, beside the stores (" .. table.concat(U.order, " ") .. ")")
+    H.expect(table.concat(U.order, " ") == "home build zones people work hours stores trade plans land", "a tab for trade, beside the stores (" .. table.concat(U.order, " ") .. ")")
     local kd = { De.known, De.word, De.home, De.goers, De.no, De.send, De.stall, De.busy, De.gid, Gp.get, Gp.name, Gp.isYours }
     local sent, hm, no9 = nil, { x = 39100, y = 38900, b = "Z" }, nil
     De.known = function() return { { id = "grp7", home = hm, d2 = 20000 }, { id = "grp8" } } end; De.word = function(_, s9) return s9 == "grp7" and "good" or "wary" end; De.home = function() return hm end; De.gid = function() return nil end
@@ -38247,10 +38285,37 @@ local function section164()
     -- work they were given
     drop.AddItem(nil, item("Base.Bat")); rest0()
     H.expect(score(l[1], "sort") == Z.SCORE.sort and score(l[2], "sort") == Z.SCORE.sort, "anybody's work")
-    Z.setJob(l[1].rec, "sort"); H.expect(score(l[1], "sort") == Z.SCORE.sort + Z.JOB and score(l[2], "sort") == 0, "given to one: they do it before all else, the others leave it to them")
+    Z.setJob(l[1].rec, "sort"); H.expect(math.abs(score(l[1], "sort") - Z.SCORE.sort * Z.RANK[1]) < 0.01 and score(l[2], "sort") == 0, "given to one: they do it before all else, the others leave it to them")
     local ch0, bs = Wo.choose, Go.byName.build.score; Wo.choose = function(r) return r == l[1].rec and {} or nil end; l[2].rec.job = "build"; H.expect(not Z.others(l[1].rec, base, "build"), "a builder who can build none of it keeps nobody from it"); l[1].rec.job = "build"; H.expect(Z.others(l[2].rec, base, "build"), "one who can, does"); l[1].rec.job, l[2].rec.job, Wo.choose = "sort", nil, ch0
     l[1].rec.hp9 = 20; H.expect(score(l[2], "sort") == Z.SCORE.sort and score(l[1], "sort") == 0, "hurt: the others see to it"); l[1].rec.hp9 = nil
-    Z.setJob(l[2].rec, "chop"); Z.setJob(l[1].rec, "sort"); H.expect(l[1].rec.job == nil and score(l[2], "sort") == Z.SCORE.sort - Z.JOB, "taken off them again; and with other work it comes later")
+    Z.setJob(l[2].rec, "chop"); Z.setJob(l[1].rec, "sort"); H.expect(l[1].rec.job == nil and l[1].rec.ranks == nil and score(l[2], "sort") == Z.SCORE.sort and l[2].rec.job == "chop", "taken off them again: anybody's")
+    -- (v0.3.43) the whole list: 1 first, 2 often, 3 when there is time, 4 last, 0 never
+    do
+        local r9, q9 = l[2].rec, l[1].rec
+        H.expect(Z.RANK[1] * 19 > Z.RANK[2] * 24 and Z.RANK[2] * 19 > Z.RANK[3] * 24 and Z.RANK[3] * 19 > Z.RANK[4] * 24 and 24 * Z.RANK[1] + Z.JOB < Go.SCORES.eat[2], "a better place wins over a better score, and real hunger over all of it")
+        Z.setJob(r9, "chop"); H.expect(r9.job == nil and r9.ranks == nil, "(nothing given)")
+        H.expect(Z.setRank(r9, "sort", 2) and not Z.setRank(r9, "sort", 2) and r9.job == nil and r9.ranks.sort == 2, "often: no job of theirs, but in their list")
+        Z.setRank(q9, "sort", 1); H.expect(q9.job == "sort" and math.abs(score(l[2], "sort") - 21 * Z.RANK[2]) < 0.01 and score(l[3], "sort") == 0, "whose work it is does it, who does it often lends a hand, the rest leave it")
+        Z.setRank(r9, "sort", 0); Z.setRank(q9, "sort", 3); H.expect(score(l[2], "sort") == 0 and score(l[3], "sort") == Z.SCORE.sort and q9.ranks == nil and q9.job == nil, "never is never")
+        Z.setRank(r9, "sort", 4); H.expect(math.abs(score(l[2], "sort") - 21 * Z.RANK[4]) < 0.01, "last: it weighs less")
+        Z.setRank(r9, "clear", 1); Z.setRank(r9, "build", 1); H.expect(r9.job == "build" and Z.others(q9, base, "clear"), "two works at 1: both are theirs"); Z.setJob(r9, "farm"); H.expect(r9.job == "farm" and r9.ranks.build == nil and r9.ranks.clear == nil and r9.ranks.sort == 4, "one before all: the others of the kind go back, the rest of the list stays")
+        local h9 = r9.home; r9.home = nil; H.expect(Z.rank(r9, "sort") == 3, "whoever lives no longer with you decides for themselves"); r9.home = h9
+        -- out for supplies
+        for k9, w9 in pairs({ stock = 20, forage = 10 }) do
+            local go9 = Go.byName[k9]; local old9 = go9.score; go9.score = function() return w9 end; Z.lead(k9)
+            r9.ranks, r9.job = nil, nil; H.expect(score(l[2], k9) == w9, "(" .. k9 .. ": as ever)"); Z.setRank(r9, "out", 1); H.expect(math.abs(score(l[2], k9) - w9 * Z.RANK[1]) < 0.01, "sent out before all"); Z.setRank(r9, "out", 0); H.expect(score(l[2], k9) == 0, "kept at home")
+            HN.Needs.set(r9, "hunger", 0.5); H.expect(score(l[2], k9) == (k9 == "forage" and w9 or 0), "hungry: food outdoors is looked for all the same (" .. k9 .. ")"); HN.Needs.set(r9, "hunger", 0); go9.score = old9
+        end
+        -- the watch
+        r9.ranks, r9.job = nil, nil; local posts9, ids9 = { { x = 1, y = 1, z = 0 } }, { l[1].id, l[2].id, l[3].id }
+        local function turns9() local n9 = {} for _, i9 in ipairs(ids9) do n9[i9] = 0 end for d9 = 0, 11 do for h9 = 0, 20, 4 do for i9 in pairs(W.turn(posts9, ids9, h9, d9)) do n9[i9] = n9[i9] + 1 end end end return n9[ids9[1]], n9[ids9[2]], n9[ids9[3]] end
+        local a9, b9, c9 = turns9(); H.expect(a9 == b9 and b9 == c9 and a9 > 0, "the watch: turn and turn about (" .. a9 .. " " .. b9 .. " " .. c9 .. ")")
+        Z.setRank(r9, "watch", 2); a9, b9, c9 = turns9(); H.expect(b9 > a9 and b9 > c9 and a9 > 0, "often: more turns than the others (" .. a9 .. " " .. b9 .. " " .. c9 .. ")")
+        Z.setRank(r9, "watch", 4); a9, b9, c9 = turns9(); H.expect(b9 == 0 and a9 > 0 and c9 > 0, "last: not while two others can relieve each other (" .. a9 .. " " .. b9 .. " " .. c9 .. ")")
+        ids9 = { l[2].id, l[3].id }; local function on9(i9) for _, e9 in ipairs(W.people(base)) do if e9 == i9 then return true end end return false end
+        Z.setRank(r9, "watch", 0); H.expect(not on9(l[2].id) and on9(l[3].id), "never: nobody counts on them"); B.set("b1", "post", 38986, 38986, 0); B.parts(base, "post")[1].by = l[2].id; H.expect(on9(l[2].id), "but a post you gave them is theirs"); B.dropPart("b1", B.parts(base, "post")[1])
+        r9.ranks, r9.job, q9.ranks, q9.job = nil, "chop", nil, nil
+    end
     -- a guard, and a round
     Z.setJob(l[2].rec, "watch"); B.set("b1", "post", 38986, 38986, 0); B.set("b1", "post", 39019, 38986, 0)
     local people, turns = { l[1].id, l[2].id, l[3].id }, 0 for h = 0, 20, 4 do if W.turn(W.posts(base), people, h, 1)[l[2].id] ~= nil then turns = turns + 1 end end

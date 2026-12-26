@@ -75,8 +75,13 @@ Zone.SHOW_MS = 30000
 Zone.TELL_R = 22
 Zone.ROUNDS, Zone.BANDAGES = 15, 2
 Zone.alarms = {}             -- base id -> { k = "main" or "yard", x, y, z, at }
-Zone.JOBS = { "watch", "build", "sort", "clear", "chop", "farm" }
-Zone.OWN = { farm = true }   -- everybody has their own of it: nobody leaves it to somebody else
+Zone.JOBS = { "watch", "build", "sort", "clear", "chop", "farm", "out" } -- out: for supplies, away from home (HN_Stock, HN_Forage)
+-- (v0.3.43) What each work is worth by its place in their list, times its score: 1 first of all, 2 often, 3 when
+-- there is time (what everybody begins with), 4 last. A step is a little more than between the best and the
+-- least of those scores (24 and 19), so a work with a better place comes first; what presses still comes before all.
+Zone.RANK = { 1.6, 1.265, 1, 0.79 }
+Zone.GOES = { stock = "out", forage = "out" } -- which work a goal is, when it has another name
+Zone.OWN = { farm = true, out = true }   -- everybody has their own of it: nobody leaves it to somebody else
 
 local function name(rec) return Store.fullName(rec) end
 local function rest(rec, what, min) rec.gNo = rec.gNo or {} rec.gNo[what] = Places.now() + min end
@@ -365,17 +370,20 @@ function Zone.able(r, what) return Zone.can[what] == nil or HN.tryOnce("zone.can
 -- Is somebody else there whose work this is, and who could do it now?
 function Zone.others(rec, base, what)
     for id, r in pairs(Store.records()) do
-        if id ~= rec.id and r.job == what and r.home ~= nil and base.b[r.home.b] ~= nil and r.party == nil and HN.RT.bodies[id] ~= nil and Base.theirs(r, base) and Health.overall(r) >= Zone.HP and not resting(r, what, Places.now()) and Zone.able(r, what) then return true end
+        if id ~= rec.id and (r.job == what or r.ranks ~= nil and r.ranks[what] == 1) and r.home ~= nil and base.b[r.home.b] ~= nil and r.party == nil and HN.RT.bodies[id] ~= nil and Base.theirs(r, base) and Health.overall(r) >= Zone.HP and not resting(r, what, Places.now()) and Zone.able(r, what) then return true end
     end
     return false
 end
 function Zone.weigh(rec, what, s)
     if s <= 0 then return 0 end
+    local n = Zone.rank(rec, what)
+    if n == 0 then return 0 end
+    s = s * Zone.RANK[n]
     if Zone.hourOf(rec) == "w" then s = s + Zone.JOB end
-    if rec.job == what then return s + Zone.JOB end
+    if n <= 2 then return s end -- (who does it often lends a hand)
     local _, base = Watch.base(rec)
     if base ~= nil and not Zone.OWN[what] and Zone.others(rec, base, what) then return 0 end
-    return rec.job ~= nil and s - Zone.JOB or s
+    return s
 end
 HN.tryOnce("zone.farm", require, "HumanNature/HN_Farm") -- (their goals have to be there to be weighed)
 for _, k in ipairs({ "build", "farm" }) do
@@ -385,11 +393,58 @@ for _, k in ipairs({ "build", "farm" }) do
     goal.score = function(rec, st, nowMin, x, y) return Zone.weigh(rec, k, score(rec, st, nowMin, x, y)) end
     end
 end
-function Zone.setJob(rec, what)
-    rec.job = rec.job ~= what and what or nil
-    HN.log(name(rec) .. "'s work: " .. tostring(rec.job or "whatever there is"))
+-- (v0.3.43) Going out for supplies: by the same list. Not when you asked for it yourself; and who is hungry
+-- looks for something to eat outdoors as ever (that is a need, no work).
+function Zone.lead(k)
+    local goal, what = Goals.byName[k], Zone.GOES[k]
+    local score = goal ~= nil and goal.score or nil
+    if score ~= nil then
+        goal.score = function(rec, st, nowMin, x, y)
+            local s = score(rec, st, nowMin, x, y)
+            if s <= 0 or rec.ranks == nil and rec.job == nil or rec.party ~= nil or k == "forage" and HN.Needs.level(rec, "hunger") > 0 or HN.Ask ~= nil and HN.Ask.seeks(st) then return s end
+            local n = Zone.rank(rec, what)
+            return n == 0 and 0 or s * Zone.RANK[n]
+        end
+    end
+end
+Zone.lead("stock") -- (looking for food outdoors comes in later: HN_Runtime)
+
+-- Their list: rec.ranks = { [work] = 0 never, 1, 2 or 4 }; what is not in it is 3. It counts while they live in a
+-- base of yours. rec.job is the first work of theirs that stands at 1, or nil.
+function Zone.rank(rec, what)
+    if rec.ranks == nil and rec.job == nil then return 3 end
+    if Watch.base(rec) == nil then return 3 end
+    local n = rec.ranks ~= nil and rec.ranks[what] or nil
+    return n or rec.job == what and 1 or 3
+end
+-- Everybody of that house thinks again.
+local function again(rec)
     if rec.gNo ~= nil then for _, k in ipairs(Zone.JOBS) do rec.gNo[k] = nil end end
     for id, r in pairs(Store.records()) do if r.home ~= nil and rec.home ~= nil and HN.RT.bodies[id] ~= nil and Base.house(r.home.b, nil) == Base.house(rec.home.b, nil) then Goals.news(id) end end
+end
+-- n: 0 to 4. False when it stood there already.
+function Zone.setRank(rec, what, n)
+    local l, any = rec.ranks or {}, false
+    if (l[what] or rec.job == what and 1 or 3) == n then return false end
+    if rec.job ~= nil and l[rec.job] == nil then l[rec.job] = 1 end
+    l[what] = n ~= 3 and n or nil
+    rec.job = nil
+    for _, k in ipairs(Zone.JOBS) do
+        if l[k] ~= nil then any = true end
+        if l[k] == 1 and rec.job == nil then rec.job = k end
+    end
+    rec.ranks = any and l or nil
+    again(rec)
+    return true
+end
+-- One work of theirs before all (the People tab): what stood there before goes back to where everything
+-- begins. The same again: no longer.
+function Zone.setJob(rec, what)
+    local off = rec.job == what
+    for _, k in ipairs(Zone.JOBS) do if rec.job == k or rec.ranks ~= nil and rec.ranks[k] == 1 then Zone.setRank(rec, k, 3) end end
+    rec.job = nil
+    if not off then Zone.setRank(rec, what, 1) end
+    HN.log(name(rec) .. "'s work: " .. tostring(rec.job or "whatever there is"))
 end
 
 ---------------------------------------------------------------------------
