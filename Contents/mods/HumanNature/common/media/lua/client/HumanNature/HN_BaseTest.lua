@@ -101,6 +101,7 @@ local function step()
         if not Base.drop(c.id, 2) or #Base.get(c.id).areas ~= 2 or Base.get(c.id).areas[2].k ~= "yard" then return fail("the piece does not come off") end
         BU.go("zones")
         BU.fill()
+        BU.setRoom("beds") -- (the picture shows the hint for what is in the hand)
     elseif c.n == 9 then shot("base6")
     elseif c.n == 10 then
         BU.close()

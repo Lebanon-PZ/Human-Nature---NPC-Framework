@@ -14,6 +14,12 @@ Joe's standalone Project Zomboid Build 42 NPC mod, replacing his use of A-Life. 
 - Joe doesn't use git himself: do git work for him, stage by exact path, and push, merge, tag or upload to the Workshop only on his OK.
 - Explain things to Joe simply and briefly.
 
+## Show what is hidden
+Joe's call, 2026-12-25, narrowed the same day: "be real with the 'what players see' obviously they see pathfinding working when they walk and bases built when they are built".
+- What a player can watch (walking, building, fighting, a grave) needs nothing extra: no message, no screen, no line in a report.
+- What would stay hidden has to be shown: what happens far away or while the player was out, why somebody does something, what a group wants or lacks. People say it, the world shows it, or a screen shows it (the base mode's Overview, People and Trade tabs; add to those, make no second one).
+- For Joe's own check: report such a thing in one line where it happens, `if HN.proof ~= nil then HN.proof("debt paid", rec, "two cans") end`. The header of `HN_Proof.lua` says how. Players never see that page.
+
 ## Git
 - Every finished change or step forward gets its own local commit, made right away. Stage files by exact path only.
 - Commit messages are public. Joe's call, 2026-12-18: assume players will read them, and maybe The Indie Stone. Write them for a player, like a patch note.

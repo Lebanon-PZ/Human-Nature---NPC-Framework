@@ -1,4 +1,4 @@
-# Human Nature (v0.3.40)
+# Human Nature (v0.3.42)
 
 Stage 1 (Walkers), first two pieces. Bootstrap 1: spawn, look, walk, doors, save and reload. Bootstrap 2: windows, low fences, stairs, keeping away from zombies. Single player only. Fresh saves only. Built and checked against game 42.23.0.
 
@@ -303,7 +303,9 @@ At a glance (v0.3.32; `HN_BaseHome.lua`): the base mode opens on an overview: pe
 
 Dealing with other groups (v0.3.40; `HN_Deal.lua`, `HN_BaseTrade.lua`): the base mode has a tab for it. Swap with whoever stands near you, call people on the radio, or send your own people to a group you know: to trade, with a gift, to ask for help, to make peace, to warn them, to demand or to raid. What you would swap lies in a cupboard you marked as the trade stall. They take it out themselves, walk off, and come home with what they got, which goes into your stores. Nobody can be sent where none of you knows the way, and nobody goes who does not want to. Also new here: a garden you mark, and the work of a farmer. Cost: a compare a second for each survivor near you; the tab while it is open. Test: "Trade test" on the Routes page.
 
-Loaded line: `[HumanNature] loaded v0.3.40`.
+A base in one press (v0.3.42; `HN_Setup.lua`): when you take a house, or under Zones, the screen shows what could go where by what is really there, and marks it when you say yes. Your people then plan what the place lacks, one thing at a time (a switch under Plans). `HN_BaseHome.lua`: what happened while you were out, and why somebody does what they do. `HN_First.lua`: a short line the first time something new comes up, with a switch in the options. For testing, with the Debug tools setting on: a page of what happened that nobody can see by looking (`HN_Proof.lua`; its header says how any file reports to it in one line). Cost: the look over the house on a press; a compare a second; one look every ten game minutes. Test: "Set-up test" on the Routes page.
+
+Loaded line: `[HumanNature] loaded v0.3.42`.
 
 Everything below this line was written for the 0.1 builds (walking, doors, sight, sound) and is kept as it was.
 

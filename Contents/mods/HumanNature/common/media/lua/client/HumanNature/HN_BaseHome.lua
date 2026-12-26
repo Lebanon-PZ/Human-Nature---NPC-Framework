@@ -100,12 +100,17 @@ Home.ago = ago
 -- The words of both lists, cut to their room: once for each fill.
 local function lines(w)
     local out, l = { news = {}, folk = {} }, BM.base.news or {}
+    -- (away from home you know no more than when you left)
+    local now, off, was = Places.now(), BM.base.out, BM.base.was
+    if off ~= nil then out.news[1] = { text = BM.cut(T("home_away_line"), BM.SMALL, w - 24), v = "" } end
     for i = #l, 1, -1 do
         local e = l[i]
+        if off == nil or e.at < off then
         local rec = e.who ~= nil and Store.get(e.who) or nil
         local n = rec ~= nil and HN.Talk.nameFor(rec, BM.me()) or e.n or T("news_somebody")
         local v = ago(e.at)
-        out.news[#out.news + 1] = { text = BM.cut(T("news_" .. e.k, n, e.x or "") .. ((e.c or 1) > 1 and "  x " .. math.floor(e.c) or ""), BM.SMALL, w - BM.width(v, BM.SMALL) - 24), v = v, bad = e.k == "alarm_main" or e.k == "died" }
+        out.news[#out.news + 1] = { text = BM.cut(T("news_" .. e.k, n, e.k == "wish" and T("wish_" .. tostring(e.x)) or e.x or "") .. ((e.c or 1) > 1 and "  x " .. math.floor(e.c) or ""), BM.SMALL, w - BM.width(v, BM.SMALL) - 24), v = v, bad = e.k == "alarm_main" or e.k == "died", new = off == nil and was ~= nil and e.at >= was[1] and e.at <= was[2] and now - was[2] < 720 }
+        end
     end
     for _, r in ipairs(BM.living()) do
         local v = BM.doing(r, RT.walkState(r.id))
@@ -125,6 +130,7 @@ BM.tabs.home.paint = function(ui, x, y, w, h)
         for i = 1, math.min(n, #l) do
             local e, ey = l[i], y + L.head + (i - 1) * rh
             ui:drawRect(x0, ey - 2, half, rh - 1, HN.mod(i, 2) == 0 and 0.03 or 0.07, S.line[1], S.line[2], S.line[3])
+            if e.new then ui:drawRect(x0, ey - 2, 3, rh - 1, 1, S.rowHot[1], S.rowHot[2], S.rowHot[3]) end -- (while you were out)
             if e.hp ~= nil then
                 ui:drawRect(x0, ey - 2, 3, rh - 1, 0.25, S.line[1], S.line[2], S.line[3])
                 local bh = math.floor((rh - 1) * math.max(0, math.min(1, e.hp)))
@@ -135,7 +141,9 @@ BM.tabs.home.paint = function(ui, x, y, w, h)
             Style.text(ui, S, S.dim, e.v, x0 + half - 8 - BM.width(e.v, BM.SMALL), ey, BM.SMALL)
         end
     end
-    list(Home.lines.news, x, T("home_news"), T("home_nonews"))
+    local any = false
+    for i = 1, #Home.lines.news do if Home.lines.news[i].new then any = true end end
+    list(Home.lines.news, x, T(any and "home_news_out" or "home_news"), T("home_nonews"))
     list(Home.lines.folk, x + half + L.pad * 2, T("home_now"), T("none_people"))
 end
 
@@ -216,6 +224,34 @@ tab.paint = function(ui, x, y, w, h, over)
     end
     -- the hour it is
     ui:drawRect(x + name + now * cw - 1, y + top - 3, cw, 2, 1, S.rowHot[1], S.rowHot[2], S.rowHot[3])
+end
+
+-- Home again: one line, once, and only when there is something to hear.
+function Home.where()
+    local p = BM.me()
+    if p == nil or not RT.active or Store.houseCount("base") == 0 then return end
+    for _, id in ipairs(Base.of(BM.key())) do
+        local back, n = Base.whereYou(id, p:getX(), p:getY(), Places.now())
+        if back then
+            p:setHaloNote(T("home_again", math.floor(n), HN.Options.keyName(HN.Options.baseKey())), 235, 229, 210, 500)
+            if HN.proof ~= nil then HN.proof("home again, told what happened", { x = p:getX(), y = p:getY(), z = p:getZ() }, math.floor(n) .. " things") end
+        end
+    end
+end
+Events.EveryTenMinutes.Add(function() HN.tryOnce("basehome.where", Home.where) end)
+
+-- Why somebody does what they do, in a line; nil when it speaks for itself.
+Home.WHY = { watch = true, build = true, sort = true, clear = true, chop = true, gear = true, trek = true, farm = true, company = true, cook = true }
+function Home.why(rec, st)
+    local g = st.goal
+    if RT.bodies[rec.id] == nil or g == nil or st.asleep then return nil end
+    if g.name == "stock" then
+        local _, word = HN.Stock.short(rec)
+        for k, w in pairs(HN.Stock.WORDS) do if w == word then return T("why_stock", T("why_lack_" .. k)) end end
+        return nil
+    end
+    if g.name == "watch" then for _, q in ipairs(Watch.posts(BM.base)) do if q.by == rec.id then return T("why_watch_own") end end end
+    return Home.WHY[g.name] and T("why_" .. g.name) or nil
 end
 
 table.insert(BM.order, 1, "home")

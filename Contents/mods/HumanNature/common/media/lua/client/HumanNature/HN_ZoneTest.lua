@@ -97,9 +97,14 @@ function PHASE.dead(c)
         c.pull = (c.pull or 0) + 1
         local b = RT.bodies[id]
         if b ~= nil and d.dead:getSquare() ~= nil then c.apart = math.max(c.apart or 0, math.sqrt(HN.dist2(b:getX(), b:getY(), d.dead:getX(), d.dead:getY()))) end
+        c.late = math.max(c.late or 0, d.late or 0)
+        if b ~= nil and d.dead:getSquare() ~= nil and c.apart > 3.5 and not c.odd then
+            c.odd = true
+            HN.log("zones test: far apart: " .. b:getX() .. "," .. b:getY() .. " and " .. d.dead:getX() .. "," .. d.dead:getY() .. "; last pulled " .. (HN.now() - d.at) .. " ms ago, longest " .. tostring(d.late) .. "; speed " .. tostring(getGameTime():getTrueMultiplier()))
+        end
         if c.pull == 5 then shot("zone2") end
     end
-    if (Zone.cleared or 0) > c.n0 then return "a body dragged to the dump, " .. HN.round((c.apart or 0) * 10) / 10 .. " tiles behind at most" end
+    if (Zone.cleared or 0) > c.n0 then return "a body dragged to the dump, " .. HN.round((c.apart or 0) * 10) / 10 .. " tiles behind at most, " .. math.floor(c.late or 0) .. " ms between two pulls" end
 end
 function PHASE.wood(c)
     if c.phaseAt == nil then
