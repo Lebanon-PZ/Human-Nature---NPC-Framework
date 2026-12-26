@@ -35,7 +35,8 @@
 -- Together they tell each other what they know (Party.share): water, food, beds, and where the dead
 -- were; all of it to somebody trusted, only the last to somebody who is not. Face to face only.
 --
--- In a car, or up a rope, you are not followed: they wait and lose you (no seats yet).
+-- In a car they come along when there is a seat for them (HN_Ride, v0.3.42); with none, and up a
+-- rope, you are not followed: they wait and lose you.
 -- Far away (no body): those with a survivor live where that one lives; HN_Paper does the rest.
 --
 -- Saved, on the one who follows: rec.party = { w = with whom (your key or an id), at, why, gap =
@@ -761,6 +762,10 @@ function Party.follow(body, rec, st, g, now)
     local t = trails[w]
     if t == nil or t.last < t.first then return nil end
     local d, floor = known(body, rec, st, w, front, t, now)
+    if d ~= nil and HN.Ride ~= nil then -- (v0.3.42: the one they are with sits in a car, and they know where: seen, or heard close by)
+        local car, over = HN.Ride.step(body, rec, st, g, front, fr, now)
+        if car then return over end
+    end
     local last = t.last
     if d == nil then
         -- (out of sight: on to where the steps led, and a little further)
@@ -890,9 +895,10 @@ function Party.score(rec, st, nowMin, x, y)
     if st.part ~= nil then return Party.SCORE end
     if HN.Ask.seeks(st) then return 0 end -- (v0.3.4: asked to look round)
     if p.stay ~= nil then return Party.SCORE end
-    local front = Party.front(p.w)
+    local front, fr = Party.front(p.w)
     local t = trails[p.w]
     if front == nil or t == nil then return 0 end
+    if HN.Ride ~= nil and HN.Ride.calls(rec, st, front, fr) then return Party.SCORE end -- (v0.3.42: you sit in a car, and wait for them)
     if waited(rec, st.pd) or HN.Order.busy(st) then return Party.SCORE end
     if st.scout ~= nil and st.scout.lines == nil then return Party.SCORE end -- (v0.3.8, seen in game: back from scouting, they stood seven tiles off for two minutes and said nothing)
     if st.pd ~= nil and st.pd <= Party.NEAR and HN.now() - t.movedAt >= (HN.Form.rings(p.w) and Party.RING_MS or Party.IDLE_MS) and not HN.Form.alert(p.w) then return 0 end
@@ -1050,7 +1056,7 @@ end
 -- Far away: where the one they are with is (HN_Paper, once a game hour, when both are on paper).
 function Party.onPaper(rec)
     local p = rec.party
-    if p == nil then return end
+    if p == nil or rec.ride ~= nil then return end -- (v0.3.42: in the car with them, body or none)
     local o = Store.get(p.w)
     if o == nil then
         if not you(p.w) then return Party.leave(rec, "the other is gone", true) end

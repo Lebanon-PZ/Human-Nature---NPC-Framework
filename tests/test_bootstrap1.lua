@@ -6,6 +6,14 @@
 
 local SKILL = os.getenv("PZ_SKILL") or "C:/Users/josep/.claude/skills/pz"
 local H = dofile(SKILL .. "/scripts/kahlua_harness.lua")
+-- (v0.3.42) every made-up player can be asked what car they sit in (HN_Ride asks): none, unless a test says so
+do
+    local java = H.java
+    H.java = function(class, t, ...)
+        if class == "IsoPlayer" and type(t) == "table" and t.getVehicle == nil then t.getVehicle = function() return nil end end
+        return java(class, t, ...)
+    end
+end
 local LUA = os.getenv("HN_LUA") or "Contents/mods/HumanNature/common/media/lua"
 package.path = LUA .. "/shared/?.lua;" .. LUA .. "/client/?.lua;" .. package.path
 
@@ -1128,6 +1136,7 @@ local function startSession()
     package.loaded["HumanNature/HN_Module"], package.loaded["HumanNature/HN_Settle"], package.loaded["HumanNature/HN_Pass"] = nil, nil, nil, nil, nil, nil
     for _, m in ipairs({ "Back", "Rally", "Lure", "Cover", "Skirmish", "Read", "Band" }) do package.loaded["HumanNature/HN_" .. m] = nil end -- (tactics-plan.md T6 on: tests/test_squads.lua)
     package.loaded["HumanNature/HN_Zone"] = nil package.loaded["HumanNature/HN_Setup"] = nil package.loaded["HumanNature/HN_Proof"] = nil
+    package.loaded["HumanNature/HN_Ride"] = nil -- (v0.3.42: riding along in a car)
     package.loaded["HumanNature/HN_Feud"] = nil -- (v0.2.114: falling out)
     package.loaded["HumanNature/HN_House"] = nil -- (v0.2.115: sharing a home)
     package.loaded["HumanNature/HN_Chat"] = nil -- (v0.2.116: talking to each other)
@@ -11575,7 +11584,7 @@ local function section50()
                 "job " .. name .. " has a call rate: " .. tostring(job.rate))
         end
     end
-    H.expect(#names == 37, "37 background jobs registered (a base: three; homes; radio: air.step, come.step; weather: once a game minute; v0.3.3: the sweep just after loading) (" .. #names .. ")")
+    H.expect(#names == 38, "38 background jobs registered (a base: three; homes; radio: air.step, come.step; weather: once a game minute; v0.3.3: the sweep just after loading; v0.3.42: people riding in a car) (" .. #names .. ")")
     H.expect(#(handlers.OnTick or {}) == 1, "one OnTick hook in the whole mod")
     for _, name in ipairs({ "sense.update", "sound.hear", "flee.update", "sound.steps", "walk.step" }) do
         H.expect(S.jobs[name] ~= nil and S.jobs[name].perNpc, name .. " is per survivor, staggered")
@@ -13614,7 +13623,7 @@ local function section60()
     for _, f in ipairs({ "HN_Core", "HN_Store", "HN_Health", "HN_Bump", "HN_Block", "HN_Voice", "HN_Body", "HN_Runtime", "HN_Goals",
             "HN_Places", "HN_Needs", "HN_Breath", "HN_Panic", "HN_Sense", "HN_Sound", "HN_Flee", "HN_Walk", "HN_Know", "HN_Paper",
             "HN_RouteMap", "HN_Move", "HN_Chase", "HN_Sched", "HN_Skills", "HN_Traits", "HN_Learn", "HN_Look", "HN_Moods",
-            "HN_Checks", "HN_Dice", "HN_Outside", "HN_Tests", "HN_Fight", "HN_Carry" }) do
+            "HN_Checks", "HN_Dice", "HN_Outside", "HN_Tests", "HN_Fight", "HN_Carry", "HN_Ride" }) do
         local h = io.open(LUA .. "/shared/HumanNature/" .. f .. ".lua", "r")
         if h then
             for line in h:lines() do
@@ -38553,6 +38562,426 @@ H.expect(ok152, "section 152 ran to the end (" .. tostring(err152) .. ")")
 local ok153, err153 = pcall(section153)
 if HN.Defend ~= nil then HN.Defend.testHostile = nil end
 H.expect(ok153, "section 153 ran to the end (" .. tostring(err153) .. ")")
+---------------------------------------------------------------------------
+-- 166. v0.3.42: riding along in a car (HN_Ride, driving-plan.md D1)
+---------------------------------------------------------------------------
+local function section166()
+    live = {}
+    for i = #zombieList, 1, -1 do zombieList[i] = nil end
+    playerInvisible, playerGod, playerDown = false, false, nil
+    worldHours, timeOfDay = 12, 12
+    placePlayer(39000.5, 39000.5)
+    HN = startSession()
+    HN.Grey.exact = true
+    local RT, P, S, G, Go, B, W, R, He = HN.RT, HN.Party, HN.Store, HN.Grudge, HN.Goals, HN.Body, HN.Walk, HN.Ride, HN.Health
+    HN.Stance.ON, HN.Role.ON = false, false
+    local clock = HN.now() + 1000
+    local keep = { HN.now, getCell, B.isStandable, Go.go, W.halt, getSpecificPlayer, ZombRand, HN.Talk.say, B.isAlive, B.setPace, RT.after, RT.parkBody, HN.Way.stepTo, HN.Sound.hear, HN.Treat.step }
+    local steps, heard, treated = {}, 0, 0
+    HN.Way.stepTo = function(_, r, sq) steps[#steps + 1] = { r.id, sq.x, sq.y } end
+    HN.Sound.hear = function() heard = heard + 1 end
+    HN.Treat.step = function() treated = treated + 1 end
+    HN.now = function() return clock end
+    B.isAlive = function() return true end
+    B.setPace = function() end
+    local later = {}
+    RT.after = function(_, fn) later[#later + 1] = fn end
+    local said, walks = {}, {}
+    HN.Talk.say = function(id, _, key) said[#said + 1] = id .. " " .. key return true end
+    Go.go = function(b, r, st, g, x, y, z) r.goalX, r.goalY = x, y; g.tx, g.ty = x, y; walks[#walks + 1] = { r.id, x, y } end
+    local goes = 0
+    local realGo = W.go
+    W.halt = function(b, r) r.goalX, r.goalY = nil, nil end
+    -- the car: stands at 39010, 39000, three tiles long down y; the wheel and three seats
+    local car = { x = 39010.5, y = 39000.5, speed = 0, gone = false, n = 4, fitted = { [0] = true, true, true, true }, things = {}, chars = {},
+        locked = {}, open = {}, did = {}, noIn = {}, noOut = {}, sql = 77, reads = 0,
+        spot = { [1] = { 39012.5, 38999.5 }, [2] = { 39008.5, 39001.5 }, [3] = { 39012.5, 39001.5 } } }
+    local function carObj(c)
+        local parts = {}
+        return H.java("BaseVehicle", {
+            getX = function() c.reads = c.reads + 1 return c.x end, getY = function() return c.y end, getZ = function() return 0 end,
+            getCurrentSpeedKmHour = function() return c.speed end, isRemovedFromWorld = function() return c.gone end,
+            getMaxPassengers = function() return c.n end, isSeatInstalled = function(_, s) return c.fitted[s] == true end,
+            isSeatOccupied = function(_, s) return c.things[s] == true or c.chars[s] ~= nil end, getCharacter = function(_, s) return c.chars[s] end,
+            getPassengerArea = function(_, s) return c.spot[s] ~= nil and "Seat" .. s or nil end,
+            getAreaCenter = function(_, a) local s = tonumber(string.sub(a, 5)) return { getX = function() return c.spot[s][1] end, getY = function() return c.spot[s][2] end } end,
+            isEnterBlocked = function(_, _, s) return c.noIn[s] == true end, isExitBlocked = function(_, s) return c.noOut[s] == true end,
+            getPassengerDoor = function(_, s)
+                parts[s] = parts[s] or { s = s, getDoor = function() return { isLocked = function() return c.locked[s] == true end, setLocked = function(_, v) c.locked[s] = v end, setOpen = function(_, v) c.open[s] = v end, isOpen = function() return c.open[s] == true end } end }
+                return parts[s]
+            end,
+            playPartAnim = function(_, part, what) c.did[#c.did + 1] = what .. " " .. part.s end, playPartSound = function() end,
+            getSqlId = function() return c.sql end, getScript = function() return { getPlayerDamageProtection = function() return c.protect or 1 end } end })
+    end
+    local v = carObj(car)
+    local blocked, walls, stoodOn = {}, {}, {}
+    local function under(c, x, y) return not c.gone and math.abs(x - math.floor(c.x)) <= 1 and math.abs(y - math.floor(c.y)) <= 2 end
+    local function square(x, y, z)
+        return { x = x, y = y, getX = function() return x end, getY = function() return y end, getZ = function() return z end, getRoom = function() return nil end,
+            isVehicleIntersecting = function() return under(car, x, y) end, getVehicleContainer = function() return under(car, x, y) and v or nil end,
+            isBlockedTo = function(_, o) return walls[x .. "," .. y .. ">" .. o.x .. "," .. o.y] == true end,
+            getMovingObjects = function() return { isEmpty = function() return stoodOn[x .. "," .. y] ~= true end } end }
+    end
+    local carList = {}
+    getCell = function() return H.java("IsoCell", { getGridSquare = function(_, x, y, z) return square(x, y, z) end,
+        getVehicles = function() return { iterator = function() local i = 0 return { hasNext = function() return i < #carList end, next = function() i = i + 1 return carList[i] end } end } end }) end
+    carList[1] = v
+    B.isStandable = function(sq) return sq ~= nil and not blocked[sq.x .. "," .. sq.y] end
+    local you = { x = 39010.5, y = 39000.5, car = nil }
+    local player = H.java("IsoPlayer", { getX = function() return you.x end, getY = function() return you.y end, getZ = function() return 0 end, isDead = function() return false end, getUsername = function() return "" end,
+        isAsleep = function() return false end, isPlayerMoving = function() return false end, isSneaking = function() return false end, getVehicle = function() return you.car end })
+    getSpecificPlayer = function() return player end
+    local who = G.key(player)
+    local function body(s)
+        return H.java("IsoZombie", { getX = function() return s.x end, getY = function() return s.y end, getZ = function() return 0 end, isDead = function() return false end,
+            setX = function(_, x) s.x = x s.moves = (s.moves or 0) + 1 end, setY = function(_, y) s.y = y end, setZ = function() end, setLastX = function() end, setLastY = function() end,
+            setDoRender = function(_, on) s.drawn = on end, getDoRender = function() return s.drawn ~= false end, setVehicle = function(_, c) s.car = c end, getVehicle = function() return s.car end,
+            getCurrentSquare = function() return square(math.floor(s.x), math.floor(s.y), 0) end, setVariable = function() end, faceLocationF = function() end,
+            setUseless = function() end, setNoTeeth = function() end, setInvulnerable = function() end, setZombiesDontAttack = function() end, setIsAiming = function() end, setTurnDelta = function() end,
+            getPrimaryHandItem = function() return nil end, getSecondaryHandItem = function() return nil end })
+    end
+    local l = {}
+    local function person(x, y)
+        local rec = { id = S.newId() }
+        HN.Look.newLook(rec); HN.Look.newName(rec)
+        rec.x, rec.y, rec.z, rec.born, rec.prof, rec.tr = math.floor(x), math.floor(y), 0, 7, "none", {}
+        S.add(rec)
+        local s = { x = x, y = y }
+        local b = body(s)
+        RT.bodies[rec.id] = b
+        rec.party = { w = who, at = 0, why = "love" }
+        local q = { rec = rec, body = b, st = RT.walkState(rec.id), s = s, id = rec.id, g = { name = "company" } }
+        q.st.goal = q.g
+        l[#l + 1] = q
+        return q
+    end
+    P.touch()
+    local function step(q) return R.step(q.body, q.rec, q.st, q.g, player, nil, clock) end
+    local function tick(ms) clock = clock + (ms or 1000) end
+    R.reset()
+    local a = person(39004.5, 39004.5) -- (nearest to the rear left door, seat 2)
+
+    -- 1. you are on foot
+    H.expect(step(a) == false and #walks == 0, "you are on foot: the car is nothing to them, and they follow as ever")
+    H.expect(R.calls(a.rec, a.st, player, nil) == false, "... and nothing keeps them from things of their own while you stand about")
+    -- 2. you get in: they make for the nearest door
+    you.car = v
+    H.expect(R.calls(a.rec, a.st, player, nil) == true, "you sit in a car: keeping with you is worth it though you sit still (they do not wander off for small things)")
+    local r1 = step(a)
+    H.expect(r1 == true and #walks == 1 and walks[1][2] == 39008 and walks[1][3] == 39001, "you are in a car: they walk to the tile outside the nearest free door (" .. tostring(walks[1] and walks[1][2]) .. "," .. tostring(walks[1] and walks[1][3]) .. ")")
+    H.expect(R.to[a.id] ~= nil and R.to[a.id].seat == 2, "... and that seat is theirs while they come (seat " .. tostring(R.to[a.id] and R.to[a.id].seat) .. ")")
+    H.expect(R.seatFree(v, 0) == false and R.seatFree(v, 4) == false and R.seatFree(v, 1) == true, "the wheel is no seat for them, nor is a seat the car does not have")
+    tick() step(a)
+    H.expect(#walks == 1, "... one walk order, not one a second")
+    -- a second one, nearer the same door, gets another seat
+    local b2 = person(39006.5, 39002.5)
+    step(b2)
+    H.expect(R.to[b2.id] ~= nil and R.to[b2.id].seat ~= 2 and R.to[b2.id].seat ~= 0, "a second one does not make for the seat the first is walking to, nor for the wheel (seat " .. tostring(R.to[b2.id] and R.to[b2.id].seat) .. ")")
+    -- 3. at the door of a car that rolls: not in
+    a.s.x, a.s.y = 39008.5, 39001.5
+    car.speed = 9
+    tick() local r3 = step(a)
+    H.expect(r3 == true and a.rec.ride == nil, "at the door of a car that rolls: nobody gets in")
+    -- 4. it stands: in, by the door, which was locked
+    car.speed, car.locked[2] = 0.5, true
+    tick() local on, words = step(a)
+    H.expect(on == true and words ~= nil and a.rec.ride ~= nil and a.rec.ride.seat == 2, "the car stands: they get in, and that is the end of walking after you (" .. tostring(words) .. ")")
+    H.expect(a.s.drawn == false and a.s.car == v, "in the car their body is not drawn, and is the car's (so it is not run over)")
+    H.expect(a.s.x == car.x and a.s.y == car.y, "... and is where the car is")
+    H.expect(car.did[1] == "Open 2" and car.open[2] == true and car.locked[2] == false, "their door opened, unlocked from inside (" .. tostring(car.did[1]) .. ")")
+    for i = 1, #later do later[i]() end
+    later = {}
+    H.expect(car.did[2] == "Close 2" and car.open[2] == false, "... and shut again behind them")
+    H.expect(a.rec.ride.car == 77 and R.on[a.id] == true, "who rides in which car is kept for the save (car " .. tostring(a.rec.ride.car) .. ")")
+    H.expect(HN.Chase.holds(a.body) == true and HN.Chase.holds(b2.body) ~= true, "sitting in a car their thinking on foot rests; somebody outside thinks as ever")
+    RT.jobHear(a.id, clock) RT.jobHear(b2.id, clock)
+    H.expect(heard == 1, "a noise: nobody in a car goes to look or creeps off; somebody outside hears as ever (" .. heard .. ")")
+    RT.jobTreat(a.id, clock)
+    H.expect(treated == 1, "in the car seat a wound can still be bandaged")
+    a.rec.goalX = nil
+    realGo(a.body, a.rec, a.st, 39020, 39020, 0, nil, nil, "test")
+    H.expect(a.rec.goalX == nil, "nobody walks anywhere from inside a car")
+    -- the second one gets in too
+    local sb = R.to[b2.id].seat
+    b2.s.x, b2.s.y = math.floor(car.spot[sb][1]) + 0.5, math.floor(car.spot[sb][2]) + 0.5
+    tick() step(b2)
+    H.expect(b2.rec.ride ~= nil and b2.rec.ride.seat == sb, "the second one gets in by their own door")
+    -- 5. a third: no seat but one, and that one has a box on it
+    car.things[sb == 1 and 3 or 1] = true
+    local c3 = person(39005.5, 39000.5)
+    local r5 = step(c3)
+    H.expect(r5 == false and #said == 1 and string.find(said[1], "noroom", 1, true) ~= nil and c3.rec.ride == nil, "no seat left (the wheel is never theirs, a seat with things on it is no seat): they say so, and follow on foot as before (" .. tostring(said[1]) .. ")")
+    tick() step(c3) tick() step(c3)
+    H.expect(#said == 1, "... said once, not every second")
+    H.expect(R.calls(c3.rec, c3.st, player, nil) == false, "... and that car no longer keeps them from things of their own")
+    -- 6. the car drives: bodies come along, and only when it has moved
+    local m0, k0 = a.s.moves, R.count.moved
+    R.carry()
+    H.expect(a.s.moves == m0, "the car stands: no body is moved")
+    car.x, car.y, car.speed = 39030.5, 39060.5, 40
+    R.carry()
+    H.expect(a.s.x == 39030.5 and a.s.y == 39060.5 and b2.s.x == 39030.5, "the car has driven on: their bodies are where it is")
+    H.expect(R.count.moved == k0 + 2, "... one move each (" .. (R.count.moved - k0) .. ")")
+    -- 7. you stay in: nobody gets out, rolling or standing
+    tick() R.watch(clock)
+    car.speed = 0
+    tick() R.watch(clock)
+    H.expect(a.rec.ride ~= nil and b2.rec.ride ~= nil, "you sit in the car: so do they")
+    -- 8. you take the seat of one of them: they move over
+    car.things[sb == 1 and 3 or 1] = nil
+    car.chars[2] = player
+    tick() R.watch(clock)
+    H.expect(a.rec.ride ~= nil and a.rec.ride.seat ~= 2 and a.rec.ride.seat ~= sb and a.rec.ride.seat ~= 0, "you move over into their seat: they move to a free one (seat " .. tostring(a.rec.ride and a.rec.ride.seat) .. ")")
+    car.chars[2] = nil
+    -- 9. you get out of a car that still rolls: they stay till it stands
+    you.car, you.x, you.y = nil, 39028.5, 39060.5
+    car.speed = 6
+    tick() R.watch(clock)
+    H.expect(a.rec.ride ~= nil, "you are out and the car still rolls: nobody gets out of a rolling car")
+    car.speed = 0
+    car.did = {}
+    local sa = a.rec.ride.seat
+    tick() R.watch(clock)
+    H.expect(a.rec.ride == nil and b2.rec.ride == nil, "it stands: they get out after you")
+    H.expect(a.s.drawn == true and a.s.car == nil and R.hidden[a.body] == nil and R.on[a.id] == nil, "out of the car they are drawn again, nobody's but their own")
+    local sx, sy = car.spot[sa][1] + 20, car.spot[sa][2] + 60 -- (the made-up car's doors stay where they were: the spots move with it here)
+    H.expect(not under(car, math.floor(a.s.x), math.floor(a.s.y)), "... and stand on ground that is not under the car (" .. a.s.x .. "," .. a.s.y .. ")")
+    H.expect(HN.Chase.holds(a.body) ~= true, "... thinking on foot again")
+    H.expect(Go.pending[a.id] == true, "... and look at once for what to do next (keeping with you)")
+    -- 10. back in; then they are with nobody any more: out, when it stands
+    car.x, car.y = 39010.5, 39000.5
+    you.car = v
+    a.s.x, a.s.y = 39008.5, 39001.5
+    a.st.goal = a.g
+    tick() step(a)
+    H.expect(a.rec.ride ~= nil, "you get in again: so do they")
+    a.rec.party = nil
+    P.touch()
+    car.speed = 30
+    tick() R.watch(clock)
+    H.expect(a.rec.ride ~= nil, "they have parted from you, at speed: they stay in until the car stands")
+    car.speed = 0
+    tick() R.watch(clock)
+    H.expect(a.rec.ride == nil, "... and get out then")
+    -- 11. a door that is blocked: out on the nearest free ground
+    a.rec.party = { w = who, at = 0, why = "love" }
+    P.touch()
+    a.s.x, a.s.y = 39008.5, 39001.5
+    a.st.goal = a.g
+    tick() step(a)
+    local seat = a.rec.ride and a.rec.ride.seat or 2
+    car.noOut = { [0] = true, true, true, true }
+    you.car = nil
+    tick() R.watch(clock)
+    H.expect(a.rec.ride == nil and not under(car, math.floor(a.s.x), math.floor(a.s.y)) and HN.dist2(a.s.x, a.s.y, car.x, car.y) <= 16, "every way out by a door is blocked: they are out on the nearest free ground, not under the car (" .. a.s.x .. "," .. a.s.y .. ")")
+    local atDoor = false
+    for s8 = 1, 3 do if a.s.x == math.floor(car.spot[s8][1]) + 0.5 and a.s.y == math.floor(car.spot[s8][2]) + 0.5 then atDoor = true end end
+    H.expect(not atDoor, "... and not outside a door that is blocked")
+    car.noOut = {}
+    -- 12. the car is gone from the world: they are out where they were
+    you.car = v
+    a.s.x, a.s.y = 39008.5, 39001.5
+    a.st.goal = a.g
+    tick() step(a)
+    car.gone = true
+    tick() R.watch(clock)
+    H.expect(a.rec.ride == nil and a.s.drawn == true and a.s.car == nil, "the car is gone from the world: they are out, and themselves again")
+    car.gone = false
+    -- 13. a body the game takes back is drawn again, whoever gets it next
+    a.s.x, a.s.y = 39008.5, 39001.5
+    a.st.goal = a.g
+    tick() step(a)
+    H.expect(a.s.drawn == false, "(in again)")
+    B.release(a.body)
+    H.expect(a.s.drawn == true and a.s.car == nil and R.hidden[a.body] == nil, "a body the game takes away while they ride is drawn again and is no car's: the next zombie in it is an ordinary one")
+    -- 14. the next body built for them is in the car before it is ever drawn; so is one after a load
+    local s2 = { x = car.x, y = car.y }
+    local nb = body(s2)
+    RT.bodies[a.id] = nb
+    a.rec.x, a.rec.y = math.floor(car.x), math.floor(car.y)
+    R.resume(a.rec, nb)
+    H.expect(s2.drawn == false and s2.car == v and a.rec.ride ~= nil, "the new body built for somebody who rides is in the car at once, not drawn")
+    R.reset() -- (a load: nothing of the session is left, only what is saved)
+    local s3 = { x = car.x, y = car.y }
+    local nb3 = body(s3)
+    RT.bodies[a.id] = nb3
+    R.resume(a.rec, nb3)
+    H.expect(s3.drawn == false and s3.car == v and R.cars[a.id] == v and R.on[a.id] == true, "after a load the car that stands where they are, the one of the save, is theirs again")
+    R.reset() -- (saved at speed: their place is some tiles behind the car)
+    a.rec.x, a.rec.y = math.floor(car.x), math.floor(car.y) - 8
+    local s5 = { x = car.x, y = car.y - 8 }
+    local nb5 = body(s5)
+    RT.bodies[a.id] = nb5
+    R.resume(a.rec, nb5)
+    H.expect(s5.drawn == false and s5.car == v and s5.y == car.y, "saved while driving, their place a few tiles behind the car: still theirs, and they are in it")
+    R.reset()
+    a.rec.y = math.floor(car.y) - 30
+    local s6 = { x = car.x, y = car.y - 30 }
+    local nb6 = body(s6)
+    RT.bodies[a.id] = nb6
+    R.resume(a.rec, nb6)
+    H.expect(s6.drawn ~= false and a.rec.ride == nil, "the car of the save is thirty tiles off: they are out")
+    a.rec.ride = { seat = 2, car = 77 }
+    a.rec.x, a.rec.y = math.floor(car.x), math.floor(car.y)
+    car.sql = 78
+    R.reset()
+    local s4 = { x = car.x, y = car.y }
+    local nb4 = body(s4)
+    RT.bodies[a.id] = nb4
+    R.resume(a.rec, nb4)
+    H.expect(s4.drawn ~= false and a.rec.ride == nil and R.on[a.id] == nil, "another car stands there now: they are simply out")
+    car.sql = 77
+    -- 15. a crash: the game's own sum
+    local rolls = {}
+    local function dice(list) local i = 0 return function(n) i = i + 1 rolls[#rolls + 1] = n return list[i] or 1 end end
+    local hurt = { id = S.newId(), x = 0, y = 0, z = 0 }
+    S.add(hurt)
+    local n1 = R.crash(hurt, 30, 1, dice({ 4, 5000, 1 })) -- (part 5; half way between 15 and 30; no wound)
+    local got = 100 - He.partHealth(hurt, 5)
+    H.expect(n1 == 1 and math.abs(got - 22.5 * 0.9 * He.severity()) < 0.01, "a crash of strength 30: one place, hurt by between 15 and 30 x 0.9, the game's sum for a player (" .. got .. ")")
+    H.expect(not He.has(hurt, 5, "dw") and not He.has(hurt, 5, "sc"), "... and no wound when the dice say none")
+    local h2 = { id = S.newId(), x = 0, y = 0, z = 0 }
+    S.add(h2)
+    local n2 = R.crash(h2, 80, 0.5, dice({ 1, 1, 0, 9999, 0 })) -- (3 places; the first: part 1, as hard as can be, a deep wound)
+    H.expect(n2 == 3, "a crash of strength 80: two or three places (" .. n2 .. ")")
+    H.expect(He.has(h2, 1, "dw"), "... and over 40, one in twelve, a deep wound")
+    local n3 = R.crash({ id = "x", x = 0, y = 0, z = 0 }, 4, 1, dice({ 2, 0 }))
+    H.expect(n3 == 1, "a bump: one place")
+    local soft = { id = S.newId(), x = 0, y = 0, z = 0 }
+    S.add(soft)
+    R.crash(soft, 4, 1, dice({ 2, 0 }))
+    H.expect(math.abs((100 - He.partHealth(soft, 3)) - 5 * 0.9 * He.severity()) < 0.01, "... never by less than 5 x 0.9 (" .. (100 - He.partHealth(soft, 3)) .. ")")
+    R.hurtMore = function(_, d) return d / 2 end
+    local belt = { id = S.newId(), x = 0, y = 0, z = 0 }
+    S.add(belt)
+    R.crash(belt, 30, 1, dice({ 4, 5000, 1 }))
+    H.expect(math.abs((100 - He.partHealth(belt, 5)) - got / 2) < 0.01, "the hook for traits changes how hard it hits them")
+    R.hurtMore = nil
+    -- the game's event: everybody of ours in THAT car, once a crash
+    R.reset()
+    a.rec.ride, a.rec.hp = { seat = 2, car = 77 }, nil
+    R.on[a.id], R.cars[a.id] = true, v
+    local other = carObj({ x = 1, y = 1, speed = 0, n = 4, fitted = {}, things = {}, chars = {}, spot = {}, did = {}, noIn = {}, noOut = {}, locked = {}, open = {}, sql = 5, reads = 0 })
+    b2.rec.ride, b2.rec.hp = { seat = 1, car = 5 }, nil
+    R.on[b2.id], R.cars[b2.id] = true, other
+    you.car = v
+    local k = R.count.crash
+    ZombRand = function() return 1 end
+    R.onCrash(player, "CARCRASHDAMAGE", 35)
+    H.expect(R.count.crash == k + 1 and a.rec.hp ~= nil and b2.rec.hp == nil, "the game hurts you in a crash: whoever of ours sits in that car is in it too, and nobody in another car")
+    R.onCrash(player, "CARCRASHDAMAGE", 35)
+    H.expect(R.count.crash == k + 1, "... once a crash, however often the game says so in the same moment")
+    R.onCrash(player, "FALLDOWN", 35)
+    tick() R.onCrash(player, "FALLDOWN", 35)
+    H.expect(R.count.crash == k + 1, "... and only for a crash")
+    -- 16. with nobody riding, nothing is read
+    R.reset()
+    a.rec.ride, b2.rec.ride = nil, nil
+    car.reads = 0
+    R.carry() R.watch(clock)
+    H.expect(car.reads == 0, "with nobody riding, the car is not looked at")
+    -- 17. the fake: no body while they ride
+    R.BODY = false
+    local parked = nil
+    RT.parkBody = function(id) parked = id RT.bodies[id] = nil end
+    car.x, car.y, car.speed = 39010.5, 39000.5, 0
+    you.car = v
+    local f = person(39008.5, 39001.5)
+    tick() step(f)
+    H.expect(f.rec.ride ~= nil and parked == f.id and R.noBody(f.rec) == true, "the fake: in the car they have no body, and none is built for them")
+    car.x, car.y = 39040.5, 39000.5
+    tick() R.watch(clock)
+    H.expect(f.rec.x == 39040, "... and where they are follows the car (" .. f.rec.x .. ")")
+    you.car = nil
+    tick() R.watch(clock)
+    H.expect(f.rec.ride == nil and R.noBody(f.rec) == false and not under(car, f.rec.x, f.rec.y), "... and out of the car they are beside it, where a body is built for them (" .. f.rec.x .. "," .. f.rec.y .. ")")
+    R.BODY = true
+    -- 18. through the goal itself: Party.follow asks the car first
+    R.reset()
+    car.x, car.y = 39010.5, 39000.5
+    you.car, you.x, you.y = v, 39010.5, 39000.5
+    local z = person(39004.5, 39004.5)
+    walks = {}
+    P.trail(clock)
+    local over = P.follow(z.body, z.rec, z.st, z.g, clock)
+    H.expect(over == nil and #walks == 1 and walks[1][2] == 39008 and walks[1][3] == 39001, "keeping with you, with you in a car: to its door (" .. tostring(walks[1] and walks[1][2]) .. "," .. tostring(walks[1] and walks[1][3]) .. ")")
+    z.s.x, z.s.y = 39008.5, 39001.5
+    tick()
+    over = P.follow(z.body, z.rec, z.st, z.g, clock)
+    H.expect(over ~= nil and z.rec.ride ~= nil, "... and in: the goal is over, with words (" .. tostring(over) .. ")")
+    H.expect(P.score(z.rec, z.st, 0, 0, 0) ~= nil, "(the score of keeping company can still be asked of somebody who rides)")
+    -- you sit still in a car with somebody near who has no reason to move: keeping with you still counts
+    R.reset()
+    z.rec.ride = nil
+    local n1 = person(39006.5, 39001.5)
+    you.car = nil
+    P.trail(clock)
+    n1.st.pd = 3
+    tick(20000)
+    local s0 = P.score(n1.rec, n1.st, 0, 0, 0)
+    you.car = v
+    local s1 = P.score(n1.rec, n1.st, 0, 0, 0)
+    H.expect(s0 == 0 and s1 == P.SCORE, "standing about beside you they have time for things of their own (" .. tostring(s0) .. "); with you sitting in a car that waits for them, they come (" .. tostring(s1) .. ")")
+    n1.rec.party = nil
+    P.touch()
+    -- the last step to a door: too near for a walk to begin, and a wall between
+    R.reset()
+    z.rec.ride = nil
+    car.x, car.y, car.speed = 39010.5, 39000.5, 0
+    you.car = v
+    local d1 = person(39007.5, 39000.5) -- (the tile beside the door tile 39008,39001, 1.4 from its middle)
+    walks, steps = {}, {}
+    walls["39007,39000>39008,39001"] = true
+    local on1 = step(d1)
+    H.expect(on1 == true and d1.rec.ride == nil and #steps == 1 and steps[1][2] == 39008 and steps[1][3] == 39001 and #walks == 0, "a step from the door with a wall between: not through the wall; the last step is to the very square (a walk would not begin so near)")
+    tick() step(d1)
+    H.expect(#steps == 1, "... one such step, not one a second")
+    walls = {}
+    tick() step(d1)
+    H.expect(d1.rec.ride ~= nil, "the tile next to the door's, nothing between: in (they need not stand on the very square)")
+    -- out by another door when somebody stands outside theirs
+    local seat1 = d1.rec.ride.seat
+    stoodOn[math.floor(car.spot[seat1][1]) .. "," .. math.floor(car.spot[seat1][2])] = true
+    you.car = nil
+    tick() R.watch(clock)
+    local other = false
+    for s9 = 1, 3 do if s9 ~= seat1 and d1.s.x == math.floor(car.spot[s9][1]) + 0.5 and d1.s.y == math.floor(car.spot[s9][2]) + 0.5 then other = true end end
+    H.expect(d1.rec.ride == nil and other, "somebody stands outside their door: they get out by another door of the car (" .. d1.s.x .. "," .. d1.s.y .. ")")
+    stoodOn = {}
+    you.car = v
+    -- knowing where you are: seen, or heard close by
+    R.reset()
+    local far = person(39010.5, 39020.5)
+    far.st.seesPlayer = false
+    P.trail(clock)
+    walks = {}
+    P.follow(far.body, far.rec, far.st, far.g, clock)
+    H.expect(R.to[far.id] == nil, "twenty tiles off and not seeing you: they do not know of the car, and make for no door of it")
+    far.st.seesPlayer = true
+    tick() P.follow(far.body, far.rec, far.st, far.g, clock)
+    H.expect(R.to[far.id] ~= nil, "... seeing you in it, they come to it")
+    far.rec.party = nil
+    d1.rec.party = nil
+    P.touch()
+    -- a seat promised to somebody who stopped coming is free again after a moment
+    R.reset()
+    z.rec.ride = nil
+    local w1, w2 = person(39004.5, 39004.5), person(39004.5, 39005.5)
+    car.fitted = { [0] = true, false, true, false } -- (one seat only)
+    step(w1)
+    step(w2)
+    H.expect(R.to[w1.id] ~= nil and R.to[w2.id] == nil, "one seat, two people: it is the first one's")
+    w2.st.rideNo = nil
+    tick(4000) step(w2)
+    H.expect(R.to[w2.id] ~= nil and R.to[w2.id].seat == 2, "the first one stopped coming: after a moment the seat is the other's")
+    car.fitted = { [0] = true, true, true, true }
+
+    HN.now, getCell, B.isStandable, Go.go, W.halt, getSpecificPlayer, ZombRand, HN.Talk.say, B.isAlive, B.setPace, RT.after, RT.parkBody, HN.Way.stepTo, HN.Sound.hear, HN.Treat.step = unpack(keep)
+    R.reset()
+    for i = 1, #l do RT.bodies[l[i].id] = nil S.remove(l[i].id) end
+    timeOfDay = nil
+    HN.removeAll()
+end
 local ok154, err154 = pcall(section154)
 if HN.Defend ~= nil then HN.Defend.testHostile = nil end
 H.expect(ok154, "section 154 ran to the end (" .. tostring(err154) .. ")")
@@ -38583,6 +39012,9 @@ H.expect(ok164, "section 164 ran to the end (" .. tostring(err164) .. ")")
 local ok165, err165 = pcall(section165)
 if HN.Defend ~= nil then HN.Defend.testHostile = nil end
 H.expect(ok165, "section 165 ran to the end (" .. tostring(err165) .. ")")
+local ok166, err166 = pcall(section166)
+if HN.Defend ~= nil then HN.Defend.testHostile = nil end
+H.expect(ok166, "section 166 ran to the end (" .. tostring(err166) .. ")")
 end)()
 
 H.done()

@@ -333,7 +333,9 @@ Walk.downHook = nil
 -- (v0.2.3) Walk.swingHook (set by HN_Fight): someone in the middle of a shove keeps
 -- the walk for when the shove is done. One compare otherwise.
 Walk.swingHook = nil
+Walk.rideHook = nil -- (v0.3.42, set by HN_Ride) fn(rec) -> true: they sit in a car, and walk nowhere
 function Walk.go(body, rec, st, x, y, z, viaX, viaY, why)
+    if Walk.rideHook ~= nil and Walk.rideHook(rec) == true then return end
     st.turn = nil -- (v0.3.2: waiting at a door, HN_Turns: that was for the old walk)
     if st.pwait ~= nil then st.pwaitTurn = true end -- (waiting for a friend: stood still again, HN_Pace)
     if st.swinging and Walk.swingHook ~= nil and HN.tryOnce("walk.swing", Walk.swingHook, body, rec, st, x, y, z, viaX, viaY, why) == true then return end

@@ -305,6 +305,8 @@ Dealing with other groups (v0.3.40; `HN_Deal.lua`, `HN_BaseTrade.lua`): the base
 
 A base in one press (v0.3.42; `HN_Setup.lua`): when you take a house, or under Zones, the screen shows what could go where by what is really there, and marks it when you say yes. Your people then plan what the place lacks, one thing at a time (a switch under Plans). `HN_BaseHome.lua`: what happened while you were out, and why somebody does what they do. `HN_First.lua`: a short line the first time something new comes up, with a switch in the options. For testing, with the Debug tools setting on: a page of what happened that nobody can see by looking (`HN_Proof.lua`; its header says how any file reports to it in one line). Cost: the look over the house on a press; a compare a second; one look every ten game minutes. Test: "Set-up test" on the Routes page.
 
+Riding along (v0.3.42; `HN_Ride.lua`, the plan is `driving-plan.md`): whoever is with you gets into the car you sit in. They walk to a door, it opens, they are in; they get out by it again when you are out and the car stands. Nobody boards a rolling car, nobody takes the wheel, and with more friends than seats somebody says there is no room. In the car they are not drawn, as you are not. A crash that hurts you hurts them by the same rule. One-press test: Ride test (K, Routes page). Survivors who drive themselves are the next stage.
+
 Loaded line: `[HumanNature] loaded v0.3.42`.
 
 Everything below this line was written for the 0.1 builds (walking, doors, sight, sound) and is kept as it was.
