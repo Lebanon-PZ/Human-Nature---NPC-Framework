@@ -399,6 +399,7 @@ function Ride.alight(id, why)
         put(body, x, y, cz)
     end
     Store.setPos(rec, x, y, cz)
+    if body ~= nil then HN.tryOnce("left.out", HN.Left.out, HN.RT.outfitKey(rec.outfitId), x, y) end -- (a car goes further than HN_Left looks for them)
     Goals.news(id)
     did(rec, "out", seat)
     HN.log(Store.fullName(rec) .. " gets out of the car: " .. why)
@@ -427,6 +428,7 @@ end
 -- Once a second: is it time to get out?
 function Ride.watch(now)
     if not anyone() then return end
+    Ride.from = Ride.from or now
     local out = nil
     for id in pairs(Ride.on) do
         local rec = Store.get(id)
@@ -435,8 +437,15 @@ function Ride.watch(now)
         if rec == nil or rec.ride == nil then why = "gone"
         elseif v == nil then
             -- (after a load: the car is found when their body is built, Ride.resume. No body in sight of
-            -- anybody: they wait on paper, where they are.)
-            why = nil
+            -- anybody: the car you sit in, if it is that one; else, a moment after the start, they are out.)
+            local p = getSpecificPlayer(0)
+            local c = p ~= nil and p:getVehicle() or nil
+            if c ~= nil and c:getSqlId() == rec.ride.car then
+                Ride.cars[id] = c
+                Store.setPos(rec, c:getX(), c:getY(), c:getZ())
+            elseif p ~= nil and HN.RT.bodies[id] == nil and now - Ride.from > 10000 then
+                rec.ride, Ride.on[id] = nil, nil
+            end
         elseif v:isRemovedFromWorld() then why = "the car is gone"
         elseif rec.ride.drv then
             -- (v0.3.43: at the wheel, HN_Drive: out when the drive is over)

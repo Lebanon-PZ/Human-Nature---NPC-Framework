@@ -1271,6 +1271,9 @@ local function jobGoals(id, now)
     if body == nil then return end
     if rec.ride ~= nil then -- (v0.3.42: in a car: only who they are with; HN_Ride looks to the rest)
         HN.tryOnce("party.step", HN.Party.step, body, rec, st, now)
+        local p = getSpecificPlayer(0) -- (you sleep in the car: so do they, as well as one does in a seat)
+        local naps = p ~= nil and p:isAsleep() == true
+        if naps and not Needs.asleep(rec) then Needs.sleep(rec, Needs.BED.badBed, Needs.now()) elseif not naps and Needs.asleep(rec) then Needs.wake(rec, Needs.now()) end
         return
     end
     HN.tryOnce("party.step", HN.Party.step, body, rec, st, now) -- (v0.2.113: who they are with)
@@ -1545,7 +1548,7 @@ local function onGameStart()
     for _, rec in pairs(Store.records()) do
         if rec.prof == nil and HN.tryOnce("traits.makePerson", Traits.makePerson, rec) then made = made + 1 end
     end
-    for _, rec in pairs(Store.records()) do HN.tryOnce("traits.more", Traits.morePersonality, rec) end -- (v0.2.107: four numbers that came later)
+    for _, rec in pairs(Store.records()) do if rec.ride ~= nil then HN.Ride.on[rec.id] = true end HN.tryOnce("traits.more", Traits.morePersonality, rec) end -- (v0.2.107: four numbers that came later)
     if made > 0 then HN.log(made .. " survivors from an older version got a profession, traits and a personality") end
     RT.guard = { wasOpen = false, wasArrived = nil, untilMs = 0 }
     Events.OnTick.Add(onTick)

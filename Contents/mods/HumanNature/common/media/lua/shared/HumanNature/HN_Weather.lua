@@ -326,7 +326,8 @@ end
 function Weather.at(body, rec, st)
     local e = { rain = 0 }
     local sq = body:getCurrentSquare()
-    e.roof = sq == nil or sq:isInARoom() or not sq:isOutside()
+    local car = rec.ride ~= nil and HN.Ride ~= nil and HN.Ride.cars[rec.id] or nil
+    e.roof = sq == nil or sq:isInARoom() or not sq:isOutside() or car ~= nil and car:hasRoof(rec.ride.seat) == true
     if test() ~= nil then
         e.air, e.wind, e.rain = test().air, test().wind or test().air, e.roof and 0 or test().rain or 0
     else

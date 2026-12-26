@@ -94,6 +94,7 @@ function Last.bring(rec, who)
     local w = Last.forOne(rec)
     if w == nil then return false end
     book()[rec.id] = nil
+    if rec.with ~= nil then rec.with[w.id] = nil end -- (HN_Missed: nobody to wait for any more)
     if rec.missing ~= nil and rec.missing.name == w.from then Air.found(rec)
     else
         local knew = false

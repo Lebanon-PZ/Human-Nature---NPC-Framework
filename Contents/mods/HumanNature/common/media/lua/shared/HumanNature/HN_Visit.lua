@@ -701,7 +701,7 @@ local function yours(v, x, y, r)
     local l = {}
     for id, b in pairs(HN.RT.bodies) do
         local rec = Store.get(id)
-        if rec ~= nil and rec.vis == nil and Body.isAlive(b) and Party.kin(rec, v.to) and HN.dist2(b:getX(), b:getY(), x, y) <= r * r then
+        if rec ~= nil and rec.vis == nil and rec.ride == nil and Body.isAlive(b) and Party.kin(rec, v.to) and HN.dist2(b:getX(), b:getY(), x, y) <= r * r then
             l[#l + 1] = { rec = rec, body = b, st = HN.RT.walkState(id) }
         end
     end
