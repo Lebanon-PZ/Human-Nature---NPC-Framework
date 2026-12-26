@@ -48,7 +48,7 @@ Copy.DIR = "modules"
 Copy.HEAD = "Human Nature module 1"
 Copy.POINTS = { "stand", "sit", "guard", "cook", "store", "farm" }
 Copy.JOINS = { "path", "wall", "clear" }
-Copy.EVERY = 200             -- a module out of a file: no wider and no deeper
+Copy.EVERY = 2000             -- a module out of a file: no wider and no deeper
 Copy.mine = nil              -- { [id] = raw }
 Copy.bundled = {}            -- of add-ons
 Copy.n = 0                   -- goes up on every change

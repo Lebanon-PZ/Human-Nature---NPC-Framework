@@ -119,6 +119,7 @@ local function step()
     elseif c.n == 5 then shot("copy3")
         local raw = U.now.raw
         c.id2 = Copy.save(raw, "Test cabin")
+        HN.log("as a text:\n" .. Copy.write(raw))
         U.now, U.last = nil, c.id2
         BU.put()
         BU.top = 0
