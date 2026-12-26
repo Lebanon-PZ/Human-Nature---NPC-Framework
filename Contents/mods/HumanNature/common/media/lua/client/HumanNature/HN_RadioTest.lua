@@ -59,6 +59,11 @@ function XT.self(player)
     end)
     step("a battery says how full it is", function() local v = instanceItem("Base.Battery"):getCurrentUsesFloat() return type(v) == "number" and v > 0 and v <= 1 or v end)
     step("a radio that can only listen is not taken for a walkie", function() return Carry.read(instanceItem("Base.RadioBlack")).rd == nil end)
+    step("the streets of the map, by name", function()
+        local W = HN.Where
+        for _, p in ipairs({ { 10900, 9780 }, { 10610, 9400 }, { 8150, 11640 }, { 11920, 6890 }, { 6470, 5330 }, { 12900, 1900 }, { 13500, 5300 }, { 10300, 8000 } }) do HN.log("  (" .. p[1] .. ", " .. p[2] .. "): " .. Air.spot(p[1], p[2])) end
+        return W.streets > 0 or "none", W.streets .. " streets"
+    end)
     step("where you are, in words", function() local t = Air.spot(player:getX(), player:getY()) return string.find(t, "IGUI", 1, true) == nil and string.find(t, "%%%d") == nil or t, t end)
     step("the set you hold is found, or there is none", function() local d, why = Air.yourDevice(player) return d ~= nil or why ~= nil, tostring(why or "on") end)
     step("every line of the radio is there", function()

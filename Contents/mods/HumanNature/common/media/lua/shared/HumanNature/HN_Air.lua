@@ -109,7 +109,6 @@ Air.TOWN = 330                -- tiles from the middle of a town: in it
 Air.COLOUR = { 0.93, 0.90, 0.82 }
 Air.TOWNS = { { "Muldraugh", 10754, 9926 }, { "West Point", 11654, 6864 }, { "Riverside", 6450, 5430 }, { "Rosewood", 8159, 11661 }, { "March Ridge", 10130, 12801 },
     { "Louisville", 13077, 2238 }, { "Valley Station", 13447, 5278 }, { "Brandenburg", 2056, 6070 }, { "Ekron", 634, 9746 }, { "Irvington", 2427, 14185 }, { "Echo Creek", 3589, 10952 }, { "Fallas Lake", 7253, 8279 } } -- (the game's own map labels)
-Air.KINDS = { church = "church", police = "police", fire = "fire", school = "school", class = "school", hospital = "clinic", clinic = "clinic", medical = "clinic", gas = "gas", warehouse = "warehouse", barn = "barn", motel = "motel", restaurant = "diner", diner = "diner" }
 
 Air.wordHook, Air.willHook = nil, nil
 Air.log, Air.queue, Air.sent, Air.marked = {}, {}, {}, {}
@@ -132,19 +131,6 @@ local function you() return getSpecificPlayer(0) end
 -- Where: in words
 ---------------------------------------------------------------------------
 
--- What stands there, by the map: "a church", "a house"; else "a place".
-local function building(x, y)
-    local world = getWorld ~= nil and getWorld() or nil
-    local grid = world ~= nil and world:getMetaGrid() or nil
-    local def = grid ~= nil and grid:getBuildingAt(math.floor(x), math.floor(y), 0) or nil
-    if def == nil then return "place" end
-    local rooms = def:getRooms()
-    for i = 0, rooms:size() - 1 do
-        local n = string.lower(tostring(rooms:get(i):getName()))
-        for word, kind in pairs(Air.KINDS) do if string.find(n, word, 1, true) ~= nil then return kind end end
-    end
-    return "house"
-end
 function Air.town(x, y)
     local best, bd = nil, nil
     for i = 1, #Air.TOWNS do
@@ -153,12 +139,7 @@ function Air.town(x, y)
     end
     return best, math.sqrt(bd)
 end
-function Air.spot(x, y)
-    local what = getText("IGUI_HNT_airplace_" .. (HN.tryOnce("air.building", building, x, y) or "place"))
-    local t, d = Air.town(x, y)
-    if d <= Air.TOWN then return getText("IGUI_HNT_airspot_in", what, t[1]) end
-    return getText("IGUI_HNT_airspot_by", what, getText(Thread.way(x - t[2], y - t[3])), t[1])
-end
+function Air.spot(x, y) return HN.Where.spot(x, y) end -- (HN_Where: the building, the street, the town)
 function Air.soon(mins) return getText("IGUI_HNT_airtime_" .. (mins < 20 and 1 or mins < 45 and 2 or mins < 90 and 3 or mins < 300 and 4 or 5)) end
 
 ---------------------------------------------------------------------------

@@ -70,7 +70,7 @@ local function fresh(seed)
     HN.Turned.join() HN.Bitten.join()
     HN.Grey.exact, HN.Mood.ON = true, true
     HN.Air.building = nil
-    getWorld = function() return H.java("IsoWorld", { getMetaGrid = function() return H.java("IsoMetaGrid", { getBuildingAt = function() return nil end, getZonesIntersecting = function() return arr({}) end,
+    getWorld = function() return H.java("IsoWorld", { getMetaGrid = function() return H.java("IsoMetaGrid", { getBuildingAt = function() return nil end, getZonesIntersecting = function() return arr({}) end, getZonesAt = function() return arr({}) end,
         getBuildingsIntersecting = function() end, getMinX = function() return 0 end, getMinY = function() return 0 end, getMaxX = function() return 400 end, getMaxY = function() return 400 end, getChunkDataFromTile = function() return nil end }) end,
         getWorld = function() return "P" end, isHydroPowerOn = function() return true end }) end
     local weather = getClimateManager()
