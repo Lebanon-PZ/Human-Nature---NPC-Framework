@@ -5,6 +5,13 @@
 --    test window changes it). Work that does not fit waits for the next frame, and
 --    the next frame starts where this one stopped, so nothing is starved. The first
 --    job of a frame always runs, so work never stops altogether.
+--  * The budget follows the frame rate (v0.3.44, Joe: 244 frames a second, never settling
+--    under 220 to 200). budgetMs is the most; what a frame really gets (limitMs) is
+--    Class.SHARE of the time the rest of the frame takes: 0.75 ms at 244 frames a second,
+--    1.25 at 144, and the full 2 ms from about 90 down. The same work, over more frames. It
+--    never falls behind for it: when what is due has waited LATE_FROM ms of real time the
+--    limit grows, up to budgetMs at LATE_FULL, and goes back when the work has caught up.
+--    A job that would not fit in what is left (by what it took lately) waits for the next frame.
 --  * Every job registers with a name and a call rate: how often (ms), on which clock
 --    ("game": the mod's clock HN.now, which stands still in a pause and runs faster
 --    on fast-forward; "real": the wall clock), and for whom (once for everyone, or
@@ -33,8 +40,9 @@
 -- unit (about 20). Due work costs one clock read per job call (that read is also
 -- the timing). The game clock (pause, speed) is read 4 times a second at normal
 -- speed, up to 10 on fast-forward: the old brain-pass pace.
--- getTimestampMs counts whole ms: a job under 1 ms often reads 0, so averages are
--- right only over many calls (they are: most jobs run many times a minute).
+-- Due times go by getTimestampMs (whole ms). What work takes is measured with
+-- GameTime.getServerTime (v0.3.44; javap: System.nanoTime() in single player), or a limit
+-- under 1 ms could not be kept.
 
 local HN = require "HumanNature/HN_Core"
 
@@ -42,6 +50,12 @@ local Class = {}
 Class.__index = Class
 
 Class.BUDGETS = { 1, 2, 3, 4, 6, 8 }
+Class.SHARE = 0.18          -- of the time the rest of a frame takes: what the mod may add to it
+Class.LEAST_MS = 0.4        -- but never less than this (or the budget, if that is less)
+Class.LATE_FROM = 40        -- ms of real time that what is due may wait before the limit grows ...
+Class.LATE_FULL = 200       -- ... and is the whole budget
+Class.QUEUE_LATE = 2000     -- the hour's and day's work may wait this much longer
+Class.SLOW_MS = 50          -- a single job that takes this long is named in the console (debug)
 Class.MAX_FAILS = 3         -- a job that errors this many times is switched off
 Class.SLACK = 8             -- ms early that still counts as due (half a frame at 60 fps)
 Class.PACE_MS = 250         -- the game clock is read every this much real time ...
@@ -51,6 +65,20 @@ Class.QUEUE_MAX = 4000      -- clock-event entries waiting at most (past this, n
 
 local function realNow() return getTimestampMs() end
 local function gameNow() return HN.now() end
+local function fineNow()
+    if GameTime ~= nil and GameTime.getServerTime ~= nil then return GameTime.getServerTime() / 1000000 end
+    return getTimestampMs()
+end
+
+-- ms with two decimals, without string.format (Kahlua: no %.2f)
+local function ms2(v)
+    local c = math.floor(v * 100 + 0.5)
+    local whole = math.floor(c / 100)
+    local rest = c - whole * 100
+    if rest < 10 then return whole .. ".0" .. rest end
+    return whole .. "." .. rest
+end
+Class.ms2 = ms2
 
 -- The game clock: pause and speed, 2 game calls. Returns paused, speed.
 local function readGameClock(real)
@@ -68,7 +96,9 @@ function Class.new(opts)
     S.game = opts.game or gameNow
     S.readClock = opts.readClock or readGameClock
     S.log = opts.log or HN.log
+    S.fine = opts.fine or opts.real or fineNow
     S.budgetMs = 2
+    S.limitMs, S.frameMs, S.late, S.speed = 2, 1000 / 60, 0, 1 -- (this frame's limit; a frame without us, evened out; how late work is)
     S.cWork, S.cWorst, S.cOver = 0, 0, 0 -- (v0.2.88) since the session began, never zeroed by the minute line: for the Stress test
     S.jobs = {}             -- name -> job
     S.order = {}            -- jobs (and timed parts) in the order added
@@ -122,7 +152,7 @@ function Class:refuse(name, why)
 end
 
 local function newStats(job)
-    job.calls, job.ms, job.worst, job.fails, job.off = 0, 0, 0, 0, false
+    job.calls, job.ms, job.worst, job.fails, job.off, job.est = 0, 0, 0, 0, false, nil
 end
 
 -- Add (or replace, by name) a job. spec:
@@ -235,14 +265,26 @@ function Class:reset()
     for i = self.qHead, self.qTail do self.qJob[i], self.qId[i] = nil, nil end
     self.qHead, self.qTail = 1, 0
     self.fWork, self.fWorst, self.fOver, self.fFrames, self.fSince, self.lastWork = 0, 0, 0, 0, nil, 0
+    self.limitMs, self.frameMs, self.late, self.f0, self.qSince = self.budgetMs, 1000 / 60, 0, nil, nil
+end
+
+-- The time inside a frame: its start by the wall clock, and what has gone by since by the fine one.
+function Class:clock() return self.r0 + (self.fine() - self.f0) end
+
+-- Has something run in this frame, and would this one go over what is left?
+function Class:wait(job, t, frameStart)
+    return self.ran and job.est ~= nil and t - frameStart + job.est > self.limitMs + 0.001
 end
 
 -- Run one job call, timed and guarded. Returns the real time after it and what it
 -- returned.
 function Class:call(job, t0, a, b)
     local ok, res = pcall(job.fn, a, b)
-    local t1 = self.real()
+    local t1 = self:clock()
     local ms = t1 - t0
+    self.ran = true
+    if job.est == nil then job.est = ms else job.est = job.est + (ms - job.est) * 0.1 end
+    if ms >= Class.SLOW_MS and HN.debug and self == HN.Sched then self:slow(job, ms, a) end
     job.calls = job.calls + 1
     job.ms = job.ms + ms
     if ms > job.worst then job.worst = ms end
@@ -303,6 +345,7 @@ function Class:groupStep(g, game, real, frameStart)
     end
     local id = g.roster[g.pos]
     local t = real
+    if g.sub == 1 and self:wait(g.jobs[1], t, frameStart) then return t, true end
     if g.sub == 1 then
         local last = g.lastVisit[id]
         local c = clockOf(g, game, real)
@@ -317,7 +360,7 @@ function Class:groupStep(g, game, real, frameStart)
             local res
             t, res = self:call(job, t, id, game)
             if res == Class.SKIP then g.sub = #jobs + 1 end
-            if g.sub <= #jobs and t - frameStart >= self.budgetMs then return t, true end
+            if g.sub <= #jobs and (t - frameStart >= self.limitMs or self:wait(jobs[g.sub], t, frameStart)) then return t, true end
         end
     end
     -- this survivor done: the next one is one step on
@@ -360,6 +403,9 @@ function Class:runUnit(u, real, frameStart)
     local t = real
     local game = self.game()
     while self:due(u, game, t) do
+        local next = u.job
+        if u.queue then next = self.qJob[self.qHead] end
+        if next ~= nil and self:wait(next, t, frameStart) then return t, true end
         if u.queue then
             t = self:queueStep(game, t)
         elseif u.group then
@@ -371,15 +417,63 @@ function Class:runUnit(u, real, frameStart)
             u.nextAt = clockOf(u, game, t) + u.every
             u.nextReal = t + u.minRealMs
         end
-        if t - frameStart >= self.budgetMs then return t, true end
+        if t - frameStart >= self.limitMs then return t, true end
         game = self.game()
     end
     return t, false
 end
 
+-- How late what is due is, in ms of real time. Only asked when a frame ran out: one look at each unit.
+function Class:lateness(real)
+    local game, most = self.game(), 0
+    for i = 1, #self.units do
+        local u = self.units[i]
+        local l = 0
+        if u.queue then
+            if self.qHead <= self.qTail and self.qSince ~= nil then l = real - self.qSince - Class.QUEUE_LATE end
+        elseif u.job == nil or not u.job.off then
+            l = clockOf(u, game, real) - u.nextAt
+            if u.clock ~= "real" then l = l / self.speed end
+            if u.minRealMs > 0 and real - u.nextReal < l then l = real - u.nextReal end
+        end
+        if l > most then most = l end
+    end
+    return most
+end
+
+-- What this frame may take: a share of the rest of the frame, more when work is late.
+function Class:limit()
+    local most = self.budgetMs
+    local ms = self.frameMs * Class.SHARE
+    if ms < Class.LEAST_MS then ms = Class.LEAST_MS end
+    if ms >= most then return most end
+    local late = (self.late - Class.LATE_FROM) / (Class.LATE_FULL - Class.LATE_FROM)
+    if late <= 0 then return ms end
+    if late >= 1 then return most end
+    return ms + (most - ms) * late
+end
+
+-- One line on a job that held a frame up (debug; one a second at most).
+function Class:slow(job, ms, who)
+    if self.slowAt ~= nil and self.r0 - self.slowAt < 1000 then return end
+    self.slowAt = self.r0
+    local test = HN.RT ~= nil and HN.RT.talkTesting or nil
+    local text = "slow: " .. job.name .. " took " .. HN.round(ms) .. " ms in one go"
+    if job.perNpc then text = text .. ", for " .. tostring(who) end
+    if test ~= nil then text = text .. " (a test is running: " .. tostring(test.kind0) .. ")" end
+    self.log(text)
+end
+
 -- Every frame (HN_Runtime's OnTick).
 function Class:frame()
     local real = self.real()
+    local f0 = self.fine()
+    -- how long a frame takes without us, evened out over about twenty (a hitch or a pause does not count)
+    if self.f0 ~= nil then
+        local ms = f0 - self.f0 - self.lastWork
+        if ms > 0 and ms < 100 then self.frameMs = self.frameMs + (ms - self.frameMs) * 0.05 end
+    end
+    self.r0, self.f0, self.ran, self.lastWork = real, f0, false, 0
     if self.clockDue == nil or real >= self.clockDue then
         local speed
         self.paused, speed = self.readClock(real)
@@ -389,8 +483,11 @@ function Class:frame()
             if pace < Class.PACE_MIN then pace = Class.PACE_MIN end
         end
         self.clockDue = real + pace - Class.SLACK
+        self.speed = speed ~= nil and speed > 1 and speed or 1
     end
     if self.paused then return end
+    if self.qHead > self.qTail then self.qSince = nil elseif self.qSince == nil then self.qSince = real end
+    self.limitMs = self:limit()
     self.frames = self.frames + 1
     local t = real
     local units = self.units
@@ -408,10 +505,11 @@ function Class:frame()
     end
     if stopped ~= nil then
         self.startUnit = stopped
+        self.late = self:lateness(t)
         self.fOver = self.fOver + 1
         self.cOver = self.cOver + 1
     else
-        self.startUnit = 1
+        self.startUnit, self.late = 1, 0
     end
     local work = t - real
     self.lastWork = work
@@ -433,8 +531,8 @@ function Class:minuteLine(t)
     if t - self.fSince < 60000 then return end
     local secs = (t - self.fSince) / 1000
     self.log("background work in the last minute: " .. HN.round(self.fWork / secs * 10) / 10 .. " ms a second, worst frame " ..
-        self.fWorst .. " ms, " .. self.fOver .. " of " .. self.fFrames .. " frames used the whole " .. self.budgetMs ..
-        " ms budget, " .. self:queued() .. " clock events waiting")
+        HN.round(self.fWorst * 10) / 10 .. " ms, " .. self.fOver .. " of " .. self.fFrames .. " frames used the whole budget (" ..
+        ms2(self.limitMs) .. " ms now, " .. self.budgetMs .. " at most), " .. self:queued() .. " clock events waiting")
     self.fWork, self.fWorst, self.fOver, self.fFrames, self.fSince = 0, 0, 0, 0, t
 end
 
@@ -464,7 +562,7 @@ function Class:queued() return self.qTail - self.qHead + 1 end
 -- Time a piece inside a job under its own name (panic inside fleeing, breath inside
 -- footsteps). No guard of its own: the caller keeps its own. Passes results through.
 local function partDone(S, p, t0, ...)
-    local ms = S.real() - t0
+    local ms = S.fine() - t0
     p.calls = p.calls + 1
     p.ms = p.ms + ms
     if ms > p.worst then p.worst = ms end
@@ -478,7 +576,7 @@ function Class:part(name, parent, fn, ...)
         self.parts[name] = p
         self.order[#self.order + 1] = p
     end
-    return partDone(self, p, self.real(), fn(...))
+    return partDone(self, p, self.fine(), fn(...))
 end
 
 -- Errors so far for a job (0 if none or unknown). For tests and checks.
@@ -488,15 +586,6 @@ function Class:failCount(name)
     return job.fails or 0
 end
 
--- ms with two decimals, without string.format (Kahlua: no %.2f)
-local function ms2(v)
-    local c = math.floor(v * 100 + 0.5)
-    local whole = math.floor(c / 100)
-    local rest = c - whole * 100
-    if rest < 10 then return whole .. ".0" .. rest end
-    return whole .. "." .. rest
-end
-Class.ms2 = ms2
 
 -- The timings: one line per job, slowest average first.
 function Class:report()
@@ -515,7 +604,7 @@ function Class:report()
         local state = ""
         if j.off then state = " | OFF after " .. j.fails .. " errors"
         elseif (j.fails or 0) > 0 then state = " | " .. j.fails .. " errors" end
-        lines[#lines + 1] = j.name .. ": " .. j.rate .. " | " .. j.calls .. " | " .. ms2(avg(j)) .. " | " .. j.worst .. state
+        lines[#lines + 1] = j.name .. ": " .. j.rate .. " | " .. j.calls .. " | " .. ms2(avg(j)) .. " | " .. HN.round(j.worst * 10) / 10 .. state
     end
     return lines
 end
@@ -718,6 +807,56 @@ function Class.selfTest(Dice)
         for i = 1, #rep do if string.find(rep[i], "realJob: every 1/2 real s", 1, true) == 1 then found = true end end
         if not found then return "no timing line for realJob" end
         return true
+    end)
+
+    step("a high frame rate: a small share of each frame, the same work, and none of it late", function()
+        local out = {}
+        for _, fps in ipairs({ 244, 60 }) do
+            local c = make()
+            local runs, most = 0, 0
+            -- 30 jobs a quarter second apart, 0.3 ms each: 36 ms of work a second
+            for i = 1, 30 do
+                c.S:add({ name = "job" .. i, every = 250, clock = "game", fn = function() c.t = c.t + 0.3 runs = runs + 1 end })
+            end
+            c.S.fine, c.S.frameMs = function() return c.t end, 1000 / fps
+            c.S:reset()
+            c.S.frameMs = 1000 / fps
+            for i = 1, fps * 4 do
+                c.t, c.g = c.t + 1000 / fps, c.g + 1000 / fps
+                local t0 = c.t
+                c.S:frame()
+                c.g = c.g + c.t - t0
+                if i > fps and c.S.lastWork > most then most = c.S.lastWork end
+            end
+            out[fps] = most
+            if runs < 390 then return "at " .. fps .. " frames a second only " .. runs .. " of about 440 runs" end
+        end
+        if out[244] > 1 then return "a frame of 4 ms was given " .. ms2(out[244]) .. " ms" end
+        if out[60] < 1.5 then return "at 60 frames a second a frame got only " .. ms2(out[60]) .. " ms" end
+        return true, "at most " .. ms2(out[244]) .. " ms a frame at 244 frames a second, " .. ms2(out[60]) .. " at 60"
+    end)
+
+    step("a high frame rate and more work than its share: the limit grows, nothing piles up", function()
+        local c = make()
+        local runs = 0
+        for i = 1, 60 do -- 60 jobs, four times a second, 1 ms each: 240 ms of work a second
+            c.S:add({ name = "job" .. i, every = 250, clock = "game", fn = function() c.t = c.t + 1 runs = runs + 1 end })
+        end
+        c.S.fine = function() return c.t end
+        c.S:reset()
+        c.S.frameMs = 1000 / 244
+        local late = 0
+        local from = c.t
+        while c.t - from < 10000 do
+            local t0 = c.t
+            c.t = c.t + 1000 / 244
+            c.S:frame()
+            c.g = c.g + c.t - t0
+            if c.t - from > 2000 and c.S.late > late then late = c.S.late end
+        end
+        if runs < 1900 then return "only " .. runs .. " of about 2300 runs in 10 s" end
+        if late > Class.LATE_FULL + 50 then return "work waited " .. HN.round(late) .. " ms" end
+        return true, runs .. " runs in 10 s, at most " .. HN.round(late) .. " ms late"
     end)
 
     step("dice: the same survivor rolls the same way after a reload", function()

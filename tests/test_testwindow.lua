@@ -167,7 +167,7 @@ HN.RT.breathTest = function(p) bump("breathTest", p) end
 HN.RT.whoTest = function(p) bump("whoTest", p) end
 HN.RT.voiceTest = function(p) bump("voiceTest", p) end
 -- the scheduler (v0.1.105)
-HN.RT.schedTest = function(p) bump("schedTest", p); return "SCHEDULER TEST: 9 of 9 OK" end
+HN.RT.schedTest = function(p) bump("schedTest", p); return "SCHEDULER TEST: 11 of 11 OK" end
 HN.RT.schedReport = function() bump("schedReport"); return { "Background jobs (budget 2 ms a frame)", "sense.update: every 1 game s, per survivor, staggered | 40 | 0.12 | 1" } end
 schedBudgetMs = 2
 HN.RT.schedBudget = function() bump("schedBudget"); schedBudgetMs = schedBudgetMs + 1; return schedBudgetMs end
@@ -427,7 +427,7 @@ click(w.buttons.voiceTest)
 H.expect(called("voiceTest") == 1, "'Voice self-test' runs it (v0.1.74)")
 -- the scheduler (v0.1.105)
 click(w.buttons.schedTest)
-H.expect(called("schedTest") == 1 and w.status.name == "Last: SCHEDULER TEST: 9 of 9 OK", "'Scheduler self-test' runs it and shows its verdict")
+H.expect(called("schedTest") == 1 and w.status.name == "Last: SCHEDULER TEST: 11 of 11 OK", "'Scheduler self-test' runs it and shows its verdict")
 click(w.buttons.schedReport)
 H.expect(called("schedReport") == 1 and #list.items == 2 and w.skillHead.name == "Background jobs"
     and string.find(list.items[2].text, "sense.update: every 1 game s", 1, true) == 1,
@@ -808,7 +808,7 @@ end)()
         HN.log("voice test 3 FAIL: the game lacks a clip")
         HN.RT.after(1, function() HN.log("voice test 4 PASS: the next clip is there"); HN.log("VOICE TEST: 5 of 6 OK") end)
     end
-    Win.ACTIONS.shot = function() return "SCHEDULER TEST: 9 of 9 OK" end
+    Win.ACTIONS.shot = function() return "SCHEDULER TEST: 11 of 11 OK" end
     Win.ACTIONS.boom = function() busy = true end
     files[CMD], files[OUT] = "9 gun shot boom boom", nil
     fns.minute()
@@ -816,7 +816,7 @@ end)()
     H.expect(lines(OUT)[2] == "STEP 1/4 | gun | FAIL | 4 s | errors +0" and lines(OUT)[3] == "    voice test 3 FAIL: the game lacks a clip" and lines(OUT)[4] == "    voice test 4 PASS: the next clip is there" and lines(OUT)[5] == "    VOICE TEST: 5 of 6 OK",
         "a self-test: each line with a word is kept, and the worst word stands (" .. tostring(lines(OUT)[2]) .. ")")
     advance(4)
-    H.expect(lines(OUT)[6] == "STEP 2/4 | shot | PASS | 3 s | errors +0" and lines(OUT)[7] == "    SCHEDULER TEST: 9 of 9 OK", "a self-test that hands its last line back: read as well")
+    H.expect(lines(OUT)[6] == "STEP 2/4 | shot | PASS | 3 s | errors +0" and lines(OUT)[7] == "    SCHEDULER TEST: 11 of 11 OK", "a self-test that hands its last line back: read as well")
     advance(A.TIMEOUT_S - 2)
     H.expect(#lines(OUT) == 7, "a test still running is waited on")
     advance(3)

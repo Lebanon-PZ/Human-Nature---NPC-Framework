@@ -4,7 +4,7 @@
 -- Loops and call rates (CLAUDE.md rule: say how often and why):
 --  * v0.1.105: all of it runs on the scheduler (HN_Sched.lua). OnTick calls
 --    Sched.frame every frame; with nothing due that is one clock read and ~20
---    compares. Jobs share a 2 ms budget a frame. The jobs, their rates and why
+--    compares. Jobs share a budget a frame (2 ms at most, less at a high frame rate). The jobs, their rates and why
 --    (registered at the end of the loop section, "Jobs"):
 --      treat.step       every 1/4 game s, per survivor (v0.2.9, HN_Treat.lua): bandaging
 --                       a wound. One or two compares for anyone unhurt.
@@ -10454,7 +10454,7 @@ function RT.stressRead(m)
     if secs <= 0 then secs = 1 end
     local frames = Sched:frameNo() - m.f
     return HN.round(frames / secs) .. " frames a second, " .. HN.round((Sched.cWork - m.w) / secs * 10) / 10 .. " ms of work a second, worst frame " ..
-        Sched.cWorst .. " ms, " .. (Sched.cOver - m.o) .. " of " .. frames .. " frames used the whole " .. Sched.budgetMs .. " ms"
+        HN.round(Sched.cWorst * 10) / 10 .. " ms, " .. (Sched.cOver - m.o) .. " of " .. frames .. " frames used the whole budget (" .. Sched.Class.ms2(Sched.limitMs) .. " ms now, " .. Sched.budgetMs .. " at most)"
 end
 function RT.stressEnd()
     local c = more.stress
