@@ -143,15 +143,55 @@ thread anyone
 thread news
   ask   Heard any news?
   press 10
-  again 3 days
+  press 8 if heard.any
+  again 1 days
   lead telling.heli : I heard a helicopter.
   lead before.news : Did you watch the news, back in that first week?
   lead asking.army : Do you think anyone's coming for us?
   turn meeting.wherefrom
+  # (what they really know: HN_Heard, in the words of the radio)
   step start
+    do   heard told if heard.any
+    they air.gone if heard.dead
+    they air.thick if heard.thick
+    they air.plenty if heard.food
+    they air.bare if heard.bare
+    they air.seen if heard.seen
+    they air.lives if heard.lives
+    they air.left if heard.left
+    they air.hurt if heard.hurt
+    they air.fight if heard.fight
+    they heard.all if heard.done
     they nonews
-    pick radio : Nothing on the radio?
-    pick good do kind : No news is good news.
+    pick how if heard.any : How do you know?
+    pick next if heard.more do heard next : Anything else?
+    pick good2 if heard.any do kind : That's good to know. Thank you.
+    pick radio if not heard.any : Nothing on the radio?
+    pick good if not heard.any do kind : No news is good news.
+  step next
+    do   heard told if heard.any
+    they air.gone if heard.dead
+    they air.thick if heard.thick
+    they air.plenty if heard.food
+    they air.bare if heard.bare
+    they air.seen if heard.seen
+    they air.lives if heard.lives
+    they air.left if heard.left
+    they air.hurt if heard.hurt
+    they air.fight if heard.fight
+    they heard.all
+    pick how if heard.any : How do you know?
+    pick next if heard.more do heard next : And what else?
+    pick good2 if heard.any do kind : Thanks for telling me.
+  step how
+    they heard.saw if heard.saw
+    they heard.air if heard.air
+    they heard.by if heard.by
+    they heard.rumor
+    pick next if heard.more do heard next : Anything else?
+    pick good2 do kind : Thanks. I'll keep it in mind.
+  step good2
+    they heard.careful
   step radio
     they radio
   step good

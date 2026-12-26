@@ -403,7 +403,7 @@ do
     R.set(bob) R.set(ann)
     local ch = R.channelOf(ann)
     local item
-    RT.bodies[bob.id] = H.java("IsoZombie", { clearItemsToSpawnAtDeath = function() end, addItemToSpawnAtDeath = function(_, i) item = i end, getX = function() return 8900 end, getY = function() return 11661 end, getZ = function() return 0 end })
+    RT.bodies[bob.id] = H.java("IsoZombie", { getCurrentSquare = function() return nil end, clearItemsToSpawnAtDeath = function() end, addItemToSpawnAtDeath = function(_, i) item = i end, getX = function() return 8900 end, getY = function() return 11661 end, getZ = function() return 0 end })
     Ca.onDeath(RT.bodies[bob.id], bob)
     H.expect(item ~= nil and item:getDeviceData():getIsTurnedOn() and item:getDeviceData():getChannel() == ch and item:getModData().HumanNatureWas.id == bob.id, "their walkie lies on the corpse: on, on their channel, and it says whose it was")
     HN.Folk.died(bob, RT.bodies[bob.id])
@@ -488,7 +488,7 @@ do
     local say0, quiet0 = HN.Talk.say, HN.Stance.quiet
     HN.Talk.say = function(id, _, key, args) said[#said + 1] = HN.Talk.text(key, args) return true end
     HN.Stance.quiet = function() return false end
-    RT.bodies[c.id] = H.java("IsoZombie", { getX = function() return 8160 end, getY = function() return 11661 end, getZ = function() return 0 end })
+    RT.bodies[c.id] = H.java("IsoZombie", { getCurrentSquare = function() return nil end, getX = function() return 8160 end, getY = function() return 11661 end, getZ = function() return 0 end })
     player.__methods.getCurrentSquare = function() return nil end
     local bo, sn = HN.Places.buildingOf, HN.Feud.seenIn
     HN.Places.buildingOf, HN.Feud.seenIn = function() return nil end, function() end
@@ -529,7 +529,7 @@ do
     local hp, bleeds = 60, true
     H9.overall = function(r) return r == ann and hp or 100 end
     H9.wantsBandage = function(r) return r == ann and bleeds and 1 or nil end
-    local body = H.java("IsoZombie", { getX = function() return 8162 end, getY = function() return 11661 end, getZ = function() return 0 end })
+    local body = H.java("IsoZombie", { getCurrentSquare = function() return nil end, getX = function() return 8162 end, getY = function() return 11661 end, getZ = function() return 0 end })
     ann.hp = {}
     RT.bodies[ann.id] = body
     local st = RT.walkState(ann.id)

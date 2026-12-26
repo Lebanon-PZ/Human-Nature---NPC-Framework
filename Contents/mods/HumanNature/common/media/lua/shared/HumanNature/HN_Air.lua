@@ -1063,7 +1063,7 @@ function Air.found(rec)
     rec.missing = nil
     if knowsOf(rec, m) then return end
     rec.gone = rec.gone or {}
-    rec.gone[#rec.gone + 1] = { name = m.name, at = Places.now(), close = m.close }
+    rec.gone[#rec.gone + 1] = { id = m.id, name = m.name, at = Places.now(), close = m.close }
     if #rec.gone > Folk.GONE_MOST then table.remove(rec.gone, 1) end
     if m.close and HN.Mood ~= nil then HN.tryOnce("mood.grief", HN.Mood.grief, rec, m.name) end
 end

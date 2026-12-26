@@ -901,12 +901,13 @@ thread fight
     pick well do kind : I'm glad it was you next to me.
     pick slow do slight : You were slow.
   step bit
-    they fightbitten if they.bitten and they.honest
+    they bitten.scratch if bitten.told and bitten.scratch
+    they fightbitten if they.bitten and they.honest or bitten.told
     they fightclean
-    pick see if they.bitten and they.honest : Let me see it.
-    pick me if not they.bitten or not they.honest : And me? Check my back.
-    pick stay if they.bitten and they.honest do kind : I'm staying with you.
-    pick on if not they.bitten or not they.honest : Good. Let's get away from here.
+    pick see if they.bitten and they.honest or bitten.told : Let me see it.
+    pick me if not they.bitten and not bitten.told or not they.honest and not bitten.told : And me? Check my back.
+    pick stay if they.bitten and they.honest or bitten.told do kind : I'm staying with you.
+    pick on if not they.bitten and not bitten.told or not they.honest and not bitten.told : Good. Let's get away from here.
   step well
     they fightwell
     pick think : What goes through your head, in the middle of it?
@@ -2134,7 +2135,7 @@ thread bitten
   turn  before.yours
   turn  telling.waiting
   step start
-    they bittenhide if they.bitten
+    they bittenhide if they.bitten and not bitten.told
     they bitten
     pick want : What would you want?
     pick me : If it's me, you walk away.

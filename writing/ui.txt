@@ -1124,3 +1124,14 @@ text IGUI_HN_others_came_they_moved = They moved in with you.
 text IGUI_HN_others_came_you_nojoin = You did not take them in.
 text IGUI_HN_others_came_they_yes = They said yes.
 text IGUI_HN_others_came_you_again = You had asked them already that day.
+# What somebody went out for (HN_Missed)
+text IGUI_HNT_misswhy_food = food
+text IGUI_HNT_misswhy_water = water
+text IGUI_HNT_misswhy_supplies = supplies
+text IGUI_HNT_misswhy_somebody = somebody
+# How long ago it was (HN_Heard)
+text IGUI_HNT_heardago_1 = a little while ago
+text IGUI_HNT_heardago_2 = today
+text IGUI_HNT_heardago_3 = yesterday
+text IGUI_HNT_heardago_4 = a few days ago
+text IGUI_HNT_heardago_5 = a while back

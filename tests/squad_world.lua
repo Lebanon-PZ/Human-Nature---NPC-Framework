@@ -21,7 +21,7 @@ return { H = H, fire = fire, squares = squares, doors = doors, zombieList = zomb
 -- (what the shapes ask of a square, and the fake of test_bootstrap1.lua has not)
 trees = {}
 local n
-text, n = string.gsub(text, "canStand = function%(%) return true end,", "canStand = function() return true end, HasTree = function() return trees[k] == true end, isVehicleIntersecting = function() return cars ~= nil and cars[k] == true end, getSpriteName = function() return nil end,", 1)
+text, n = string.gsub(text, "canStand = function%(%) return true end,", "canStand = function() return true end, HasTree = function() return trees[k] == true end, isVehicleIntersecting = function() return cars ~= nil and cars[k] == true end, getSpriteName = function() return nil end, isCanSee = function() return true end, getDeadBodys = function() return H.java(\"ArrayList\", { size = function() return 0 end }) end,", 1)
 text = string.gsub(text, "\n    zb = H.java%(\"IsoZombie\", {\n", "\n    zb = H.java(\"IsoZombie\", { addLineChatElement = function() end, setHitFromBehind = function() end, getPerkLevel = function() return 5 end, spotted = function(_, t) s.target = t end,\n", 1)
 assert(n == 1, "the fake square")
 text, n = string.gsub(text, "CanSee = function%(%) bump%(\"CanSee\"%); return not sightBlocked end,", "CanSee = function(_, o) if o ~= nil and losRule ~= nil and losRule(s.x, s.y, o:getX(), o:getY()) then return false end return not sightBlocked end,", 1)

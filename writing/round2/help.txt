@@ -485,10 +485,11 @@ thread fever
     pick sit do kind : I'll stay right here a while.
     pick pills if you.have.care do kind do open medical : First take these. Two now and two tonight.
   step bite
-    they itsabite if they.bitten and they.honest
+    they bitten.scratch if bitten.told and bitten.scratch
+    they itsabite if they.bitten and they.honest or bitten.told
     they notabite
-    pick when if they.bitten and they.honest : When did it happen?
-    pick want if they.bitten and they.honest do kind : Is there anything you'd like done?
+    pick when if they.bitten and they.honest or bitten.told : When did it happen?
+    pick want if they.bitten and they.honest or bitten.told do kind : Is there anything you'd like done?
   step sit
     they sitby
     lead light.dream : Do you still dream?
