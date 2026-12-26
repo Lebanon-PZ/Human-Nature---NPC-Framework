@@ -180,7 +180,7 @@ Steps: `do:removeAll wait:2 god:on invisible:on hour:10 wait:3 worldSelf month s
 
 **Now proven in the game:** the road fix for newcomers (three times as many found a home), the map's edge, group stories made at the start and said in words, a natural start of 300.
 
-**One fault the Month test showed, fixed the same evening:** some rooms on the map name a loot list the game does not have. When somebody far away went through such a house, the game logged an error (four in that month; nothing broke, the cupboard just came up empty). Such lists are never picked now. The Month test did not count these as a failure because the game swallows the error: read the step's `errors +N` in the run's report, not only PASS.
+**One fault the Month test showed, fixed the same evening:** some rooms on the map name a loot list the game does not have. When somebody far away went through such a house, the game logged an error (four in that month; nothing broke, the cupboard just came up empty). Such lists are never picked now. Proven in the game at 18:57 (run 1798253864): the Month test again, PASS with `errors +0`, 129 people, 89 of 120 with a home. The Month test did not count these as a failure because the game swallows the error: read the step's `errors +N` in the run's report, not only PASS.
 
 **Still not proven in the game:**
 
