@@ -1441,7 +1441,9 @@ job("rt.sweep", RT.SWEEP_MS, "game", false, RT.jobSweep, "removes stray tagged b
 job("rt.timers", RT.TIMERS_MS, "real", false, RT.jobTimers, "test timers, only while one waits")
 -- (v0.1.107) far survivors eat, drink and sleep on paper: once a game hour each,
 -- queued at the hour mark and worked through under the budget (see HN_Paper.lua)
-job("paper.work", 250, "game", false, function() Paper.workStep() end, "far survivors going through a house, two cupboards at a time") -- (v0.2.103)
+job("paper.work", 250, "game", false, function() Paper.workStep() end, "far survivors going through a house, two cupboards at a time", { minRealMs = Paper.WORK_REAL_MS }) -- (v0.2.103)
+-- (v0.3.47: on fast forward up to fifty times a second, not ten: with hundreds of people more set out for food than got
+-- their turn at a house, and they stood hungry before the door. It waits its turn in the frame like any other work.)
 Sched:onClock("hour", "paper.hour", function(id) Paper.onHour(id) end, true)
 job("weather.minute", RT.WATCH_MS, "game", false, function() HN.Weather.minute() end, "cold, heat, rain: work only once a game minute")
 Sched:onClock("hour", "weather.hour", function(id) HN.Weather.paper(id) end, true)

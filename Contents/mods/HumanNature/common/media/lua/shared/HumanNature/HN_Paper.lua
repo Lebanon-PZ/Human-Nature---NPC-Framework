@@ -277,7 +277,10 @@ end
 -- there before.
 function Paper.open(c, looted)
     local out, chr = {}, getSpecificPlayer(0)
-    local box = ItemContainer.new(c.kind, nil, nil)
+    -- (v0.3.47) on your square: the house itself is not loaded, and with no square at all the game rolls the same things but
+    -- leaves out what it does to each of them last (ItemConfigurator), and writes a line about it every time
+    local at = chr ~= nil and chr:getCurrentSquare() or nil
+    local box = ItemContainer.new(c.kind, at, nil)
     for junk = 0, 1 do
         local from = ItemPickerJava.getItemContainer(c.room, c.kind, c.list, junk == 1)
         if from ~= nil then ItemPickerJava.doRollItem(from, box, 0, chr, true, nil) end
@@ -489,6 +492,7 @@ end
 -- somebody saved in the middle of it starts over).
 Paper.work, Paper.workN = {}, 0
 Paper.STEP = 2
+Paper.WORK_REAL_MS = 20 -- real ms between two steps, at least
 function Paper.search(rec, p)
     local w = Paper.work[rec.id]
     if w ~= nil then return w end

@@ -29331,6 +29331,7 @@ local function section123()
     H.expect(H.logged(who .. " eats from their counter at home") and near(rec.home.owe, 0.31, 0.01) and near(rec.home.box.food, 0.14, 0.01), "far away they eat out of the real cupboard too, and owe it")
     H.expect(#t.items == 3, "(nothing is taken while nobody is there)")
     H.clear()
+    HN.Needs.FAR_EVERY = 1 -- (you are put there in one leap: on foot or by car they are looked at long before)
     placePlayer(20320.5, 20010.5)
     worldHours = worldHours + 1.1 / 60
     seconds(4)

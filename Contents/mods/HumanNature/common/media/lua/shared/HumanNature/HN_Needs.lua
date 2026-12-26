@@ -388,9 +388,11 @@ end
 -- seconds late, and the numbers themselves are worked out from the time gone by, so they are the same.
 Needs.CHUNK = 120
 Needs.FAR_EVERY = 5
+Needs.NEAR_R = 600           -- tiles: a home this near to you is looked at every minute all the same
+local farAt, near = nil, {}
 function Needs.rest(most)
     if listAt >= listN then return end
-    local stop = math.min(listN, listAt + (most or Needs.CHUNK))
+    local stop = math.min(listN, listAt + (most or math.max(Needs.CHUNK, math.ceil(listN / 5))))
     for i = listAt + 1, stop do
         local rec = Store.get(list[i])
         if rec ~= nil then minuteOf(list[i], rec, listNow) end
@@ -406,10 +408,21 @@ function Needs.minute()
     players()
     listN, listAt, listNow = 0, 0, now
     -- (v0.3.47) whoever is far away every Needs.FAR_EVERY minutes: the numbers go by the time gone by, so they are the same
-    local bodies, k, turn = HN.RT ~= nil and HN.RT.bodies or nil, 0, HN.mod(m, Needs.FAR_EVERY)
-    for id in pairs(Store.records()) do
-        k = k + 1
-        if bodies == nil or bodies[id] ~= nil or HN.mod(k, Needs.FAR_EVERY) == turn then
+    local far = farAt == nil or m - farAt >= Needs.FAR_EVERY or m < farAt
+    if far then
+        farAt, near = m, {}
+        for id, r in pairs(Store.records()) do
+            listN = listN + 1
+            list[listN] = id
+            -- (a home you may soon stand in: what they put away and what they owe has to be there when you come)
+            local h = r.home
+            for p = 1, ppn do
+                if r.owes ~= nil or h ~= nil and math.abs(h.x - ppx[p]) <= Needs.NEAR_R and math.abs(h.y - ppy[p]) <= Needs.NEAR_R then near[id] = true end
+            end
+        end
+    else
+        for id in pairs(HN.RT ~= nil and HN.RT.bodies or {}) do near[id] = true end
+        for id in pairs(near) do
             listN = listN + 1
             list[listN] = id
         end

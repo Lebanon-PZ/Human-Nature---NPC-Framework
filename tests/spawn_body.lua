@@ -883,6 +883,7 @@ do
     Nd.rest(n)
     H.expect(settled == 1, "but something owed at a place near you is")
     -- (v0.3.47) far away every fifth minute: each of them once in five
+    one.owes = nil
     Nd.FAR_EVERY = 5
     for _ = 1, 10 do Nd.rest() end
     settled = 0

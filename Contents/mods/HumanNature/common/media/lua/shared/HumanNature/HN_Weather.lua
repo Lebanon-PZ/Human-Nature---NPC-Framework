@@ -76,7 +76,7 @@ Weather.WORK = { asleep = 0.8, still = 1.5, walk = 3.1, run = 6.9 } -- what the 
 Weather.PACE = { [0] = 1, 1, 0.66, 0.33, 0.2 }
 Weather.STEP = 120                   -- units a step, at most
 Weather.FAR_STEP = 720               -- ... and for somebody far away, whom nobody sees shiver (in the worst frost or heat half a degree off; mostly far less)
-Weather.SAME = { air = 1.5, need = 0.15, c = 0.03, s = 0.15 } -- far away and nothing new: air, hunger and thirst this near to what they were, and they had settled
+Weather.SAME = { air = 3, need = 0.2, c = 0.15 } -- far away, neither cold nor hot, dry and well: until the air, their hunger or thirst has changed by so much, the sums are left alone
 Weather.WETS, Weather.DRIES = 0.015, 0.01
 Weather.CATCH, Weather.SHAKE_OFF = 0.003, 0.22 -- (the game takes 0.175 off a frame: 60 frames are 48 units)
 Weather.COLD_START, Weather.COLD_RATE = 20, 0.0112
@@ -405,10 +405,10 @@ function Weather.paper(id)
         return
     end
     settled[id] = nil
-    local c0, s0 = x.c, x.s
+    local c0 = x.c
     Weather.advance(rec, now, e, Weather.FAR_STEP)
     -- (dry, well, and no different from an hour ago)
-    if e.rain == 0 and x.w == 0 and x.cw == 0 and x.cs == nil and x.k == 0 and math.abs(x.c - c0) <= S.c and math.abs(x.s - s0) <= S.s then
+    if e.rain == 0 and x.w == 0 and x.cw == 0 and x.cs == nil and x.k < 1 and math.abs(x.c - c0) <= S.c and Weather.coldLevel(rec) == 0 and Weather.hotLevel(rec) == 0 then
         settled[id] = { air = e.air, work = e.work, roof = e.roof, h = h, t = t, c = x.c }
     end
     if x.c < 27 then x.c = 27 end
