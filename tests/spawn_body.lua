@@ -887,6 +887,7 @@ do
     for _ = 1, 10 do Nd.rest() end
     settled = 0
     local mh = Nd.minuteHook
+    Nd.homeHook = function() end
     Nd.minuteHook = function() settled = settled + 1 end
     for _, r in pairs(S.records()) do r.hp = {} end
     for _ = 1, 5 do worldHours = worldHours + 1 / 60 Nd.minute() for _ = 1, 10 do Nd.rest() end end
