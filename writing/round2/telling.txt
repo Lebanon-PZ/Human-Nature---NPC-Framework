@@ -1812,7 +1812,7 @@ thread killed
     they killyou
 
 thread bite
-  raise you.hurt and not treated.you
+  raise you.hurt and not treated.you and not youbit.knows
   press 36
   again 2 days
   lead aid.tendme : Can you see to this for me?
@@ -1821,10 +1821,11 @@ thread bite
   lead feelings.scare : Is that what scares you most?
   step start
     they askbite
-    pick glass : Glass. See for yourself.
-    pick caught : One of them got hold of me.
-    pick nothing : It's nothing.
-    pick tell do kind : I'd tell you if it was a bite.
+    pick glass do youbit lie : Glass. See for yourself.
+    lead youbit.tell if you.bitten : It is. One of them bit me.
+    pick caught if not you.bitten : One of them got hold of me.
+    pick nothing do youbit lie : It's nothing.
+    pick tell do kind do youbit lie : I'd tell you if it was a bite.
   step glass
     they biteglass
   step caught
@@ -1834,8 +1835,9 @@ thread bite
     lead help.tieup : Got anything I could tie this up with?
   step nothing
     they bitenothing
-    pick glass : All right. It was glass. See for yourself.
-    pick caught : One of them got hold of me.
+    pick glass do youbit lie : All right. It was glass. See for yourself.
+    lead youbit.tell if you.bitten : It is. One of them bit me.
+    pick caught if not you.bitten : One of them got hold of me.
   step tell
     they bitetell
 

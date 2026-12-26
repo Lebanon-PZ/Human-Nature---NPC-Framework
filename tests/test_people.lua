@@ -924,6 +924,88 @@ TESTS.youbit = function()
     you9.n = 0
     Y.look(HN.now())
     expect(Y.of() == nil, "a new character is not the bitten one")
+    -- what a second pair of eyes found
+    fresh(43)
+    yourBody()
+    Y = HN.YouBit
+    HN.Chat.ON = false
+    local function lines(p) return (string.gsub(tostring(p.line()), "[\r\n]", " ")) end
+    local s1 = W.person{ x = 1030.5, y = 1000.5, pe = { kindness = 95, loyalty = 95 } }
+    local m1 = W.person{ x = 1030.5, y = 1010.5, with = W.you, old = true, pe = { kindness = 5, caution = 80, loyalty = 10, trust = 60 } }
+    local m2 = W.person{ x = 1030.5, y = 1014.5, with = W.you, old = true, pe = { kindness = 5, caution = 80, loyalty = 10, trust = 60 } }
+    m1.rec.gr, m2.rec.gr = nil, nil
+    you9.n, you9.inf = 1, true
+    Y.look(HN.now())
+    D = Y.of()
+    -- somebody you don't know
+    t = talk(s1)
+    HN.Talk.bring(s1.id, "youbit.tell")
+    expect(D.told[s1.id] ~= nil and t.has("get up again") == nil and t.has("Look after") == nil and not HN.Thread.fact(ctx(s1), "youbit.ours"), "a stranger swears nothing: \"" .. lines(t) .. "\"")
+    local said9 = HN.Talk.view(s1.id) ~= nil and HN.Talk.view(s1.id).line or ""
+    expect(string.find(tostring(said9), "strangekind", 1, true) ~= nil, "(" .. tostring(said9) .. ")")
+    t.bye()
+    -- one who wants to go, told by you: the same choices as if they had found out
+    t = talk(m1)
+    HN.Talk.bring(m1.id, "youbit.tell")
+    expect(D.told[m1.id].v == "gone" and t.has("one more day") ~= nil and t.has("Then go") ~= nil and t.has("Look after") == nil and t.has("get up again") == nil, "one who can't stay: you can let them go or ask for a day, and nothing that makes no sense")
+    a = t.say("one more day")
+    expect(a ~= nil and D.told[m1.id].til ~= nil and HN.Thread.fact(ctx(m1), "youbit.day"), "\"" .. tostring(a) .. "\", once")
+    t.bye()
+    -- one you lied to: that first, then what they mean to do
+    HN.Thread.effects["youbit"](ctx(m2), "lie")
+    Y.learn(m2.rec, "saw")
+    worldHours = worldHours + 0.2
+    t = talk(m2)
+    expect(string.find(tostring((HN.Talk.view(m2.id) or {}).line), "caught", 1, true) ~= nil and t.has("Then go") == nil, "\"" .. lines(t) .. "\"")
+    a = t.say("what happens now")
+    expect(a ~= nil and string.find(tostring(HN.Talk.view(m2.id).line), "knowgone", 1, true) ~= nil and t.has("Then go") ~= nil, "then: \"" .. tostring(a) .. "\"")
+    t.bye()
+    expect(raised(m1) ~= "youbit.brings", "(told by you: they do not come to you with it)")
+    D.told[m1.id].said = nil
+    expect(raised(m1) ~= "youbit.brings", "(whatever became of that talk)")
+    D.told[m1.id].said = HN.Places.now()
+    -- it looks different later: only somebody who changed their mind comes again
+    D.told[m1.id].v, D.told[m1.id].til = "apart", nil
+    you9.ill = 0.75
+    local w0 = HN.Bitten.weigh
+    HN.Bitten.weigh = function() return "apart", 5 end
+    Y.hour(m1.id)
+    expect(D.told[m1.id].again and D.told[m1.id].said ~= nil and raised(m1) ~= "youbit.brings", "you told them, and they think as they did: nothing more to say about it")
+    D.told[m1.id].again = nil
+    HN.Bitten.weigh = function() return "stay", 5 end
+    Y.hour(m1.id)
+    HN.Bitten.weigh = w0
+    expect(raised(m1) == "youbit.brings", "another mind: they come to you")
+    t = talk(m1)
+    expect(string.find(tostring((HN.Talk.view(m1.id) or {}).line), "turnstay", 1, true) ~= nil, "\"" .. lines(t) .. "\"")
+    t.bye()
+    -- nobody says that they are going who can't
+    you9.ill = 0
+    local m3 = W.person{ x = 1030.5, y = 1016.5, with = W.you, old = true, pe = { kindness = 5, caution = 80, loyalty = 10, trust = 60 } }
+    m3.rec.gr = nil
+    expect(Y.leaves(m3.rec, 2) == true, "with nobody to stay for, they would")
+    for _ = 1, 8 do Gr.deed(m3.rec, m2.id, "saved") end
+    expect(Y.leaves(m3.rec, 2) == false and Y.view(m3.rec) ~= "gone", "with somebody dear here they won't, and don't say so (" .. tostring(Y.view(m3.rec)) .. ")")
+    -- asked to your face, the wound bound or not
+    local lie9, seen9 = 0, 0
+    local hurt9 = HN.Tend.youHurt
+    for _, bound in ipairs({ true, false }) do
+        for _, step in ipairs({ { "meeting.bitten", "you" }, { "telling.bite", "start" }, { "telling.bite", "nothing" } }) do
+            HN.Tend.youHurt = function() if bound then return nil, 0 end return "hurt", 10 end
+            local s9 = W.person{ x = 1030.5, y = 1020.5 + #W.folk, pe = { trust = 50 } }
+            local _, _, picks = HN.Thread.enter(ctx(s9), step[1], step[2], "terse")
+            for _, k in ipairs(picks or {}) do
+                local q = HN.Talk.text(k.key, k.args)
+                if string.find(q, "Not a mark", 1, true) or string.find(q, "scratch", 1, true) or string.find(q, "nothing", 1, true) or string.find(q, "glass", 1, true) or string.find(q, "Glass", 1, true) or string.find(q, "if it was a bite", 1, true) then
+                    seen9 = seen9 + 1
+                    if k.lie then lie9 = lie9 + 1 end
+                end
+            end
+        end
+    end
+    HN.Tend.youHurt = hurt9
+    expect(seen9 >= 8 and lie9 == seen9, "every way to deny it is marked as a lie (" .. lie9 .. " of " .. seen9 .. ")")
+    for _, v in ipairs({ "stay", "apart", "gone", "over" }) do if HN.Thread.data.count["bitten.re" .. v] == nil or HN.Thread.data.count["bitten.tale" .. v] == nil then expect(false, "no words for " .. v) end end
     sound()
 end
 
@@ -1373,11 +1455,11 @@ TESTS.played = function()
     fresh(12)
     client()
     local by = W.person{ x = 1000.5, y = 1004.5 }
-    t = play("face")
+    t = play("faceBody")
     expect(by.rec.sawDeath == nil and by.rec.gone == nil and (by.rec.mood == nil or by.rec.mood.st < 5) and HN.World.WITNESS == 40, "whoever stood by has forgotten the test")
     expect(string.find(t, "FACE TEST PASS", 1, true) ~= nil and #M.fallen() == 0, "the Face test, played: " .. t)
     NOCORPSE = true
-    t = play("face")
+    t = play("faceBody")
     NOCORPSE = nil
     expect(string.find(t, "FAIL", 1, true) ~= nil and string.find(t, "no corpse", 1, true) ~= nil, "no corpse: " .. t)
     -- a bite

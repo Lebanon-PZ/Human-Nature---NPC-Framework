@@ -10,6 +10,8 @@
 --   to come, and they start walking.
 --   * PASS: heard by your set, in the window, and they are nearer after some seconds.
 --   * FAIL: which of it was not so. NOT RUN: no walkie in the game, or another test runs.
+-- Scan test (radioScan): your set goes from channel to channel. PASS: half a second on each, it stops where
+--   somebody has just talked, and a scan broken off goes back where it began.
 -- Dead man's walkie test: two people who belong together, far off; one dies. The other calls them,
 --   and your set hears it.
 -- A person who is awake, trusting and has nothing better to do always answers here (Air.willHook).
@@ -188,6 +190,45 @@ function XT.radio(player)
     RT.after(0.5, step)
 end
 
+local function scanStep()
+    local c = RT.talkTesting
+    if c == nil or c.kind0 ~= "radio" then return end
+    local d, now = c.item:getDeviceData(), HN.now()
+    if c.n == 0 then
+        if now - c.at < 1500 then return RT.after(0.5, scanStep) end
+        RU.show()
+        RU.hot = {}
+        c.from = d:getChannel()
+        RU.scan()
+        if not RU.scanning then return done(c, "SCAN TEST FAIL: it does not start (" .. tostring(RU.state().why) .. ")") end
+        c.n, c.at = 1, now
+    elseif c.n == 1 then
+        if now - c.at < 10000 then return RT.after(0.25, scanStep) end
+        c.went = HN.round((d:getChannel() - c.from) / RU.STEP)
+        shot("radio_scan")
+        if c.went < 16 or c.went > 22 then return done(c, "SCAN TEST FAIL: " .. c.went .. " channels in 10 seconds") end
+        c.hot = d:getChannel() + RU.STEP * 6
+        RU.hot[c.hot] = now
+        c.n, c.at = 2, now
+    elseif c.n == 2 then
+        if RU.scanning and now - c.at < 8000 then return RT.after(0.25, scanStep) end
+        if RU.scanning or d:getChannel() ~= c.hot then return done(c, "SCAN TEST FAIL: it goes past somebody who has just talked (" .. Radio.mhz(d:getChannel()) .. ")") end
+        RU.scan()
+        c.n, c.at = 3, now
+    elseif c.n == 3 then
+        if now - c.at < 3000 then return RT.after(0.25, scanStep) end
+        shot("radio_warm")
+        RU.scan()
+        if d:getChannel() ~= c.hot then return done(c, "SCAN TEST FAIL: broken off, and it stays on " .. Radio.mhz(d:getChannel())) end
+        return done(c, "SCAN TEST PASS: " .. c.went .. " channels in 10 seconds; it stopped on " .. Radio.mhz(c.hot) .. ", where somebody had just talked, and went back there")
+    end
+    RT.after(0.25, scanStep)
+end
+function XT.scan(player)
+    local c = begin(player, "SCAN TEST")
+    if c ~= nil then RT.after(0.5, scanStep) end
+end
+
 local function missStep()
     local c = RT.talkTesting
     if c == nil or c.kind0 ~= "radio" then return end
@@ -242,6 +283,7 @@ if Win.ACTIONS.radio == nil then
         { tab = "Radio", head = "Walkies, and who is on them: stand somewhere quiet" },
         { "Radio self-test: the game's own radio calls", "radioSelf", sp = true },
         { "Radio test: call somebody far off, and ask them to come", "radio", sp = true },
+        { "Scan test: how long it takes, and where it stops", "radioScan", sp = true },
         { "Dead walkie test: somebody goes on calling the dead", "radioMiss", sp = true },
         { "Give me a walkie, switched on", "radioGive", sp = true },
         { "Everybody gets a walkie", "radioAll", sp = true },
@@ -249,6 +291,7 @@ if Win.ACTIONS.radio == nil then
     }) do Win.ROWS[#Win.ROWS + 1] = r end
     Win.ACTIONS.radioSelf = function(_, p) XT.self(p) return "Radio self-test: the answer shows over your head; the steps are in the console" end
     Win.ACTIONS.radio = function(_, p) XT.radio(p) return "Radio test: stand still; the answer shows over your head in under a minute" end
+    Win.ACTIONS.radioScan = function(_, p) XT.scan(p) return "Scan test: stand still; the answer shows over your head in about twenty seconds" end
     Win.ACTIONS.radioMiss = function(_, p) XT.miss(p) return "Dead walkie test: stand still; the answer shows over your head in under half a minute" end
     Win.ACTIONS.radioGive = function(_, p)
         local it = instanceItem(XT.SET)

@@ -109,4 +109,8 @@ t = math.max(0, math.min(1, ((x - ax) * dx + (y - ay) * dy) / len))
 
 **What went wrong.** The one-press test had the careful friend start 2.83 tiles away, and people step back when nearer than 2.8. He stood there, quite rightly, and the test said FAIL. Diagonal steps are longer than straight ones.
 
+**Twelve more, from a reader who had not written it.** The best ones were about talk that was already there. Survivors had long been asking "Is that a bite?", and the answers knew nothing of the new feature, so lying was free. When you add something new, look for the old things that touch the same matter. Another: the scan now really moves your set, and your friends beside you follow your set, so they would have ended up on some odd channel. A change that is right by itself can still pull on a string you forgot was tied to it.
+
+**The first run in the game said FAIL twice, and nothing was broken.** The run had made us invisible, and nobody walks up to somebody they can't see. Now those tests say "turn Invisible off first" instead of blaming the feature.
+
 **Try it.** In `HN_RadioUI.lua` set `RU.SCAN_MS = 1000`, and see if a scan feels too long.
