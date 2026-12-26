@@ -530,7 +530,7 @@ Win.ACTIONS = {
         return "Background work budget: " .. tostring(ms) .. " ms a frame (this session)"
     end,
     testB = function(win, p) HN.Tests.testB(p) end,
-    stress = function(win, p) HN.RT.stressTest(p) return "Stress test: the stand still, no zooming; the answer shows over your head in about two minutes" end,
+    stress = function(win, p) HN.RT.stressTest(p) return "Stress test: stand still, no zooming; the answer shows over your head in about two and a half minutes" end,
 }
 
 -- The skill picked in the list (its id), or nil.

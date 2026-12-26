@@ -60,6 +60,8 @@ Class.EASE_MS = 3000        -- nothing late all this time: back from the whole b
 Class.QUEUE_LATE = 2000     -- the hour's and day's work may wait this much longer
 Class.EST_CALLS = 40        -- a job's average is over about so many calls ...
 Class.EST_MOST = 10         -- ... and one call counts for this many ms at most
+Class.SPIKES = { 5, 16, 50, 200 } -- ms: whole frames this long are counted while somebody measures (probeStart)
+Class.BIG_MS = 16           -- ... and from here on by what was behind them
 Class.SLOW_MS = 50          -- a single job that takes this long is named in the console (debug)
 Class.MAX_FAILS = 3         -- a job that errors this many times is switched off
 Class.SLACK = 8             -- ms early that still counts as due (half a frame at 60 fps)
@@ -111,7 +113,7 @@ function Class.new(opts)
     S.gap = 1000            -- game ms since a group last visited this survivor (set before its jobs)
     S.paused = false
     S.clockDue = nil        -- real ms of the next game-clock read
-    S.frames = 0
+    S.frames, S.topMs = 0, 0
     S.startUnit = 1
     S.started = false
     -- the clock-event queue: parallel arrays, no table per entry
@@ -280,6 +282,7 @@ function Class:call(job, t0, a, b)
     local raw = self.real()
     local ms = raw - self.raw -- (whole ms)
     self.raw, self.ran = raw, true
+    if ms > self.topMs then self.topMs, self.top = ms, job.name end -- (the longest in this frame)
     -- what it takes as a rule: the average of its first calls, then one that follows slowly
     local one = ms if one > Class.EST_MOST then one = Class.EST_MOST end
     local few = job.calls + 1 if few > Class.EST_CALLS then few = Class.EST_CALLS end
@@ -458,6 +461,46 @@ function Class:limit()
     return ms + (most - ms) * self.more
 end
 
+-- Counting spikes (v0.3.44, Joe: "make sure to measure spikes too"): whole frames, ours and the game's, over each size in
+-- Class.SPIKES; and for those from BIG_MS on who was behind it: the job that took longest, when our work
+-- was half of the frame or more; else "not ours". Only between probeStart and probeStop: otherwise one compare a frame.
+function Class:probeStart()
+    self.probe = { n = {}, by = {}, frames = 0, most = 0 }
+    for i = 1, #Class.SPIKES do self.probe.n[i] = 0 end
+    self.probeSkip = true -- (the frame it is started in is not a whole one)
+end
+function Class:probeFrame(real)
+    if self.probeSkip or self.paused then self.probeSkip = false return end
+    local p, ms, ours = self.probe, real - self.r0, self.raw - self.r0
+    p.frames = p.frames + 1
+    if ms > p.most then p.most = ms end
+    for i = 1, #Class.SPIKES do if ms >= Class.SPIKES[i] then p.n[i] = p.n[i] + 1 end end
+    if ms < Class.BIG_MS then return end
+    local who = ours * 2 >= ms and self.top or "not ours"
+    local b = p.by[who]
+    if b == nil then b = { n = 0, most = 0 } p.by[who] = b end
+    b.n = b.n + 1
+    if ms > b.most then b.most = ms end
+end
+-- What was counted, and as text.
+function Class:probeStop()
+    local p = self.probe
+    self.probe = nil
+    if p == nil then return nil, "no spikes counted" end
+    local sizes, names, by = {}, {}, {}
+    for i = 1, #Class.SPIKES do sizes[i] = p.n[i] .. " of " .. Class.SPIKES[i] .. " ms or more" end
+    for k in pairs(p.by) do names[#names + 1] = k end
+    table.sort(names, function(a, b) if p.by[a].n ~= p.by[b].n then return p.by[a].n > p.by[b].n end return a < b end)
+    p.ours, p.game = 0, 0
+    for i = 1, #names do
+        local b = p.by[names[i]]
+        by[i] = names[i] .. " " .. b.n .. " (longest " .. b.most .. " ms)"
+        if names[i] == "not ours" then p.game = b.n else p.ours = p.ours + b.n end
+    end
+    return p, "spikes: " .. table.concat(sizes, ", ") .. " in " .. p.frames .. " frames, longest " .. p.most .. " ms; behind those of " .. Class.BIG_MS .. " ms or more: " ..
+        (#by > 0 and table.concat(by, ", ") or "none")
+end
+
 -- One line on a job that held a frame up (debug; one a second at most).
 function Class:slow(job, ms, who)
     if self.slowAt ~= nil and self.r0 - self.slowAt < 1000 then return end
@@ -477,7 +520,9 @@ function Class:frame()
         local ms = real - self.r0 - self.lastWork
         if ms >= 0 and ms < 100 then self.frameMs = self.frameMs + (ms - self.frameMs) * 0.05 end
     end
+    if self.probe ~= nil and self.r0 ~= nil then self:probeFrame(real) end
     self.r0, self.raw, self.spent, self.ran, self.lastWork = real, real, 0, false, 0
+    self.topMs, self.top = 0, nil
     if self.clockDue == nil or real >= self.clockDue then
         local speed
         self.paused, speed = self.readClock(real)
@@ -876,6 +921,24 @@ function Class.selfTest(Dice)
         c.run(60 * 10)
         for i = 1, 6 do if (ran[i] or 0) < 8 then return "job " .. i .. " ran " .. (ran[i] or 0) .. " times in 10 s" end end
         return true
+    end)
+
+    step("spikes: counted by size, with who was behind them", function()
+        local c = make()
+        local at = 0
+        c.S:add({ name = "sometimes", every = 1000, clock = "game", fn = function() at = at + 1 if at == 3 then c.t = c.t + 60 end end })
+        c.S:reset()
+        c.S:probeStart()
+        for i = 1, 60 * 5 do
+            c.t, c.g = c.t + 4, c.g + 1000 / 60
+            if i == 100 then c.t = c.t + 30 end -- (the game itself)
+            c.S:frame()
+        end
+        local p, text = c.S:probeStop()
+        if p.n[1] ~= 2 or p.n[2] ~= 2 or p.n[3] ~= 1 or p.n[4] ~= 0 then return text end
+        if p.ours ~= 1 or p.game ~= 1 or p.by.sometimes == nil or p.by["not ours"] == nil then return text end
+        if c.S.probe ~= nil then return "it goes on counting" end
+        return true, text
     end)
 
     step("dice: the same survivor rolls the same way after a reload", function()
