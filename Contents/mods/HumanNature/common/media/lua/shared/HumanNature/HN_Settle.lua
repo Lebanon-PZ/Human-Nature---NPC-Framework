@@ -305,8 +305,33 @@ function Settle.wants(base, people, house)
     add("store", 10 + n * 4, { most = 1 + math.floor(n / 4), piece = n >= 4 and "storage_large" or "storage", inside = true })
     add("cook", 16, { piece = "cook_yard" })
     add("post", n >= 3 and (n - 2) * 8 + care * 0.1 or 0, { post = true })
+    Settle.modules(out, base, people, add)
     table.sort(out, function(a, b) if a.v ~= b.v then return a.v > b.v end return a.k < b.k end)
     return out
+end
+
+-- (v0.3.49) Modules that people made (HN_ModuleName), by what they are for and what somebody here can build. For
+-- a wish there is already: the best of them and of the ready-made one, the next if there is no room for it. For
+-- what they never thought of before: a wish of its own, a small one.
+Settle.JOB = { bed = "sleep", water = "water", store = "store", cook = "cook", post = "guard" }
+Settle.MORE = { farm = 12, care = 8, sit = 6, work = 6 }
+function Settle.modules(out, base, people, add)
+    local N = HN.ModuleName
+    if N == nil then return end
+    local any = false
+    for _, m in ipairs(Module.all()) do if not m.mine then break end if m.job ~= nil then any = true end end -- (yours come first)
+    if not any then return end
+    local place = tostring(base.x) .. "," .. tostring(base.y)
+    local function can(m) return Settle.can(people, m.key) end
+    for i = 1, #out do
+        local job = Settle.JOB[out[i].k]
+        local l = job ~= nil and N.pick(job, place, #people, can, out[i].piece) or {}
+        if #l > 0 and not (#l == 1 and l[1].key == out[i].piece) then out[i].list = l end
+    end
+    for job, v in pairs(Settle.MORE) do
+        local l = N.pick(job, place, #people, can, nil)
+        if #l > 0 then add(job, v, { list = l }) end
+    end
 end
 
 ---------------------------------------------------------------------------
@@ -357,16 +382,21 @@ function Settle.plan(id, base, s, wish)
         end
         return n > 0 and "made" or "none"
     end
-    if wish.post then
+    if wish.post and (wish.list == nil or (s.at or 1) > #wish.list) then
+        s.at = nil
         local e = house.exit
         if e == nil then return "none" end
         return Base.set(id, "post", e.ix, e.iy, 0) == true and "made" or "none"
     end
-    local m = Settle.piece(wish.piece)
-    if m == nil then return "none" end
+    -- (v0.3.49: one after the other, until there is room for one)
+    local made = wish.list ~= nil and wish.list[s.at or 1] or nil
+    local m = made or Settle.piece(wish.piece)
+    if m == nil then s.at = nil return "none" end
+    local inside = wish.inside == true
+    if m.mine then inside = not HN.ModuleName.walled(m) and (inside or m.job == "care" or m.job == "sit" or m.job == "work") end
     if s.list == nil then
         s.list, s.i = {}, 0
-        if wish.inside then for i = 1, #house.cells do s.list[i] = house.cells[i] end
+        if inside then for i = 1, #house.cells do s.list[i] = house.cells[i] end
         else
             for _, a in ipairs(base.areas) do for x = a[1], a[3] do for y = a[2], a[4] do if house.inside[key(x, y)] == nil then s.list[#s.list + 1] = { x, y } end end end end
         end
@@ -380,12 +410,19 @@ function Settle.plan(id, base, s, wish)
     for _ = 1, Settle.SPOTS do
         s.i = s.i + 1
         local c = s.list[s.i]
-        if c == nil then s.list = nil return "none" end
+        if c == nil then
+            s.list = nil
+            if wish.list ~= nil and (s.at or 1) < #wish.list + (wish.post and 1 or 0) then s.at = (s.at or 1) + 1 return nil end
+            s.at = nil
+            return "none"
+        end
         for t = 1, #m.turns do
             local piece = m.faces[m.turns[t]]
-            if Settle.fits(id, piece, c[1], c[2], wish.inside == true, house) then
-                s.list = nil
-                return Module.plan(base.who, piece, c[1], c[2], 0) > 0 and "made" or "none"
+            if Settle.fits(id, piece, c[1], c[2], inside, house) then
+                s.list, s.at = nil, nil
+                local n, set = Module.plan(base.who, piece, c[1], c[2], 0)
+                if n > 0 and m.mine and HN.Points ~= nil then HN.Points.placed(id, m, m.turns[t], c[1], c[2], 0, set) end
+                return n > 0 and "made" or "none"
             end
         end
     end
@@ -569,7 +606,7 @@ function Settle.look(id, base, player)
     if can > 12 then s.idle = now + 60 return end
     if s.house == nil then
         s.house = Settle.read(base, people)
-        s.list = nil
+        s.list, s.at = nil, nil
         if s.house == nil then s.idle = now + 60 return end
         s.wants = Settle.wants(base, people, s.house)
     end

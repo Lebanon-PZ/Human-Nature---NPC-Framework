@@ -23,14 +23,14 @@ You need **Project Zomboid build 42.23** or newer, single player. The tool is bu
 
 Pick a kind, then click a square inside the building. **R** turns the way they look. Click a point again to take it away.
 
-| Point | What survivors do there |
-|---|---|
-| Stand | Stand about for a while when they have nothing to do |
-| Sit | The same, sitting: in the chair, if there is one, or on the ground |
-| Guard | Keep watch, looking that way |
-| Cook | Cook here. Put it by a stove or a fire |
-| Store | Keep things here. Put it on a cupboard or a crate |
-| Farm | Dig beds here |
+| Point | Where to put it | What survivors do there |
+|---|---|---|
+| Stand | On the free square they stand on | Stand about for a while when they have nothing to do |
+| Sit | **On the chair's own square**, not in front of it. They sit the way the chair faces. Without a chair: on a free square, and they sit on the ground, looking the way the point looks | The same, sitting |
+| Guard | On the free square they stand on | Keep watch, looking that way |
+| Cook | On a free square beside the stove or the fire, two squares away at most | Cook there rather than anywhere else |
+| Store | **On the square of the crate or cupboard itself** | Keep things in it. It takes the first kind of thing the base has no store for: food, tools, building materials, medicine, clothes, weapons, rounds |
+| Farm | On each square of open ground that may be dug, outdoors | Dig beds there |
 
 The points start to work when the whole module has been built. As many as you like.
 
@@ -58,6 +58,10 @@ A building with stairs can only be turned two ways: the game has stairs for two 
 
 To change one later, pick it under **Yours**; "Change it", "Rename it", "As a text" and "Throw it away" are at the end of the list.
 
+## Modules survivors build by themselves
+
+Give your module a job, and survivors who live somewhere can choose it and build it at their own place. The tool writes the name for it and tells you what is missing. The rules: [NAMING.md](NAMING.md). Follow them if you want a module of yours in the mod.
+
 ## The file, and passing it on
 
 Every module is one small text file:
@@ -70,7 +74,7 @@ C:\Users\<you>\Zomboid\mod_storage\humannature\modules\<name>.txt
 - **Take one in:** put the file into the same folder and press "Look again" under Yours. Or copy the text and press "From a text".
 - **Send it to us:** open an **Issue** in this repository, put the module's name in the title, and paste the text or attach the file. A picture of it helps.
 
-The file is only read, never run, so a module can't do anything to your computer. What is in it, line by line: [FORMAT.md](FORMAT.md). An example to try: the folder [modules](modules).
+The file is only read, never run, so a module can't do anything to your computer. What is in it, line by line: [FORMAT.md](FORMAT.md).
 
 ## Something wrong?
 

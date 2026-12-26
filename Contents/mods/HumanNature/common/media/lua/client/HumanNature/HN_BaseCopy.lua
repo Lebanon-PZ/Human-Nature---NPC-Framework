@@ -30,6 +30,7 @@ local HN = HumanNature
 local BM, Copy, Module, Ghost, Base, Build = HN.BaseMode, HN.Copy, HN.Module, HN.Ghost, HN.Base, HN.Build
 local T = BM.T
 
+local N = HN.ModuleName
 local U = {}
 HN.BaseCopy = U
 BM.copy = U
@@ -83,6 +84,11 @@ function U.card(raw, c)
     c.line(T("card_size", raw.w .. " x " .. raw.h))
     if #raw.stand > 0 then c.line(T("card_points", #raw.stand)) end
     if #raw.sockets > 0 then c.line(T("card_joins", #raw.sockets)) end
+    if N ~= nil and raw.job ~= nil then -- (v0.3.49)
+        local why = N.check(raw)
+        if #why == 0 then c.line(T("rule_ready", N.make(raw))) end
+        for i = 1, #why do c.line(T("rule_" .. why[i]), true) end
+    end
 end
 -- A thumbnail that does not cost more than it shows: of a big one no floor that is under another, and what stands in front.
 function U.picture(m)
@@ -189,6 +195,7 @@ function U.tiles(add)
     for i, k in ipairs(Copy.JOINS) do
         add({ key = "jo_" .. k, pic = U.PIC[k], tint = U.C[k], head = i == 1 and T("head_joins") or nil, name = T("jo_" .. k), note = count(raw.sockets, "kind", k), act = function() U.joint(k) end, card = function(c) c.title(T("jo_" .. k)) c.line(T("about_jo_" .. k)) end })
     end
+    U.rule(add, e)
     local q = raw.sockets[e.sel or 0]
     if q ~= nil and q.kind ~= "clear" then
         add({ key = "any", pic = "join", head = T("head_may", T("side_" .. q.side)), name = T("may_any"), note = q.with == nil and T("may_yes") or nil, dull = q.with ~= nil, act = function() if q.with == nil then q.with = {} else q.with = nil end end, card = function(c) c.title(T("may_any")) c.line(T("about_may_any")) end })
@@ -201,6 +208,42 @@ function U.tiles(add)
                 q.with[#q.with + 1] = o.key
             end, card = function(c) c.title(o.name) c.line(T(yes and "about_may_yes" or "about_may_no")) end })
         end
+    end
+end
+
+-- (v0.3.49) So that survivors build it too: what it is for, who made it, and its tier. The name is written by
+-- itself when all of it is right (HN_ModuleName).
+U.JOBPIC = { sleep = "beds", water = "pot", store = "stores", cook = "pot", guard = "post", farm = "garden", sit = "sit", care = "sick", work = "tools", wall = "join", gate = "go" }
+function U.maker() for _, r in pairs(Copy.all()) do if r.maker ~= nil and not r.fixed then return r.maker end end return nil end
+function U.rule(add, e)
+    if N == nil then return end
+    local raw = e.raw
+    local takes, skill, lv = N.tier(raw)
+    if raw.job ~= nil then
+        local why = N.check(raw)
+        add({ key = "ru_check", pic = #why == 0 and "mine" or "warn", head = T("head_rule"), name = T(#why == 0 and "rule_good" or "rule_bad"), note = #why > 0 and tostring(#why) or nil, act = function() end, card = function(c)
+            c.title(T(#why == 0 and "rule_good" or "rule_bad"))
+            if #why == 0 then c.line(T("rule_ready", N.make(raw))) end
+            for i = 1, #why do c.line(T("rule_" .. why[i]), true) end
+        end })
+        local tier = raw.tier or takes
+        add({ key = "ru_tier", pic = "size", name = T("rule_tiers", math.floor(tier)), act = function() raw.tier = tier < #N.TIERS and math.max(takes, tier + 1) or takes end, card = function(c)
+            c.title(T("rule_tiers", math.floor(tier)))
+            c.line(T("about_tier_" .. math.floor(tier)))
+            c.line(skill ~= nil and T("tier_why", skill.perk:getName() .. " " .. math.floor(lv), math.floor(takes)) or T("tier_none"))
+            c.line(T("about_tier"))
+        end })
+        add({ key = "ru_maker", pic = "name", name = raw.maker or T("rule_makers"), dull = raw.maker == nil, act = function() ask("ask_maker", raw.maker or "", function(text)
+            text = string.sub(string.gsub(string.lower(text), "[^%w]", ""), 1, 16)
+            if string.len(text) >= 2 then raw.maker = text end
+        end) end, card = function(c) c.title(T("rule_makers")) c.line(T("about_maker")) end })
+    end
+    for i, k in ipairs(N.JOBS) do
+        add({ key = "ru_" .. k, pic = U.JOBPIC[k], head = i == 1 and raw.job == nil and T("head_rule") or nil, name = T("ru_" .. k), note = raw.job == k and T("may_yes") or nil, dull = raw.job ~= nil and raw.job ~= k, act = function()
+            if raw.job == k then raw.job = nil return end
+            raw.job, raw.maker = k, raw.maker or U.maker()
+            raw.tier = math.max(raw.tier or takes, takes)
+        end, card = function(c) c.title(T("ru_" .. k)) c.line(T("about_ru_" .. k)) c.line(T("about_rule")) end })
     end
 end
 

@@ -44,6 +44,7 @@ Joe: "I want it more like jeems, but don't remove features. Needs to be pretty a
 | B11 | **One press** (v0.3.42) | The house looked over and everything suggested, shown before anything is marked; your people plan the rest; what happened while you were out; why they do what they do |
 | B12 | **Work by numbers** (v0.3.43) | Who does what first, 1 to 4 or never; the stores as a list that can be sorted; whole pieces by what they are for |
 | B13 | **Your own modules** (v0.3.48) | A building copied in the game and kept as a module; points for people in it (stand, sit, guard, cook, store, farm); which module joins which, and where; one text file each, to pass along |
+| B14 | **Names survivors go by** (v0.3.49) | `t<tier>_<job>_<maker>_<title>`: a module with a job and everything it needs is chosen and built by survivors at their own place, by what they lack and what they know how to build. The rule: `building-copy-tool/NAMING.md` |
 
 Joe, the same day: "keep making it a little more like Jeems, needs more functionality. This ui is the hub of your entire base, trading, etc". Trading with other groups needs the groups work of the night (`night/all`): its engine is done and has no screen. That tab is built where the two are joined.
 

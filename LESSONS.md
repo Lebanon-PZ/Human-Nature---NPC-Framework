@@ -8803,3 +8803,21 @@ Now `byPic["carpentry_02_80"]` answers at once. Without it, every wall of a hous
 **Never run what came from outside.** A module can come from a friend. The file is read word by word and only what makes sense is kept. We never let Lua run it, because then a file could do anything.
 
 **Try it.** Copy a small shed, open its file in `Zomboid/mod_storage/humannature/modules` with Notepad and change the line `name = `. In the game press "Look again".
+
+## 299. A name that means something (v0.3.49)
+
+**What we built.** Modules that people make can be built by survivors on their own. The name says how hard it is and what it is for: `t2_guard_spiff_watchtower`.
+
+**The idea: let the machine write the name.** A rule that people have to type gets typed wrong. So nobody types it. You pick a job, the tool looks through the module for the hardest thing in it, and puts the name together:
+
+```lua
+return "t" .. I(raw.tier or Name.tier(raw)) .. "_" .. raw.job .. "_" .. maker .. "_" .. title
+```
+
+Then it does the opposite as a check: is the name in the file the one we would write ourselves? `raw.id == Name.make(raw)`. If somebody edits the file by hand and it does not fit any more, survivors leave it alone.
+
+**Say why.** `Name.check` does not answer yes or no. It gives back a list of words, one for each thing that is missing, and an empty list means "ready". The screen turns each word into a sentence. A plain "no" would leave you guessing.
+
+**What went wrong.** The first try in the game read a cabin of 3 by 4 as 4 by 4. The street there is gravel, and gravel can be laid by a player too, so the street counted as part of the cabin. Our pretend world had only grass. Now the ground only counts when somebody built it, and the pretend world has some gravel.
+
+**Try it.** Open a module's file, change `tier = 2` to `tier = 1` and press "Look again" in the game. It is still yours to place, but survivors no longer choose it.

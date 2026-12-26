@@ -106,7 +106,7 @@ local function step()
     elseif c.n == 3 then
         if U.now == nil then return fail("a click on it read nothing") end
         local raw = U.now.raw
-        if U.now.x ~= c.x or U.now.y ~= c.y or raw.w ~= 3 or raw.h ~= 4 then return fail("read as " .. raw.w .. " by " .. raw.h .. " at " .. (U.now.x - c.x) .. "," .. (U.now.y - c.y) .. ", not 3 by 4") end
+        if U.now.x ~= c.x or U.now.y ~= c.y or raw.w ~= 3 or raw.h ~= 4 then return fail("read as " .. raw.w .. " by " .. raw.h .. " at " .. (U.now.x - c.x) .. "," .. (U.now.y - c.y) .. ", not 3 by 4: " .. table.concat(bare(raw), "; ")) end
         c.first = bare(raw)
         HN.log("copied: " .. table.concat(c.first, "; "))
         -- (one more than was put up at most: the landing the game makes, where it is a floor one can build)

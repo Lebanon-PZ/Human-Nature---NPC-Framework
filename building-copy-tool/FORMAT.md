@@ -12,6 +12,7 @@ Human Nature module 1
 | `name = My cabin` | What players see, up to 40 letters |
 | `width = 3` | Squares from west to east |
 | `height = 4` | Squares from north to south |
+| `job = guard`, `tier = 2`, `maker = spiff` | Only for modules survivors build by themselves: [NAMING.md](NAMING.md) |
 | `build = WoodenWallLvl1 n 0,0,0 1,0,0` | The game's name of a thing, the way it faces, and every place it stands at (x,y,z). As many lines as it takes |
 | `stand = 1,0,0 S guard` | A point: place, the way they look (N, E, S, W, or `-`), and what for: `stand`, `sit`, `guard`, `cook`, `store`, `farm`. After `store` may come what is kept there: `arms`, `ammo`, `meds`, `tools`, `mats`, `clothes`, `drop`, `trade` |
 | `socket = S 0-0 path` | A join: the side, from and to along it, and its kind: `path`, `wall`, `clear` |

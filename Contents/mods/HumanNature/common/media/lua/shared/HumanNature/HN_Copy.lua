@@ -6,7 +6,7 @@
 -- kind of piece as the ready-made ones: placed as ghosts, built one by one from real materials.
 --
 -- A module (raw), in the words of Joe's prefab workshop (its FORMAT.md):
---   { id, name, w, h,
+--   { id, name, w, h, (job, tier, maker: HN_ModuleName)
 --     steps   = { { e = the game's name, f = face, x, y, z }, ... }
 --     stand   = { { x, y, z, face = "N", action = Copy.POINTS, object = what for }, ... } where people go (HN_Points)
 --     sockets = { { side = "N", from, to, kind = Copy.JOINS, with = { ids } or nil: any }, ... } what joins it, where
@@ -144,6 +144,8 @@ local function readOne(j, sq, x, y, z)
         local o = l:get(i)
         if o:getSpriteName() ~= nil and not instanceof(o, "IsoWorldInventoryObject") and not instanceof(o, "IsoTree") and not instanceof(o, "IsoBarricade") and not (instanceof(o, "IsoThumpable") and o:isCorner()) then
             local q = Copy.what(o)
+            -- (gravel, sand and earth can be laid too, and the map is full of it: on the ground only what somebody built counts)
+            if q ~= nil and q.thing.kind == "floor" and rz == 0 and not instanceof(o, "IsoThumpable") then q = nil end
             if q ~= nil then
                 local s = { e = q.thing.id, f = q.f, x = rx - q.x, y = ry - q.y, z = rz - q.z, thing = q.thing }
                 local edge = Build.EDGE[q.thing.kind]
@@ -429,7 +431,8 @@ local function piece(raw)
     return out
 end
 function Copy.make(raw)
-    local m = { key = raw.id or "draft", name = raw.name, type = "mine", mine = true, raw = raw, faces = {}, turns = {} }
+    local ready = HN.ModuleName ~= nil and HN.ModuleName.ready(raw)
+    local m = { job = ready and raw.job or nil, tier = ready and raw.tier or nil, key = raw.id or "draft", name = raw.name, type = "mine", mine = true, raw = raw, faces = {}, turns = {} }
     local r = raw
     for i = 1, 4 do
         local f = Module.FACES[i]
@@ -494,6 +497,9 @@ end
 
 function Copy.write(raw)
     local l = { Copy.HEAD, "id = " .. raw.id, "name = " .. raw.name, "width = " .. I(raw.w), "height = " .. I(raw.h) }
+    if raw.job ~= nil then l[#l + 1] = "job = " .. raw.job end -- (HN_ModuleName)
+    if raw.tier ~= nil then l[#l + 1] = "tier = " .. I(raw.tier) end
+    if raw.maker ~= nil then l[#l + 1] = "maker = " .. raw.maker end
     local now, line = nil, nil
     for i = 1, #raw.steps do
         local s = raw.steps[i]
@@ -522,6 +528,9 @@ function Copy.parse(text)
         elseif k == "name" then raw.name = Copy.clean(v)
         elseif k == "width" then raw.w = num(v)
         elseif k == "height" then raw.h = num(v)
+        elseif k == "job" then raw.job = string.match(v, "^%l+$")
+        elseif k == "tier" then raw.tier = tonumber(string.match(v, "^%d$"))
+        elseif k == "maker" then raw.maker = string.match(v, "^[%l%d]+$")
         elseif k == "left" then raw.left = num(v) or 0
         elseif k == "carry" and #raw.bring < 40 then raw.bring[#raw.bring + 1] = Copy.clean(v)
         elseif k == "build" then
@@ -575,6 +584,9 @@ function Copy.all(again)
             end
         end
     end) end
+    -- (those that come with the mod)
+    local made = HN.tryOnce("copy.made", require, "HumanNature/HN_MadeModules") or {}
+    for i = 1, #made do local raw = Copy.parse(made[i]) if raw ~= nil then raw.fixed = true Copy.bundled[raw.id] = Copy.bundled[raw.id] or raw else HN.log("a module that comes with the mod can't be read: " .. i) end end
     for id, raw in pairs(Copy.bundled) do if Copy.mine[id] == nil then Copy.mine[id] = raw end end
     Copy.n, Copy.made = Copy.n + 1, nil
     return Copy.mine
@@ -598,15 +610,30 @@ function Copy.save(raw, name)
         for _ = 1, 5 do local r = ZombRand(36) + 1 k = k .. string.sub("0123456789abcdefghijklmnopqrstuvwxyz", r, r) end
         raw.id = (s == "" and "module" or s) .. "_" .. k -- (two people's cabins stay two)
     end
+    -- (v0.3.49: ready for survivors: then its id says what it is)
+    local N = HN.ModuleName
+    if N ~= nil and raw.job ~= nil then
+        if raw.tier == nil then raw.tier = N.tier(raw) end
+        local id = N.make(raw)
+        if id ~= nil and id ~= raw.id and #N.check(raw) == 0 then
+            local was = raw.id
+            if Copy.all()[was] ~= nil then Copy.drop(was) end
+            raw.id, raw.from = id, nil
+            N.moved(was, id)
+        end
+    end
     Copy.all()[raw.id] = raw
     Copy.n, Copy.made = Copy.n + 1, nil
+    Copy.file2(raw)
+    HN.log("a module kept: " .. raw.name .. ", " .. #raw.steps .. " things, " .. file(raw.id))
+    return raw.id
+end
+function Copy.file2(raw)
     if getModStorage ~= nil then HN.tryOnce("copy.save", function()
         local w = getModStorage():writer(raw.from ~= nil and Copy.DIR .. "/" .. raw.from or file(raw.id))
         w:write(Copy.write(raw))
         w:close()
     end) end
-    HN.log("a module kept: " .. raw.name .. ", " .. #raw.steps .. " things, " .. file(raw.id))
-    return raw.id
 end
 function Copy.drop(id)
     local raw = Copy.all()[id]
