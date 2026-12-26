@@ -280,6 +280,7 @@ function Paper.open(c, looted)
     -- (v0.3.47) on your square: the house itself is not loaded, and with no square at all the game rolls the same things but
     -- leaves out what it does to each of them last (ItemConfigurator), and writes a line about it every time
     local at = chr ~= nil and chr:getCurrentSquare() or nil
+    local t0 = HN.debug and getTimestampMs() or nil
     local box = ItemContainer.new(c.kind, at, nil)
     for junk = 0, 1 do
         local from = ItemPickerJava.getItemContainer(c.room, c.kind, c.list, junk == 1)
@@ -294,6 +295,11 @@ function Paper.open(c, looted)
         box:DoRemoveItem(item)
         item:removeFromProcessItems()
         if not looted or ZombRand(100) >= Paper.LOOTED_GONE then out[#out + 1] = item end
+    end
+    if t0 ~= nil and getTimestampMs() - t0 >= 40 then -- (debug: what was in the one that held the game up)
+        local l = {}
+        for i = 1, #out do l[i] = out[i]:getFullType() end
+        HN.log("slow: the game took " .. (getTimestampMs() - t0) .. " ms to fill a " .. tostring(c.kind) .. " of a " .. tostring(c.room) .. " (" .. tostring(c.list) .. "): " .. table.concat(l, ", "))
     end
     return out
 end
@@ -748,17 +754,29 @@ function Paper.hour(rec, now, hour)
 end
 
 -- The "paper.hour" listener (HN_Sched, once a game hour per survivor).
+-- (debug: which part of somebody's hour held the game up. One clock read a part, and none without the debug tools.)
+local partAt = nil
+function Paper.lap(what)
+    if not HN.debug then return end
+    local t = getTimestampMs()
+    if what ~= nil and partAt ~= nil and t - partAt >= 40 then HN.log("slow: " .. what .. " took " .. (t - partAt) .. " ms of an hour far away") end
+    partAt = t
+end
 function Paper.onHour(id)
     local rec = Store.get(id)
+    Paper.lap()
     if rec ~= nil and HN.Word ~= nil then HN.tryOnce("word.look", HN.Word.look, rec) end -- (v0.2.118: promises, wherever they are)
     if rec == nil or Paper.bodies[id] ~= nil or rec.ride ~= nil then return end -- (v0.3.42: in a car they do nothing on paper)
     local line = Paper.hour(rec, Needs.now(), HN.hourOfDay())
     if line ~= nil then HN.log(line) end
+    Paper.lap("their needs")
     if HN.Party ~= nil then HN.tryOnce("party.paper", HN.Party.onPaper, rec) end -- (v0.2.113)
     if HN.Chat ~= nil then HN.tryOnce("chat.paper", HN.Chat.paper, rec) end -- (v0.2.121: they talk among themselves)
     if HN.FarFolk ~= nil then HN.tryOnce("far.hour", HN.FarFolk.hour, rec) end -- (v0.2.122: they meet each other)
+    Paper.lap("meeting and talking")
     if HN.Mood ~= nil then HN.tryOnce("mood.paper", HN.Mood.paper, rec) end -- (v0.2.121)
     if HN.World ~= nil and Store.get(id) ~= nil then HN.tryOnce("world.hour", HN.World.hour, rec) end -- (living-world-plan.md: travel, the dead, news)
+    Paper.lap("travel, the dead and news")
 end
 
 -- A body is being built: they are here now, awake. Whoever was out is in the house they went

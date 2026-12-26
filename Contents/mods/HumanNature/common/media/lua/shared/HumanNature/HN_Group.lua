@@ -999,7 +999,7 @@ end
 HN.Sched:add({ name = "group.think", every = 250, clock = "game", perNpc = false, minRealMs = 20, fn = function() Group.thinkStep() end, why = "groups whose hour to think it is, a millisecond at a time; nothing while none waits" })
 local onHour = Paper.onHour
 Paper.onHour = function(id)
-    if Group.ON then HN.tryOnce("group.tick", Group.tick) end
+    if Group.ON then Paper.lap() HN.tryOnce("group.tick", Group.tick) Paper.lap("the groups") end
     return onHour(id)
 end
 

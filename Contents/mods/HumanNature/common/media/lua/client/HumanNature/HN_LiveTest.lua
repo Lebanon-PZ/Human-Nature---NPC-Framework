@@ -258,7 +258,7 @@ if Win.ACTIONS.live300 == nil then
     for i = 1, #Win.ROWS do
         if Win.ROWS[i].tab == "World" then
             for k, n in ipairs({ 300, 900, 1500 }) do
-                table.insert(Win.ROWS, i + k, { "Living world, " .. n .. " people: what does it cost, and do they live? (a world you can lose; Invisible and god on)", "live" .. n, sp = true })
+                table.insert(Win.ROWS, i + k, { "Living world, " .. n .. " people: the cost, and do they live? (a world you can lose; Invisible on)", "live" .. n, sp = true })
                 Win.ACTIONS["live" .. n] = function(_, p) LT.go(p, n) return "Living world " .. n .. ": stand still, no zooming; the answer comes in about a quarter of an hour" end
             end
             break
