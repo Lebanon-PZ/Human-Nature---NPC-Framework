@@ -199,6 +199,11 @@ function Pyre.others(x, y, b, r)
     for k, q in pairs(all()) do if k ~= b and q.x ~= nil and math.abs(q.x - x) <= r and math.abs(q.y - y) <= r then return true end end
     return false
 end
+-- Does a pile of theirs burn there, whoever lit it?
+function Pyre.alight(x, y)
+    for _, q in pairs(all()) do if q.lit ~= nil and math.abs(q.x - x) <= 3 and math.abs(q.y - y) <= 3 then return true end end
+    return false
+end
 -- The pile of this home: { x, y, ... }, chosen the first time; nil: nowhere.
 function Pyre.place(rec)
     local b, t = rec.home.b, all()
@@ -507,7 +512,7 @@ function Pyre.wait(rec, st, nowMin, x, y)
     local b = rec.home.b
     local p, s, w = all()[b], Pyre.seen[b], Pyre.watch[b]
     if p == nil or p.x == nil then return "no pile" end
-    if p.lit ~= nil then return "it burns" end
+    if Pyre.alight(p.x, p.y) then return "it burns" end
     if HN.dist2(x, y, rec.home.x, rec.home.y) > 1600 then return "too far from home" end
     if w ~= nil and w.lighter ~= rec.id then return "somebody else is at it" end
     if not p.dump and (p.n or 0) < Pyre.LEAST then return "too few on it" end
@@ -531,7 +536,7 @@ Goals.add({
             HN.log(name(rec) .. " " .. text)
             return name(rec) .. " " .. text
         end
-        if p == nil or p.lit ~= nil then return over("leaves the pile") end
+        if p == nil or Pyre.alight(p.x, p.y) then return over("leaves the pile") end
         local w = Pyre.watch[b]
         if w == nil then
             local sqs, why, bad, fetch = Pyre.ready(rec, p)
@@ -894,5 +899,18 @@ end
 
 Sched:add({ name = "pyre.step", every = 1000, clock = "game", perNpc = false, minRealMs = RT.FAST_CAP_MS, fn = function(now) Pyre.step(now) end, why = "bodies near home, a few squares at a time; a fire of theirs while one burns" })
 Events.OnGameStart.Add(function() Pyre.reset() end)
+
+-- In a base of yours, piling and burning is the work with the dead: it goes by the number they have for it
+-- (HN_Zone, "who does what"). 0: never. Nobody has numbers anywhere else.
+for _, k in ipairs({ "pile", "burn" }) do
+    local goal = Goals.byName[k]
+    local score = goal.score
+    goal.score = function(rec, st, nowMin, x, y)
+        local s = score(rec, st, nowMin, x, y)
+        if s <= 0 or HN.Zone == nil or rec.ranks == nil and rec.job == nil or rec.party ~= nil then return s end
+        local n = HN.Zone.rank(rec, "clear")
+        return n == 0 and 0 or s * HN.Zone.RANK[n]
+    end
+end
 
 return Pyre

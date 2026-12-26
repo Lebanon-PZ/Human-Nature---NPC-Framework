@@ -100,7 +100,7 @@ function Last.bring(rec, who)
         for i = 1, #(rec.gone or {}) do if rec.gone[i].name == w.from then knew = true end end
         if not knew then
             rec.gone = rec.gone or {}
-            rec.gone[#rec.gone + 1] = { name = w.from, at = Places.now(), close = true }
+            rec.gone[#rec.gone + 1] = { id = w.id, name = w.from, at = Places.now(), close = true }
             if #rec.gone > Folk.GONE_MOST then table.remove(rec.gone, 1) end
             if HN.Mood ~= nil then HN.tryOnce("mood.grief", HN.Mood.grief, rec, w.from) end
         end

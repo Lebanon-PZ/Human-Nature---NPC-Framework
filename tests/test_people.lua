@@ -920,7 +920,6 @@ TESTS.news = function()
     He.been()
     expect(He.which(ann, W.key) == nil, "you have not been there")
     W.you.x = 1190
-    S.recount("youheard")
     He.been()
     W.you.x = 1000.5
     expect(He.which(ann, W.key) == e, "now you have")

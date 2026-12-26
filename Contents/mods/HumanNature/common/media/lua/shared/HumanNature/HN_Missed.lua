@@ -472,7 +472,7 @@ function Missed.fallen() local t = Store.houses("fallen") if t.list == nil then 
 function Missed.entry(rec, x, y, z)
     local t = nil
     for k in pairs(rec.told or {}) do t = t or {} t[k] = true end
-    return { id = rec.id, n = name(rec), f = tostring(rec.first), x = floor(x), y = floor(y), z = floor(z or 0), at = Places.now(), skin = rec.skin, hh = rec.hh, t = t, seen = {},
+    return { id = rec.id, n = name(rec), f = tostring(rec.first), x = floor(x), y = floor(y), z = floor(z or 0), at = Places.now(), skin = rec.skin, hair = rec.hair, hh = rec.hh, t = t, seen = {},
         o = HN.RT.outfitKey ~= nil and HN.RT.outfitKey(rec.outfitId) or nil, yes = rec.bite ~= nil and rec.bite.yes or nil } -- (for HN_Turned)
 end
 function Missed.fell(rec, x, y, z)
@@ -491,6 +491,7 @@ end
 function Missed.listed(id) local l = Missed.fallen() for i = 1, #l do if l[i].id == id then return true end end return false end
 -- Their corpse, where it should be. nil: not there; and whether the ground is loaded.
 function Missed.corpse(e)
+    local best, sure = nil, false
     for dx = -2, 2 do
         for dy = -2, 2 do
             local sq = getCell():getGridSquare(e.x + dx, e.y + dy, e.z)
@@ -501,14 +502,23 @@ function Missed.corpse(e)
                 local id = c:getModData().HNDead
                 if id ~= nil and id ~= e.id and not Missed.listed(id) then id = nil end -- (an old mark: the game uses its bodies again)
                 if id == e.id then return c, true end
-                if id == nil and e.skin ~= nil and c:getHumanVisual() ~= nil and c:getHumanVisual():getSkinTexture() == e.skin then
-                    c:getModData().HNDead = e.id -- (the same mark HN_Bury puts there)
-                    return c, true
+                local v = not sure and id == nil and e.skin ~= nil and c:getHumanVisual() or nil
+                if v ~= nil and v:getSkinTexture() == e.skin then -- (the right hair before the wrong hair)
+                    local hair = e.hair == nil or v:getHairModel() == e.hair
+                    if best == nil or hair then best, sure = c, hair end
                 end
             end
         end
     end
-    return nil, true
+    if best ~= nil then best:getModData().HNDead = e.id end -- (the same mark HN_Bury puts there)
+    return best, true
+end
+-- Somebody drags one of them along (HN_Bury, HN_Zone): they lie where they are put down.
+function Missed.moved(c, x, y, z)
+    local l = Missed.fallen()
+    if #l == 0 then return end
+    local id = c:getModData().HNDead
+    for i = 1, #l do if l[i].id == id then l[i].x, l[i].y, l[i].z, l[i].no = floor(x), floor(y), z, nil end end
 end
 
 -- Do they know this face?

@@ -142,6 +142,7 @@ function Heard.told(rec, who, p)
     if Heard.CHECK[p.k] and pl ~= nil and HN.dist2(pl:getX(), pl:getY(), p.x, p.y) > (Heard.BEEN * 1.5) ^ 2 then -- (not of where you stand)
         local b = Store.houses("youheard")
         b[who] = b[who] or {}
+        Store.recount("youheard")
         local l = b[who]
         l[#l + 1] = { id = rec.id, o = p.o, k = p.k, x = p.x, y = p.y, at = Places.now() }
         while #l > Heard.MOST do table.remove(l, 1) end

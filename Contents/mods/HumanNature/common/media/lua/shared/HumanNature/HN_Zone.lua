@@ -68,7 +68,7 @@ Zone.ARM = 15                -- kilos in one go, at most
 Zone.LOGS = 24               -- so many logs lying about take the wish for more down to a third
 Zone.SWING = 0.5             -- of the axe's worth against trees, a second
 Zone.HEAR = 20               -- an axe is heard so far
-Zone.NEAR_DUMP = 2
+Zone.NEAR_DUMP = 1
 Zone.DIRTY = 2               -- (the game's FBORenderChunk.DIRTY_CORPSE: draw the bodies here anew)
 Zone.ALARM_MS = 90000
 Zone.SHOW_MS = 30000
@@ -455,7 +455,7 @@ end
 -- None: "a" all day. Work: nobody lies down who is not dead tired, and work comes before other things.
 -- Free: no work and no watch. Sleep: no work either, and to bed when they are the least bit tired. What
 -- presses (hunger, thirst, fear, wounds) comes first at every hour.
-Zone.WORK = { watch = true, build = true, sort = true, clear = true, chop = true, stock = true, farm = true, forage = true }
+Zone.WORK = { cull = true, pile = true, burn = true, watch = true, build = true, sort = true, clear = true, chop = true, stock = true, farm = true, forage = true }
 Zone.NAP = { 0.15, 45 }      -- this tired in their hours of sleep: bed is worth this much
 function Zone.hourOf(rec)
     if rec.hours == nil then return "a" end
@@ -641,9 +641,14 @@ local function corpseAt(q)
         local d = l:get(i)
         -- (listed here, but it lies somewhere else: left over from v0.3.32 to v0.3.41; off the list with it)
         if HN.dist2(d:getX(), d:getY(), q.x + 0.5, q.y + 0.5) > 4 then sq:getStaticMovingObjects():remove(d)
-        elseif not d:isAnimal() then return d, sq end
+        elseif not d:isAnimal() and (HN.Pyre == nil or HN.Pyre.takes(d)) then return d, sq end
     end
     return nil
+end
+-- (somebody's fire burns there, whichever house lit it)
+local function alight(base)
+    local d = Base.parts(base, "dump")[1]
+    return d ~= nil and HN.Pyre ~= nil and HN.Pyre.alight(d.x, d.y)
 end
 function Zone.dumpNear(base, x, y, z)
     for _, d in ipairs(Base.parts(base, "dump")) do if d.z == z and math.abs(d.x - x) <= Zone.NEAR_DUMP and math.abs(d.y - y) <= Zone.NEAR_DUMP then return true end end
@@ -677,6 +682,7 @@ local function move(dead, sq, x, y)
         dead:getSquare():removeCorpse(dead, true)
         dead:setX(x) dead:setY(y) dead:setZ(sq:getZ())
         sq:addCorpse(dead, true)
+        if HN.Missed ~= nil then HN.Missed.moved(dead, x, y, sq:getZ()) end
         dead:setSquare(sq) -- (v0.3.42: the game takes it off this one at the next step; without it the body stayed listed on every square it came over)
         dead:setCurrent(sq)
     else
@@ -706,7 +712,7 @@ Goals.add({
     name = "clear", kind = "clear", word = "the dead", keep = 5,
     score = function(rec, st, nowMin, x, y)
         local id, base = free(rec, st, "clear", nowMin, true)
-        if id == nil or not Zone.has(base, "dump") or nextDead(id, base, x, y) == nil then return 0 end
+        if id == nil or not Zone.has(base, "dump") or alight(base) or nextDead(id, base, x, y) == nil then return 0 end
         return Zone.weigh(rec, "clear", Zone.SCORE.clear)
     end,
     own = function(body, rec, st, g, now)
@@ -714,6 +720,7 @@ Goals.add({
         g.st, g.who, g.no = st, rec.id, g.no or {}
         local dump = id ~= nil and Base.parts(base, "dump")[1] or nil
         if dump == nil then return "has nowhere to bring the dead" end
+        if alight(base) then rest(rec, "clear", Zone.REST_MIN) return "keeps clear of the fire" end
         local d = Zone.drag[rec.id]
         if d ~= nil then
             if g.to == nil then g.to = spot(dump) end

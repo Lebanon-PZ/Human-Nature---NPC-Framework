@@ -277,6 +277,7 @@ function Turned.down(z)
     for i = #l, 1, -1 do if l[i].id == e.id then table.remove(l, i) end end
     l[#l + 1] = e
     while #l > Missed.LIST do table.remove(l, 1) end
+    if HN.Bury ~= nil then HN.tryOnce("bury.lies", HN.Bury.lies, e.id, e.n, e.skin, e.hair, e.hh, nil, x, y, e.z) end
 end
 Events.OnZombieDead.Add(function(z) HN.tryOnce("turned.down", Turned.down, z) end)
 

@@ -199,6 +199,7 @@ function Setup.look(id, people)
             for dx = 0, 2 do for dy = 0, 2 do
                 local x, y = c[1] + (c[1] == land[1] + 1 and dx or -dx), c[2] + (c[2] == land[2] + 1 and dy or -dy)
                 local far = open(x, y) and HN.dist2(x, y, d.x, d.y) or nil
+                if far ~= nil and HN.Pyre ~= nil and HN.Pyre.safe(x, y, 1) then far = far + 1000000 end -- (one that can be burnt before one that can't)
                 if far ~= nil and (bestD == nil or far > bestD) then best, bestD = { x, y }, far end
             end end
         end

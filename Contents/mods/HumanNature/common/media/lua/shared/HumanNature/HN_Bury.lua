@@ -109,6 +109,13 @@ RT.die = function(rec, why)
     if Bury.ON and body ~= nil and body:getCurrentSquare() ~= nil then HN.tryOnce("bury.fell", Bury.fell, rec, body:getX(), body:getY(), floor(body:getZ())) end
     return die(rec, why)
 end
+-- Lying somewhere for another reason: HN_Trace made the body, or they had got up and were put down.
+function Bury.lies(id, n, skin, hair, hh, home, x, y, z)
+    local l = Bury.dead()
+    for i = #l, 1, -1 do if l[i].id == id then table.remove(l, i) end end
+    l[#l + 1] = { id = id, name = n, x = floor(x), y = floor(y), z = floor(z or 0), at = Places.now(), skin = skin, hair = hair, hh = hh, hx = home ~= nil and home.x or nil, hy = home ~= nil and home.y or nil }
+    while #l > Bury.MOST do table.remove(l, 1) end
+end
 function Bury.drop(e, why)
     local l = Bury.dead()
     for i = #l, 1, -1 do if l[i] == e then table.remove(l, i) end end
@@ -207,6 +214,16 @@ end
 -- The grave
 ---------------------------------------------------------------------------
 
+-- On something you marked in a base, or so near the dump that it could not be burnt any more?
+local function marked(x, y)
+    for _, b in pairs(HN.Base ~= nil and HN.Base.all() or {}) do
+        for _, p in ipairs(b.parts or {}) do
+            if p.k == "dump" and math.abs(p.x - x) <= 9 and math.abs(p.y - y) <= 9 then return true end
+            if p.x2 ~= nil and x >= p.x and x <= p.x2 and y >= p.y and y <= p.y2 then return true end
+        end
+    end
+    return false
+end
 local function natural(sq)
     local f = sq:getFloor()
     local t = f ~= nil and f:getTextureName() or nil
@@ -251,7 +268,7 @@ function Bury.site(rec, e)
                     local want = by ~= nil and by.n == true
                     for k = 1, 2 do
                         local g = { x = cx + dx, y = cy + dy, n = (k == 1) == want or nil }
-                        if fits(g) then best, bestV = g, d break end
+                        if not marked(g.x, g.y) and not marked(g.n and g.x or g.x - 1, g.n and g.y - 1 or g.y) and fits(g) then best, bestV = g, d break end
                     end
                 end
             end
@@ -295,6 +312,7 @@ local function move(dead, sq, x, y)
         dead:getSquare():removeCorpse(dead, true)
         dead:setX(x) dead:setY(y) dead:setZ(sq:getZ())
         sq:addCorpse(dead, true)
+        if HN.Missed ~= nil then HN.Missed.moved(dead, x, y, sq:getZ()) end
         dead:setCurrent(sq)
         dead:setSquare(sq)
     else
@@ -591,6 +609,12 @@ function Bury.paper(id)
         end
     end
     return nil
+end
+local lay = Trace.MAKE.body
+Trace.MAKE.body = function(e)
+    local ok = lay(e)
+    if ok and Bury.ON and e.rec ~= nil then local r = e.rec HN.tryOnce("bury.lies", Bury.lies, r.id, e.wn, r.skin, r.hair, r.hh, r.home, e.x, e.y, e.z) end
+    return ok
 end
 Trace.MAKE.grave = function(e)
     local g = Bury.site({}, { x = e.x, y = e.y, z = 0 })

@@ -33,6 +33,7 @@ ZT.PUT = { "Base.BaseballBat", "Base.Hammer", "Base.Plank", "Base.Plank", "Base.
 
 local function shot(name) if HN.Auto ~= nil and HN.Auto.run ~= nil then getCore():TakeFullScreenshot("HN_" .. name .. ".png") end end
 local function done(c, text)
+    if HN.Pyre ~= nil then HN.Pyre.FRESH = c.fresh end
     RT.talkTesting = nil
     HN.tryOnce("zonetest.back", function()
         BU.close()
@@ -242,8 +243,9 @@ function ZT.go(player, what)
     if RT.testBusy() then return RT.say(player, "Zones test: a test is already running") end
     local best = HN.BaseTest.house(player)
     if best == nil then return RT.say(player, "Zones test NOT RUN: no house near you that could be one") end
-    local c = { kind0 = "zones", title = what == "work" and "WORK" or "ZONES", list = what == "work" and ZT.WORK or ZT.ORDER, player = player, n = 1, made = {}, crates = {}, words = {}, walkUp = HN.WalkUp.ON, chatOn = HN.Chat.ON, stanceOn = HN.Stance.ON, day = Zone.DAY, x0 = player:getX(), y0 = player:getY(), z0 = player:getZ(), hx = best.x + 0.5, hy = best.y + 0.5 }
+    local c = { kind0 = "zones", title = what == "work" and "WORK" or "ZONES", list = what == "work" and ZT.WORK or ZT.ORDER, player = player, n = 1, made = {}, crates = {}, words = {}, walkUp = HN.WalkUp.ON, chatOn = HN.Chat.ON, stanceOn = HN.Stance.ON, day = Zone.DAY, fresh = HN.Pyre ~= nil and HN.Pyre.FRESH or nil, x0 = player:getX(), y0 = player:getY(), z0 = player:getZ(), hx = best.x + 0.5, hy = best.y + 0.5 }
     RT.talkTesting = c
+    if HN.Pyre ~= nil then HN.Pyre.FRESH = 0 end
     HN.Defend.testHostile, Party.testing, HN.WalkUp.ON, HN.Chat.ON, HN.Stance.ON, Zone.DAY = false, true, false, false, false, { 0, 24 }
     player:teleportTo(c.hx, c.hy, 0)
     RT.say(player, what == "work" and "Work test: hands off for up to three minutes" or "Zones test: hands off for up to six minutes")
