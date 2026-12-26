@@ -948,7 +948,22 @@ end
 ---------------------------------------------------------------------------
 
 -- Once a game hour for the world.
-function Group.hour(now)
+-- later: the groups whose hour of the day to think has come do it one after the other, a millisecond at a time
+-- (Group.thinkStep, v0.3.47: with 700 groups all of it at once held the game up for a tenth of a second).
+local waiting, waitAt = {}, 1
+function Group.thinkStep()
+    if waiting[waitAt] == nil then return end
+    local t0, all = getTimestampMs(), Group.all()
+    repeat
+        local w = waiting[waitAt]
+        waiting[waitAt] = nil
+        waitAt = waitAt + 1
+        local g = all[w[1]]
+        if g ~= nil then for j = 1, #thinkFns do HN.tryOnce("group.think" .. j, thinkFns[j], w[1], g, w[2]) end end
+    until waiting[waitAt] == nil or getTimestampMs() - t0 >= 1
+    if waiting[waitAt] == nil then waiting, waitAt = {}, 1 end
+end
+function Group.hour(now, later)
     now = now or Group.now()
     Group.sync(now)
     says = {}
@@ -958,14 +973,16 @@ function Group.hour(now)
     table.sort(ids)
     for i = 1, #ids do Group.passOn(ids[i], now) end
     for i = 1, #hourFns do HN.tryOnce("group.hour" .. i, hourFns[i], now) end
-    local day, hour = math.floor(now / 1440), HN.hourOfDay()
+    local day, hour, n = math.floor(now / 1440), HN.hourOfDay(), 0
+    while waiting[waitAt + n] ~= nil do n = n + 1 end
     for i = 1, #ids do
         local g = all[ids[i]]
         if g ~= nil and g.thought ~= day then
             local at = Group.THINK[1] + math.floor(Dice.roll01(ids[i] .. "|think") * (Group.THINK[2] - Group.THINK[1] + 1))
             if hour >= at then
                 g.thought = day
-                for j = 1, #thinkFns do HN.tryOnce("group.think" .. j, thinkFns[j], ids[i], g, now) end
+                if later then waiting[waitAt + n] = { ids[i], now } n = n + 1
+                else for j = 1, #thinkFns do HN.tryOnce("group.think" .. j, thinkFns[j], ids[i], g, now) end end
             end
         end
     end
@@ -977,8 +994,9 @@ function Group.tick()
     local h = math.floor(now / 60)
     if h == lastHour then return end
     lastHour = h
-    Group.hour(now)
+    Group.hour(now, true)
 end
+HN.Sched:add({ name = "group.think", every = 250, clock = "game", perNpc = false, minRealMs = 20, fn = function() Group.thinkStep() end, why = "groups whose hour to think it is, a millisecond at a time; nothing while none waits" })
 local onHour = Paper.onHour
 Paper.onHour = function(id)
     if Group.ON then HN.tryOnce("group.tick", Group.tick) end

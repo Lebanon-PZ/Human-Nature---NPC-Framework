@@ -46,20 +46,30 @@ for n = 0, (ALL_HOUSES or 40) - 1 do
         getX = function() return x end, getY = function() return y end, getX2 = function() return x + 15 end, getY2 = function() return y + 5 end }) }
 end
 local function hits(d, x, y, w, h) return d.x < x + w and d.x + d.w > x and d.y < y + h and d.y + d.h > y end
-local function within(t, x, y, w, h) local out = {} for _, d in ipairs(t) do if hits(d, x, y, w or 1, h or 1) then out[#out + 1] = d.obj end end return out end
+-- (the houses by squares of 200 tiles: the real map has an index too, and a big world asks a lot)
+local cells = {}
+for _, d in ipairs(defs) do for cx = math.floor(d.x / 200), math.floor((d.x + d.w) / 200) do for cy = math.floor(d.y / 200), math.floor((d.y + d.h) / 200) do local k = cx * 1000 + cy cells[k] = cells[k] or {} table.insert(cells[k], d) end end end
+local function houses(x, y, w, h)
+    local out, seen = {}, {}
+    for cx = math.floor(x / 200), math.floor((x + w) / 200) do for cy = math.floor(y / 200), math.floor((y + h) / 200) do
+        for _, d in ipairs(cells[cx * 1000 + cy] or {}) do if not seen[d] and hits(d, x, y, w, h) then seen[d] = true out[#out + 1] = d.obj end end
+    end end
+    return out
+end
+local function within(t, x, y, w, h) if t == defs then return houses(x, y, w or 1, h or 1) end local out = {} for _, d in ipairs(t) do if hits(d, x, y, w or 1, h or 1) then out[#out + 1] = d.obj end end return out end
 local chunkData = H.java("IsoMetaChunk", { getUnadjustedZombieIntensity = function() return 40 end })
 local grid = H.java("IsoMetaGrid", {
     getZonesIntersecting = function(_, x, y, _, w, h) return jl(within(zones, x, y, w, h)) end,
     getChunkDataFromTile = function() return chunkData end,
     getMinX = function() return 0 end, getMinY = function() return 0 end, getMaxX = function() return 70 end, getMaxY = function() return 70 end,
     getBuildingAt = function(_, x, y) return within(defs, x, y)[1] end,
-    getBuildings = function() local out = {} for i, d in ipairs(defs) do out[i] = d.obj end return jl(out) end, -- (the whole map's: HN_Spawn)
+    getBuildings = (function() local out = {} for i, d in ipairs(defs) do out[i] = d.obj end local l = jl(out) return function() return l end end)(), -- (the whole map's: HN_Spawn)
     getBuildingsIntersecting = function(_, x, y, w, h, out) for _, d in ipairs(within(defs, x, y, w, h)) do out.add(d) end end,
 })
 getWorld = function() return H.java("IsoWorld", { getMetaGrid = function() return grid end, getWorld = function() return "AllTest" end }) end
 ArrayList = { new = function()
     local t = {}
-    return setmetatable({ add = function(v) t[#t + 1] = v end }, { __index = jl(t) })
+    return setmetatable({ add = function(v) t[#t + 1] = v end }, { __index = (function() local l = jl(t) return function(_, k) return l[k] end end)() })
 end }
 getSandboxOptions = function() return H.java("SandboxOptions", { getWaterShutModifier = function() return 3 end, getCurrentLootedChance = function() return 10 end }) end
 local shelf = { counter = { "Base.TinnedBeans", "Base.WaterBottle" }, fridge = { "Base.Apple", "Base.Steak" }, medicine = { "Base.Bandage" }, wardrobe = { "Base.Hammer" } }
@@ -67,7 +77,7 @@ SuburbsDistributions = { kitchen = { counter = { items = {} }, fridge = { items 
 ItemContainer = { new = function(kind)
     local t = {}
     local b = H.java("ItemContainer", { getItems = function() return jl(t) end, DoRemoveItem = function(_, it) for i = #t, 1, -1 do if t[i] == it then table.remove(t, i) end end end })
-    return setmetatable({ kind = kind, put = function(it) t[#t + 1] = it end }, { __index = b })
+    return setmetatable({ kind = kind, put = function(it) t[#t + 1] = it end }, { __index = function(_, k) return b[k] end })
 end }
 ItemPickerJava = {
     getItemContainer = function(room, kind, name, junk) if junk then return nil end return { kind = kind } end,

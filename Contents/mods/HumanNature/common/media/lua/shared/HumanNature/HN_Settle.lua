@@ -110,6 +110,7 @@ function Settle.found(rec)
     return id, base
 end
 
+local noLand = {} -- building -> no land to be had there, till then (this session)
 local function hand(base, to)
     for _, p in pairs(Ghost.all()) do if p.who == base.who then p.who = to end end
     base.who = to
@@ -134,8 +135,9 @@ function Settle.hour(rec)
     if rec.party ~= nil then return end
     if id == nil then
         if Places.now() - (rec.home.at or 0) < Settle.AFTER then return end
+        if noLand[rec.home.b] ~= nil and Places.now() < noLand[rec.home.b] then return end -- (asked today: somebody else's land is in the way, or there is no building)
         id, base = Settle.found(rec)
-        if id == nil then return end
+        if id == nil then noLand[rec.home.b] = Places.now() + 1440 return end
     end
     if base.h == nil then return end -- (yours)
     if base.who ~= owner(rec) then
@@ -616,6 +618,6 @@ function Settle.tidy()
         S[gone[i]] = nil
     end
 end
-function Settle.reset() S = {} end
+function Settle.reset() S, noLand = {}, {} end
 
 return Settle

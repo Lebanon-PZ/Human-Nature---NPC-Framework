@@ -870,6 +870,45 @@ do
     SFarmingSystem, ISFarmingMenu = nil, nil
 end
 
+-- far away: bigger steps, and none where nothing changed (v0.3.47)
+do
+    local worst, levels, n = 0, 0, 0
+    for _, air in ipairs({ -15, -5, 0, 5, 10, 15, 20, 25, 30, 36, 40 }) do
+        for _, rain in ipairs({ 0, 0.6 }) do
+            for _, work in ipairs({ We.WORK.asleep, We.WORK.still, We.WORK.walk }) do
+                for _, clo in ipairs({ We.BARE, { i = 1.5, w = 1, r = 0.4 } }) do
+                    local a, b = { id = "fa" .. n, clo = clo, need = {} }, { id = "fb" .. n, clo = clo, need = {} }
+                    local e = { air = air, wind = air - 2, rain = rain, roof = rain == 0, work = work }
+                    local t0 = N.now()
+                    We.ensure(a, t0) We.ensure(b, t0)
+                    for hour = 1, 12 do -- (six hours of it, then six indoors)
+                        if hour == 7 then e = { air = We.indoors(air), wind = We.indoors(air), rain = 0, roof = true, work = We.WORK.still } end
+                        a.wx.at, b.wx.at = t0 - 60, t0 - 60
+                        We.advance(a, t0, e) We.advance(b, t0, e, We.FAR_STEP)
+                        n = n + 1
+                        worst = math.max(worst, math.abs(a.wx.c - b.wx.c))
+                        if We.coldLevel(a) ~= We.coldLevel(b) or We.hotLevel(a) ~= We.hotLevel(b) then levels = levels + 1 end
+                    end
+                end
+            end
+        end
+    end
+    expect(worst <= 0.6 and levels <= n * 0.03, "big steps come to the same warmth (" .. n .. " hours: at most " .. math.floor(worst * 100) / 100 .. " degrees off, another moodle in " .. levels .. " of them)")
+    local r = person({ })
+    local id = r.id or "still"
+    local did, adv = 0, We.advance
+    We.advance = function(...) did = did + 1 return adv(...) end
+    local wm, clock = HN.worldMinutes, HN.worldMinutes()
+    HN.worldMinutes = function() return clock end
+    for _ = 1, 24 do clock = clock + 60 HN.Needs.set(r, "hunger", 0.1) HN.Needs.set(r, "thirst", 0.1) We.paper(id) end
+    expect(did > 0 and did <= 12 and r.wx.at == HN.Needs.now(), "at home all day, fed: the sums are done until they have settled, and not again (" .. did .. " of 24 hours)")
+    did = 0
+    r.wx.cw, r.wx.w = 60, 30
+    clock = clock + 60 We.paper(id)
+    expect(did == 1, "wet: they are")
+    HN.worldMinutes, We.advance = wm, adv
+end
+
 for id in pairs(HN.disabled) do expect(false, "nothing was switched off on the way: " .. id) end
 
 H.done()

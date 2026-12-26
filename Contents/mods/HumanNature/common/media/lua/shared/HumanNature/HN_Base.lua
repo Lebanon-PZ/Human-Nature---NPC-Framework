@@ -52,6 +52,7 @@ function Base.all() return Store.houses("base") end
 function Base.get(id) return id ~= nil and Base.all()[id] or nil end
 local function touch(id)
     Base.n = Base.n + 1
+    Base.listed(id)
     Store.recount("base")
     if Base.changed ~= nil then HN.tryOnce("base.changed", Base.changed, id) end
 end
@@ -78,9 +79,32 @@ function Base.at(x, y)
     return nil
 end
 -- The base this house stands in, if it is this one's (key nil: anybody's).
+-- (v0.3.47) By building: every person far away asks it every hour, and it was a look at every base there is. The list is
+-- made once, and a base that changes is added again where it stands now (Base.listed). It may name one that is no more, or
+-- that has moved: so what it says is held against the base itself, always.
+local byHouse, byHouseOf = {}, nil
+function Base.listed(id)
+    local e = byHouseOf ~= nil and byHouseOf == Base.all() and byHouseOf[id] or nil
+    if e == nil then return end
+    for hb in pairs(e.b) do
+        local l, there = byHouse[hb], false
+        if l == nil then l = {} byHouse[hb] = l end
+        for i = 1, #l do if l[i] == id then there = true end end
+        if not there then l[#l + 1] = id end
+    end
+end
 function Base.house(b, key)
     if b == nil then return nil end
-    for id, e in pairs(Base.all()) do if e.b[b] ~= nil and (key == nil or e.who == key) then return id, e end end
+    local all = Base.all()
+    if byHouseOf ~= all then
+        byHouse, byHouseOf = {}, all
+        for id, e in pairs(all) do for hb in pairs(e.b) do byHouse[hb] = byHouse[hb] or {} byHouse[hb][#byHouse[hb] + 1] = id end end
+    end
+    local l = byHouse[b]
+    for i = 1, l ~= nil and #l or 0 do
+        local e = all[l[i]]
+        if e ~= nil and e.b[b] ~= nil and (key == nil or e.who == key) then return l[i], e end
+    end
     return nil
 end
 
@@ -189,7 +213,7 @@ function Base.found(key, a, name, x, y, def)
     local why = Base.no(a, nil)
     if why ~= nil then return nil, why end
     if def ~= nil and Base.lived(def:getIDString(), key) then return nil, "lived" end
-    local n, id = 1, nil
+    local n, id = Store.houseCount("base") + 1, nil -- (counting up from one was a look at every base for each new one)
     while Base.all()["b" .. n] ~= nil do n = n + 1 end
     id = "b" .. n
     Base.all()[id] = { who = key, n = string.sub(name or (def ~= nil and named(def)) or getText("IGUI_HNB_name_place"), 1, Base.NAME), at = Places.now(), x = math.floor(x), y = math.floor(y), areas = { a }, b = {} }

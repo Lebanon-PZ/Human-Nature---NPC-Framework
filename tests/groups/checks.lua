@@ -290,6 +290,7 @@ local function groupsG1b()
         hours(1)
         HN.Paper.onHour(a.id)
         HN.Paper.onHour(b.id)
+        for _ = 1, 40 do G.thinkStep() end -- (v0.3.47: they think one after the other, a little at a time)
     end
     H.expect(hoursSeen == 48, "the world's hour is done once, whoever asks first (" .. hoursSeen .. ")")
     H.expect(thought[g1] == 2 and thought[m1.grp] == 2, "each group thinks once a day (" .. tostring(thought[g1]) .. ")")
@@ -1491,6 +1492,7 @@ local function groupsMonth()
         for id in pairs(S.records()) do ids[#ids + 1] = id end
         table.sort(ids)
         for _, id in ipairs(ids) do if S.get(id) ~= nil then HN.Paper.onHour(id) end end
+        for _ = 1, 40 do G.thinkStep() end
         if E.last ~= nil and E.last ~= lastSeen then
             lastSeen = E.last
             local k = tostring(E.last.k) .. ":" .. tostring(E.last.res)

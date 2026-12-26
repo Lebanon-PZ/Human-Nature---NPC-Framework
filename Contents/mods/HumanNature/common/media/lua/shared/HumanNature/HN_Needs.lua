@@ -386,7 +386,8 @@ end
 -- Needs.CHUNK people at once, as ever; with more, the rest follow CHUNK at a time, four times a
 -- second (Needs.rest, the "needs.rest" job of HN_World). Nobody's minute is more than a couple of
 -- seconds late, and the numbers themselves are worked out from the time gone by, so they are the same.
-Needs.CHUNK = 300
+Needs.CHUNK = 120
+Needs.FAR_EVERY = 5
 function Needs.rest(most)
     if listAt >= listN then return end
     local stop = math.min(listN, listAt + (most or Needs.CHUNK))
@@ -404,9 +405,14 @@ function Needs.minute()
     Needs.rest(listN) -- (whoever is left over from the minute before: a very short day)
     players()
     listN, listAt, listNow = 0, 0, now
+    -- (v0.3.47) whoever is far away every Needs.FAR_EVERY minutes: the numbers go by the time gone by, so they are the same
+    local bodies, k, turn = HN.RT ~= nil and HN.RT.bodies or nil, 0, HN.mod(m, Needs.FAR_EVERY)
     for id in pairs(Store.records()) do
-        listN = listN + 1
-        list[listN] = id
+        k = k + 1
+        if bodies == nil or bodies[id] ~= nil or HN.mod(k, Needs.FAR_EVERY) == turn then
+            listN = listN + 1
+            list[listN] = id
+        end
     end
     Needs.rest()
 end

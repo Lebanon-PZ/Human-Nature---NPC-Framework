@@ -8766,3 +8766,19 @@ H.expect(r.calls / HOURS >= alive * 0.95, "everybody far away lives every hour")
 **The mend.** Ten kinds of work share one list of who is there, instead of each writing everybody down again. And if there is ever too much, it is counted and said: "falling behind".
 
 **Try it.** In `HN_Sched.lua` set `Class.LAPS_MAX` to 0 and run `lua5.1 tests/test_scale.lua 300 6`. See which check now says that nobody lives.
+
+## 297. What everybody does once an hour (v0.3.47)
+
+**What we built.** Far-away life at a third of the work, so that 300 people keep up at the fastest speed.
+
+**The idea: count how often, then how much.** One look at everybody is nothing. But 300 people who each look at everybody, every hour, is 90,000 looks; 1500 people make it two million. So the first question is not "is this slow?" but "who asks this, and does it grow with the crowd?" Three mends came out of it:
+
+- **Settled is settled.** Somebody at home, dry and fed is as warm as an hour ago. The sums are done when something changed, not every hour.
+- **Once for all of them.** Who lives in which house is written down once every ten minutes, not looked up by everybody for every house they think of.
+- **A bit now, a bit later.** Seven hundred groups do not all think in the same instant.
+
+**How we looked.** The mod now runs at the desk in the game's own Lua engine. Our plain Lua is several times faster and hid where the time went. The warmth of people nobody sees took more than half of every hour. Nobody would have guessed that.
+
+**What went wrong.** The desk's pretend map searched all its houses one by one, so for a while I was speeding up the pretend map. A stand-in has to be as quick as the real thing, or it is what you end up measuring.
+
+**Try it.** In `HN_Weather.lua` set `Weather.SAME.air` to -1, so nobody ever counts as settled, and run `lua5.1 tests/test_weatherfood.lua`. The check "at home all day, fed" fails and says how many hours were worked out.

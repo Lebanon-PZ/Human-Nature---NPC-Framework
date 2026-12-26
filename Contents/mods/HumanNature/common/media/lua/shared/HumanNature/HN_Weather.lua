@@ -75,6 +75,8 @@ Weather.SET = 37
 Weather.WORK = { asleep = 0.8, still = 1.5, walk = 3.1, run = 6.9 } -- what the body makes (Metabolics)
 Weather.PACE = { [0] = 1, 1, 0.66, 0.33, 0.2 }
 Weather.STEP = 120                   -- units a step, at most
+Weather.FAR_STEP = 720               -- ... and for somebody far away, whom nobody sees shiver (in the worst frost or heat half a degree off; mostly far less)
+Weather.SAME = { air = 1.5, need = 0.15, c = 0.03, s = 0.15 } -- far away and nothing new: air, hunger and thirst this near to what they were, and they had settled
 Weather.WETS, Weather.DRIES = 0.015, 0.01
 Weather.CATCH, Weather.SHAKE_OFF = 0.003, 0.22 -- (the game takes 0.175 off a frame: 60 frames are 48 units)
 Weather.COLD_START, Weather.COLD_RATE = 20, 0.0112
@@ -104,8 +106,11 @@ local function clamp(v, a, b) if v < a then return a end if v > b then return b 
 local function lerp(a, b, t) return a + (b - a) * t end
 local function soft(a, b, t) return lerp(a, b, (1 - math.cos(t * math.pi)) / 2) end
 
-function Weather.reset() levels, lastMin = {}, nil end
-function Weather.forget(id) levels[id] = nil end
+-- (v0.3.47) id -> { air, work, roof, h, t }: what somebody far away has settled in. Nothing of it changed since: they are as warm
+-- as they were, and none of the sums are done. Most hours of most people are like that.
+local settled = {}
+function Weather.reset() levels, lastMin, settled = {}, nil, {} end
+function Weather.forget(id) levels[id], settled[id] = nil, nil end
 
 ---------------------------------------------------------------------------
 -- Clothes
@@ -283,14 +288,15 @@ end
 ---------------------------------------------------------------------------
 
 -- Bring them up to game minute now in weather e.
-function Weather.advance(rec, now, e)
+function Weather.advance(rec, now, e, step)
+    step = step or Weather.STEP
     local x = Weather.ensure(rec, now)
     local mins = math.min(now - x.at, 24 * 60)
     x.at = now
     if mins <= 0 then return x end
-    local n = math.max(1, math.ceil(mins * Health.units() / Weather.STEP))
+    local n = math.max(1, math.ceil(mins * Health.units() / step))
     if n > 400 then n = 400 end -- (a day of long days: no more than this in one go)
-    local u = math.min(Weather.STEP, mins * Health.units() / n)
+    local u = math.min(step, mins * Health.units() / n)
     local h, t = Needs.value(rec, "hunger", now), Needs.value(rec, "thirst", now)
     e.tired = Needs.value(rec, "fatigue", now)
     for _ = 1, n do
@@ -377,7 +383,8 @@ function Weather.indoors(air)
     return v + (22 - v) * 0.4
 end
 function Weather.paper(id)
-    if not Weather.ON or HN.RT.bodies[id] ~= nil then return end
+    if not Weather.ON then return end
+    if HN.RT.bodies[id] ~= nil then settled[id] = nil return end
     local rec = Store.get(id)
     if rec == nil then return end
     local now = Needs.now()
@@ -391,7 +398,19 @@ function Weather.paper(id)
     if out and rain >= 0.1 then e.rain = rain end
     -- far away nobody stands in the frost until it kills them: they would find something to put on
     -- or a fire, and there is no telling which. They get as cold as Freezing and no colder.
-    Weather.advance(rec, now, e)
+    local h, t = Needs.value(rec, "hunger", now), Needs.value(rec, "thirst", now)
+    local was, S = settled[id], Weather.SAME
+    if was ~= nil and x.c == was.c and x.w == 0 and x.cw == 0 and x.cs == nil and was.work == e.work and was.roof == e.roof and math.abs(was.air - e.air) <= S.air and math.abs(was.h - h) <= S.need and math.abs(was.t - t) <= S.need then
+        x.at = now
+        return
+    end
+    settled[id] = nil
+    local c0, s0 = x.c, x.s
+    Weather.advance(rec, now, e, Weather.FAR_STEP)
+    -- (dry, well, and no different from an hour ago)
+    if e.rain == 0 and x.w == 0 and x.cw == 0 and x.cs == nil and x.k == 0 and math.abs(x.c - c0) <= S.c and math.abs(x.s - s0) <= S.s then
+        settled[id] = { air = e.air, work = e.work, roof = e.roof, h = h, t = t, c = x.c }
+    end
     if x.c < 27 then x.c = 27 end
     x.d, x.ds = 0, nil
     Weather.tell(rec, x)

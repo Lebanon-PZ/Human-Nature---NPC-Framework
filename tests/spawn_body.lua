@@ -842,6 +842,7 @@ do
     setPeople(nil)
 
     -- one game minute for many: a chunk at once, the rest in chunks after it
+    Nd.FAR_EVERY = 1
     for _, r in pairs(S.records()) do S.remove(r.id) end
     local n = Nd.CHUNK * 2 + 50
     for i = 1, n do
@@ -881,6 +882,16 @@ do
     Nd.minute()
     Nd.rest(n)
     H.expect(settled == 1, "but something owed at a place near you is")
+    -- (v0.3.47) far away every fifth minute: each of them once in five
+    Nd.FAR_EVERY = 5
+    for _ = 1, 10 do Nd.rest() end
+    settled = 0
+    local mh = Nd.minuteHook
+    Nd.minuteHook = function() settled = settled + 1 end
+    for _, r in pairs(S.records()) do r.hp = {} end
+    for _ = 1, 5 do worldHours = worldHours + 1 / 60 Nd.minute() for _ = 1, 10 do Nd.rest() end end
+    Nd.minuteHook = mh
+    H.expect(settled == S.count(), "in five minutes everybody far away has been looked at once (" .. settled .. " of " .. S.count() .. ")")
     Nd.homeHook = realHook
 
     -- far people meeting: only those near are looked at, and nobody near is missed

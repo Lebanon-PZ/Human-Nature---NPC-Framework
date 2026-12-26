@@ -50,7 +50,7 @@ for _, job in ipairs(HN.Sched.order) do
 end
 -- ... and the parts of one far-away person's hour, the same way
 local parts = {}
-for _, n in ipairs({ "Word.look", "Paper.hour", "Party.onPaper", "Chat.paper", "FarFolk.hour", "Mood.paper", "World.hour", "Travel.hour", "Happen.hour", "Paper.house", "Home.taken", "Paper.back", "Folk.died", "Group.hour", "Needs.update" }) do
+for _, n in ipairs({ "Word.look", "Paper.hour", "Party.onPaper", "Chat.paper", "FarFolk.hour", "Mood.paper", "World.hour", "Travel.hour", "Happen.hour", "Paper.house", "Home.taken", "Paper.back", "Folk.died", "Group.hour", "Group.sync", "Group.passOn", "Commons.hour", "Envoy.hour", "Settle.found", "Needs.update" }) do
     local m, f = string.match(n, "^(%a+)%.(%a+)$")
     if HN[m] ~= nil and type(HN[m][f]) == "function" then
         local fn, rec = HN[m][f], { name = n, calls = 0, ms = 0, worst = 0 }

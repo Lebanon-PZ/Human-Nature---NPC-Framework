@@ -11991,6 +11991,7 @@ local function section52()
     H.clear()
     fire("EveryHours"); ticks(5)
     H.expect(H.logged(who .. " goes to sleep") and N.asleep(rec) and rec.nd.sl == 1, "Drowsy at night: they go to sleep (an ordinary bed)")
+    N.FAR_EVERY = 1 -- (v0.3.47: far away every five minutes; here at once)
     local t0 = worldHours
     worldHours = t0 + 3
     seconds(1)

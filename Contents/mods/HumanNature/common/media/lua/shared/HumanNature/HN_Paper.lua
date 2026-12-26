@@ -169,28 +169,53 @@ local function loaded(x, y) return getCell():getGridSquare(x, y, 0) ~= nil end
 
 -- The nearest house for this ("thirst", "hunger", "supplies") that nobody has been through,
 -- and how far it is. nil: none; false: there is no map to ask.
+-- (v0.3.47) What the map says of a building never changes, and with hundreds of people every house of a town was asked
+-- for all of it every hour. Kept for the session, by the building: { b, cx, cy = its middle }, and
+-- once somebody has wondered about its rooms: x, y, wet, foody (rd = true).
+local facts = {}
+function Paper.forgetMap() facts = {} end
+local function fact(def)
+    local f = facts[def]
+    if f == nil then
+        f = { b = def:getIDString(), cx = math.floor((def:getX() + def:getX2()) / 2), cy = math.floor((def:getY() + def:getY2()) / 2) }
+        facts[def] = f
+    end
+    return f
+end
+Paper.LOADED_R = 400 -- tiles from you: past this no ground is loaded, and it is not asked
 function Paper.house(rec, k)
     local world = getWorld ~= nil and getWorld() or nil
     local grid = world ~= nil and world:getMetaGrid() or nil
     if grid == nil or rec.x == nil then return false end
     local gone, real, x, y = Paper.gone(), Store.houses("real"), rec.x, rec.y
+    local you = getSpecificPlayer(0)
+    local px, py = you ~= nil and you:getX() or nil, you ~= nil and you:getY() or nil
+    local function near2(hx, hy) return (px == nil or math.abs(hx - px) <= Paper.LOADED_R and math.abs(hy - py) <= Paper.LOADED_R) and loaded(hx, hy) end
     for ring = 1, #Paper.REACH do
         local r = Paper.REACH[ring]
         local all, near = ArrayList.new(), {}
         grid:getBuildingsIntersecting(x - r, y - r, r * 2 + 1, r * 2 + 1, all)
         for i = 0, all:size() - 1 do
             local def = all:get(i)
-            local cx, cy = math.floor((def:getX() + def:getX2()) / 2), math.floor((def:getY() + def:getY2()) / 2)
-            local d2 = HN.dist2(x, y, cx, cy)
-            if d2 <= r * r and not loaded(cx, cy) and gone[def:getIDString()] == nil and real[def:getIDString()] == nil and not def:isUserDefined() and not def:isHasBeenVisited() then
-                near[#near + 1] = { def = def, d2 = d2 }
+            local f = fact(def)
+            local d2 = HN.dist2(x, y, f.cx, f.cy)
+            -- (what they know already first; the game is asked last)
+            if d2 <= r * r and gone[f.b] == nil and real[f.b] == nil and (not f.rd or f.x ~= nil and (f.wet or k ~= "thirst") and (f.foody or k ~= "hunger"))
+                and not def:isUserDefined() and not def:isHasBeenVisited() and not near2(f.cx, f.cy) then
+                near[#near + 1] = { def = def, d2 = d2, f = f }
             end
         end
         table.sort(near, function(a, b) return a.d2 < b.d2 end)
         for i = 1, #near do
-            local h = Paper.read(near[i].def)
-            if h ~= nil and not loaded(h.x, h.y) and (h.wet or k ~= "thirst") and (h.foody or k ~= "hunger") and not Paper.taken(rec, h.b) and (rec.home == nil or rec.home.b ~= h.b) then
-                return h, math.sqrt(near[i].d2)
+            local f = near[i].f
+            local h = nil
+            if not f.rd then
+                h = Paper.read(near[i].def)
+                f.rd = true
+                if h ~= nil then f.x, f.y, f.wet, f.foody = h.x, h.y, h.wet, h.foody end
+            end
+            if f.x ~= nil and (f.wet or k ~= "thirst") and (f.foody or k ~= "hunger") and not near2(f.x, f.y) and (rec.home == nil or rec.home.b ~= f.b) and not Paper.taken(rec, f.b) then
+                return h or Paper.read(near[i].def), math.sqrt(near[i].d2)
             end
         end
     end
@@ -416,11 +441,29 @@ end
 
 -- Does somebody else live there? (A test's people count for each other.)
 Paper.testPeople = nil
+Paper.HOMES_MIN = 10
+local homes, homesAt = {}, nil
+function Paper.forgetHomes() homes, homesAt = {}, nil end
 function Paper.taken(rec, b)
     for _, c in ipairs(Paper.testPeople or {}) do
         if c.rec ~= rec and c.rec.home ~= nil and c.rec.home.b == b then return true end
     end
-    return HN.Home.taken(rec, b)
+    -- (v0.3.47) who lives where, written down once every few minutes for all of them: it was a look at everybody for every
+    -- house anybody thought of. Who moved in a moment ago may be missed; who moved out is not counted.
+    local min = Needs.now()
+    if homesAt == nil or min - homesAt >= Paper.HOMES_MIN or min < homesAt then
+        homes, homesAt = {}, min
+        for id, r in pairs(Store.records()) do
+            local hb = r.home ~= nil and r.home.b or nil
+            if hb ~= nil then homes[hb] = homes[hb] or {} homes[hb][#homes[hb] + 1] = id end
+        end
+    end
+    local l = homes[b]
+    for i = 1, l ~= nil and #l or 0 do
+        local r = l[i] ~= rec.id and Store.get(l[i]) or nil
+        if r ~= nil and r.home ~= nil and r.home.b == b and not (rec.hh ~= nil and rec.hh == r.hh) then return true end
+    end
+    return false
 end
 
 -- Is this house one to live in? (HN_Home's numbers, off the map.)

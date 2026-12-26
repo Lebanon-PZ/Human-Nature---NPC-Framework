@@ -99,11 +99,23 @@ end
 ---------------------------------------------------------------------------
 -- One reading
 ---------------------------------------------------------------------------
+-- Where the time went: the jobs that took most of it since then, in ms a second and ms a call.
+local function jobsNow() local t = {} for _, j in ipairs(Sched.order) do t[j.name] = { j.ms, j.calls } end return t end
+local function jobsSince(was, secs)
+    local l, out = {}, {}
+    for _, j in ipairs(Sched.order) do
+        local w = was[j.name] or { 0, 0 }
+        if j.ms - w[1] > 0 then l[#l + 1] = { j.name, j.ms - w[1], j.calls - w[2] } end
+    end
+    table.sort(l, function(a, b) return a[2] > b[2] end)
+    for i = 1, math.min(#l, 9) do out[i] = l[i][1] .. " " .. ms2(l[i][2] / secs) .. " (" .. l[i][3] .. " x " .. ms2(l[i][2] / l[i][3]) .. ")" end
+    return table.concat(out, ", ")
+end
 local function measure(c, k, secs, what, fn)
     speed(k)
     later(c, LT.SETTLE_S, function()
         local r = { k = k, what = what, h0 = Needs.now(), t0 = real(), most = 0, long = 0, since = nil, back = 0, houses = 0, drop0 = Sched.dropped }
-        local mark = RT.stressMark()
+        local mark, jobs0 = RT.stressMark(), jobsNow()
         local function look()
             if LT.run ~= c then return end
             local t, q = real(), Sched:queued()
@@ -118,6 +130,7 @@ local function measure(c, k, secs, what, fn)
             c.reads[#c.reads + 1] = r
             HN.log("LIVING WORLD " .. c.n .. ": " .. what .. ", speed x" .. LT.SPEEDS[k] .. ", " .. HN.round(r.secs) .. " s (" .. HN.round(r.hours * 10) / 10 .. " game hours): " .. text .. "; hourly work waiting: " .. r.most ..
                 " at most, " .. HN.round(r.long / 100) / 10 .. " s to get through it (a game hour lasts " .. HN.round(r.hourMs / 100) / 10 .. " s), left out " .. r.dropped .. "; houses being gone through: " .. r.houses .. " at most; put back to x" .. LT.SPEEDS[k] .. " " .. r.back .. " times")
+            HN.log("LIVING WORLD " .. c.n .. ": " .. what .. ", speed x" .. LT.SPEEDS[k] .. ", ms a second by job (runs x ms each): " .. jobsSince(jobs0, r.secs))
             fn()
         end
         look()
@@ -180,12 +193,11 @@ local function verdict(c)
     for k, v in pairs(t1) do if v - (t0[k] or 0) ~= 0 then more[#more + 1] = k .. " " .. (v - (t0[k] or 0)) end end
     table.sort(more)
     local lived = "in " .. HN.round(hours) .. " game hours: " .. a.n .. " people, " .. b.n .. " now; " .. table.concat(list, ", ") .. "; " .. moved .. " are somewhere else, " .. homes .. " changed homes; " .. b.home .. " have a home, " .. b.group ..
-        " are in a group (" .. a.group .. " before); " .. b.hungry .. " starving hungry, " .. b.thirsty .. " parched"
+        " are in a group (" .. a.group .. " before); " .. b.hungry .. " very hungry or worse, " .. b.thirsty .. " very thirsty or worse (" .. a.hungry .. " and " .. a.thirsty .. " before)"
     HN.log("LIVING WORLD " .. c.n .. ": " .. lived)
     HN.log("LIVING WORLD " .. c.n .. ": counted by the parts: " .. table.concat(more, ", "))
-    for _, l in ipairs(RT.schedReport()) do if c.n == nil then HN.log(l) end end
     if hours >= 12 and (c.count[1] < a.n * 0.5 or c.count[2] < a.n * 0.5) then bad[#bad + 1] = "they hardly ate or drank" end
-    if b.hungry + b.thirsty > b.n * 0.2 then bad[#bad + 1] = (b.hungry + b.thirsty) .. " are starving or parched" end
+    if b.hungry + b.thirsty > b.n * 0.2 then bad[#bad + 1] = (b.hungry + b.thirsty) .. " are very hungry or thirsty" end
     local rows = {}
     for k = 1, #LT.SPEEDS do
         local without, with = nil, nil
