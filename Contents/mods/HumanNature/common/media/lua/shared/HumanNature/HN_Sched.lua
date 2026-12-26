@@ -68,7 +68,7 @@ Class.SLACK = 8             -- ms early that still counts as due (half a frame a
 Class.PACE_MS = 250         -- the game clock is read every this much real time ...
 Class.PACE_MIN = 100        -- ... and on fast-forward every PACE_MS / speed, never under this
 Class.SKIP = "skip"         -- a per-survivor job returns this: the rest of its group skips this survivor
-Class.QUEUE_MAX = 4000      -- clock-event entries waiting at most (past this, new ones are dropped)
+Class.LAPS_MAX = 3          -- so many hours of one listener may wait; past that a new one is left out, counted and said
 
 local function realNow() return getTimestampMs() end
 local function gameNow() return HN.now() end
@@ -116,8 +116,10 @@ function Class.new(opts)
     S.frames, S.topMs = 0, 0
     S.startUnit = 1
     S.started = false
-    -- the clock-event queue: parallel arrays, no table per entry
-    S.qJob, S.qId, S.qHead, S.qTail = {}, {}, 1, 0
+    -- (v0.3.44) the clock-event queue: laps, one for each listener: { job, ids, n, i }. All listeners of one hour share
+    -- one list of who was there. It was an entry for everybody and every listener, 4000 at most: with ten listeners
+    -- and 1500 people most of them were thrown away without a word, and the far-away never ate or slept.
+    S.laps, S.lapHead, S.lapTail, S.waiting, S.dropped = {}, 1, 0, 0, 0
     S.parts = {}
     -- frame totals for the debug minute line; lastWork = the last frame's work in ms
     S.fWork, S.fWorst, S.fOver, S.fFrames, S.fSince, S.lastWork = 0, 0, 0, 0, nil, 0
@@ -264,8 +266,7 @@ function Class:reset()
     self.clockDue = real + Class.PACE_MS - Class.SLACK
     for i = 1, #self.order do newStats(self.order[i]) end
     self:initUnits(real, self.game())
-    for i = self.qHead, self.qTail do self.qJob[i], self.qId[i] = nil, nil end
-    self.qHead, self.qTail = 1, 0
+    self.laps, self.lapHead, self.lapTail, self.waiting, self.dropped = {}, 1, 0, 0, 0
     self.fWork, self.fWorst, self.fOver, self.fFrames, self.fSince, self.lastWork = 0, 0, 0, 0, nil, 0
     self.limitMs, self.frameMs, self.late, self.more, self.r0, self.qSince = self.budgetMs, 1000 / 60, 0, 0, nil, nil
 end
@@ -387,19 +388,24 @@ function Class:groupStep(g, game, real, frameStart)
 end
 
 function Class:due(u, game, real)
-    if u.queue then return self.qHead <= self.qTail end
+    if u.queue then return self.waiting > 0 end
     if u.job ~= nil and u.job.off then return false end
     if clockOf(u, game, real) < u.nextAt - Class.SLACK then return false end
     return u.minRealMs <= 0 or real >= u.nextReal - Class.SLACK
 end
 
--- One clock-event entry.
+-- One clock-event entry: the next one of the first lap.
 function Class:queueStep(game, t)
-    local h = self.qHead
-    local job, id = self.qJob[h], self.qId[h]
-    self.qJob[h], self.qId[h] = nil, nil
-    self.qHead = h + 1
-    if self.qHead > self.qTail then self.qHead, self.qTail = 1, 0 end
+    local lap = self.laps[self.lapHead]
+    local job, id = lap.job, nil
+    if lap.ids ~= nil then id = lap.ids[lap.i] end
+    lap.i = lap.i + 1
+    self.waiting = self.waiting - 1
+    if lap.i > lap.n then
+        self.laps[self.lapHead] = nil
+        self.lapHead = self.lapHead + 1
+        if self.lapHead > self.lapTail then self.lapHead, self.lapTail = 1, 0 end
+    end
     if job.off then return t end
     if id ~= nil then return (self:call(job, t, id, game)) end
     return (self:call(job, t, game))
@@ -412,7 +418,7 @@ function Class:runUnit(u, real, frameStart)
     local game = self.game()
     while self:due(u, game, t) do
         local next = u.job
-        if u.queue then next = self.qJob[self.qHead] end
+        if u.queue then next = self.laps[self.lapHead].job end
         if next ~= nil and self:wait(next, t, frameStart) then return t, true end
         if u.queue then
             t = self:queueStep(game, t)
@@ -438,7 +444,7 @@ function Class:lateness(real)
         local u = self.units[i]
         local l = 0
         if u.queue then
-            if self.qHead <= self.qTail and self.qSince ~= nil then l = real - self.qSince - Class.QUEUE_LATE end
+            if self.waiting > 0 and self.qSince ~= nil then l = real - self.qSince - Class.QUEUE_LATE end
         elseif u.job == nil or not u.job.off then
             l = clockOf(u, game, real) - u.nextAt
             if u.clock ~= "real" then l = l / self.speed end
@@ -505,7 +511,7 @@ end
 function Class:slow(job, ms, who)
     if self.slowAt ~= nil and self.r0 - self.slowAt < 1000 then return end
     self.slowAt = self.r0
-    local test = HN.RT ~= nil and HN.RT.talkTesting or nil
+    local test = HN.RT ~= nil and type(HN.RT.talkTesting) == "table" and HN.RT.talkTesting or nil
     local text = "slow: " .. job.name .. " took " .. HN.round(ms) .. " ms in one go"
     if job.perNpc then text = text .. ", for " .. tostring(who) end
     if test ~= nil then text = text .. " (a test is running: " .. tostring(test.kind0) .. ")" end
@@ -535,7 +541,7 @@ function Class:frame()
         self.speed = speed ~= nil and speed > 1 and speed or 1
     end
     if self.paused then return end
-    if self.qHead > self.qTail then self.qSince = nil elseif self.qSince == nil then self.qSince = real end
+    if self.waiting <= 0 then self.qSince = nil elseif self.qSince == nil then self.qSince = real end
     self.limitMs = self:limit()
     self.frames = self.frames + 1
     local t = real
@@ -589,28 +595,36 @@ function Class:minuteLine(t)
     self.fWork, self.fWorst, self.fOver, self.fFrames, self.fSince = 0, 0, 0, 0, t
 end
 
--- A game hour or day: queue its listeners.
+-- A game hour or day: queue its listeners. One look over everybody, whatever the number of listeners.
 function Class:clockEvent(kind)
     local list = self.listeners[kind]
     if list == nil then return end
+    local ids, n = nil, 0
     for i = 1, #list do
         local job = list[i]
         if not job.off then
-            if job.perNpc then
-                for id, _ in pairs(self.everyone() or {}) do
-                    if self:queued() >= Class.QUEUE_MAX then break end
-                    self.qTail = self.qTail + 1
-                    self.qJob[self.qTail], self.qId[self.qTail] = job, id
+            if job.perNpc and ids == nil then
+                ids = {}
+                for id, _ in pairs(self.everyone() or {}) do n = n + 1 ids[n] = id end
+            end
+            local before = 0
+            for k = self.lapHead, self.lapTail do if self.laps[k].job == job then before = before + 1 end end
+            if before >= Class.LAPS_MAX then
+                self.dropped = self.dropped + (job.perNpc and n or 1)
+                if self.saidDrop == nil or self.real() - self.saidDrop > 60000 then
+                    self.saidDrop = self.real()
+                    self.log("scheduler: falling behind: " .. before .. " hours of " .. job.name .. " still wait, this one is left out (" .. self.dropped .. " so far)")
                 end
-            elseif self:queued() < Class.QUEUE_MAX then
-                self.qTail = self.qTail + 1
-                self.qJob[self.qTail], self.qId[self.qTail] = job, nil
+            elseif not job.perNpc or n > 0 then
+                self.lapTail = self.lapTail + 1
+                self.laps[self.lapTail] = { job = job, ids = job.perNpc and ids or nil, n = job.perNpc and n or 1, i = 1 }
+                self.waiting = self.waiting + (job.perNpc and n or 1)
             end
         end
     end
 end
 
-function Class:queued() return self.qTail - self.qHead + 1 end
+function Class:queued() return self.waiting end
 
 -- Time a piece inside a job under its own name (panic inside fleeing, breath inside
 -- footsteps). No guard of its own: the caller keeps its own. Passes results through.
@@ -829,6 +843,25 @@ function Class.selfTest(Dice)
         if done ~= 40 then return done .. " of 40 ran" end
         if most > 2 then return most .. " in one frame" end
         return true, "40 over " .. frames .. " frames, at most " .. most .. " a frame"
+    end)
+
+    step("1500 people and ten things to do each hour: every one of them gets done, for everybody", function()
+        local c = make()
+        c.S.everyone = members(1500)
+        local did = {}
+        for k = 1, 10 do c.S:onClock("hour", "hourly" .. k, function(id) did[k] = (did[k] or 0) + 1 end, true) end
+        c.S:reset()
+        c.run(20)
+        c.S:clockEvent("hour")
+        if c.S:queued() ~= 15000 then return c.S:queued() .. " of 15000 queued" end
+        c.run(5)
+        for k = 1, 10 do if did[k] ~= 1500 then return "number " .. k .. " was done for " .. tostring(did[k]) .. " of 1500" end end
+        -- far too much: hours are left out in the end, and it is counted, never silent
+        c.S:onClock("hour", "heavy", function() c.t = c.t + 1 end, true)
+        for _ = 1, 6 do c.S:clockEvent("hour") c.run(10) end
+        if c.S.dropped == 0 then return "nothing was left out" end
+        if string.find(c.said[#c.said] or "", "falling behind", 1, true) == nil then return "and nothing was said" end
+        return true
     end)
 
     step("a broken job: said once, off after its 3rd error, then never run again", function()

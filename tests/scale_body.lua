@@ -165,5 +165,8 @@ for id in pairs(HN.disabled) do bad[#bad + 1] = id end
 table.sort(bad)
 for i = 1, math.min(#why, 6) do io.write("  error: " .. string.sub(why[i], 1, 300) .. "\n") end
 H.expect(#bad == 0, "nothing went wrong with " .. N .. " people (" .. table.concat(bad, ", ") .. ")")
+-- (v0.3.44: with 1,500 people the hourly queue once threw nearly all of it away, and this check passed: nobody died, for nobody lived)
+for _, r in ipairs(jobs) do if r.name == "paper.hour" then H.expect(r.calls / HOURS >= alive * 0.95, "everybody far away lives every hour (" .. math.floor(r.calls / HOURS) .. " a game hour of " .. alive .. ")") end end
+H.expect((HN.Sched.dropped or 0) == 0, "and none of the hourly work was left out (" .. tostring(HN.Sched.dropped) .. ")")
 H.expect(alive >= made * 0.8, "most are alive after " .. HOURS .. " hours (" .. alive .. " of " .. made .. ")")
 H.done()

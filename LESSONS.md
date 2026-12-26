@@ -8750,3 +8750,19 @@ The fuel part is the "need and wealth" Joe asked for. With plenty left after the
 **What the game taught this time.** The first drive down a real road ended against a lamp post. One can stand on a lamp's square, so the driver took it for open ground; the game gives every street lamp a post that stops a car. The driver now reads what stands on a square. Found in the game's own code by looking for what makes a thing solid for cars, not for people.
 
 **Try it.** In `HN_Wheels.lua`, set `Wheels.KEEP` to 0.9 and run the desk checks: nobody drives unless the tank is nearly full.
+
+## 296. A test that passed because nobody lived (v0.3.47)
+
+**What we built.** The stress test of a living world, and first of all a mend for what it would have hidden.
+
+**The idea: a full box throws things away.** Each hour every far-away person gets their hour: eat, drink, sleep, trade. These wait in a queue, and the queue held 4000 at most. That was plenty for one kind of work and 1500 people. But every new piece of the mod added its own hourly work, ten by now: 15,000 an hour. What did not fit was thrown away without a word. With 1500 people nobody far away ever ate, slept or moved.
+
+**Why no test saw it.** The check said "most are alive after a day". They were. Nobody dies if nobody gets hungry. A check has to ask for the thing itself:
+
+```lua
+H.expect(r.calls / HOURS >= alive * 0.95, "everybody far away lives every hour")
+```
+
+**The mend.** Ten kinds of work share one list of who is there, instead of each writing everybody down again. And if there is ever too much, it is counted and said: "falling behind".
+
+**Try it.** In `HN_Sched.lua` set `Class.LAPS_MAX` to 0 and run `lua5.1 tests/test_scale.lua 300 6`. See which check now says that nobody lives.

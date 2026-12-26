@@ -2059,7 +2059,7 @@ local function testBusy()
         or more.hit ~= nil or more.shove ~= nil or more.carry ~= nil or more.bite ~= nil
         or more.turn ~= nil or more.bandage ~= nil or more.weapon ~= nil or more.alarm ~= nil or more.stand ~= nil
         or more.bstep ~= nil or more.stomp ~= nil or more.size ~= nil or more.pace ~= nil or more.runner ~= nil or more.tough ~= nil or more.kind ~= nil or more.hitme ~= nil or more.struck ~= nil or more.defend ~= nil or more.duel ~= nil or more.pin ~= nil or more.shoveme ~= nil or more.hostile ~= nil or more.getaway ~= nil or more.witness ~= nil or more.shot ~= nil or more.reload ~= nil or more.gunfight ~= nil or more.shootme ~= nil or more.swap ~= nil or more.threat ~= nil or more.stress ~= nil or more.starve ~= nil or more.pack ~= nil or more.stock ~= nil or more.bag ~= nil or more.home ~= nil or more.larder ~= nil or more.treat ~= nil or more.corpse ~= nil or more.ill ~= nil or more.river ~= nil or more.visit ~= nil or more.day ~= nil
-        or RT.talkTesting ~= nil -- (v0.2.105: the Talk test and the Prompt test, HN_TalkTest.lua)
+        or RT.liveRun ~= nil or RT.talkTesting ~= nil -- (v0.2.105: the Talk test and the Prompt test, HN_TalkTest.lua)
 end
 -- (v0.2.39) a one-press test answers against the numbers in the code: while one runs,
 -- nobody's line is blurred
@@ -10476,7 +10476,8 @@ function RT.stressRead(m)
     local p, spikes = Sched:probeStop()
     return "our work " .. ms2((Sched.cWork - m.w) / frames) .. " ms a frame (" .. HN.round((Sched.cWork - m.w) / ms * 10000) / 10 .. " ms a second), worst frame " ..
         HN.round(Sched.cWorst * 10) / 10 .. " ms, " .. (Sched.cOver - m.o) .. " of " .. frames .. " frames had no room left, at most " .. HN.round(Sched.cLate) ..
-        " ms late; a whole frame took " .. ms2(ms / frames) .. " ms; " .. spikes, ms / frames, p
+        " ms late; a whole frame took " .. ms2(ms / frames) .. " ms; " .. spikes, ms / frames, p,
+        { work = (Sched.cWork - m.w) / frames, worst = Sched.cWorst, full = Sched.cOver - m.o, frames = frames, late = Sched.cLate }
 end
 local function stressCap(c, back)
     HN.tryOnce("rt.stressCap", function()
