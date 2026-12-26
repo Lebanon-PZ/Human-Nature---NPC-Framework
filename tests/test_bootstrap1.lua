@@ -38550,18 +38550,18 @@ H.expect(ok148, "section 148 ran to the end (" .. tostring(err148) .. ")")
 local ok149, err149 = pcall(section149)
 if HN.Defend ~= nil then HN.Defend.testHostile = nil end
 H.expect(ok149, "section 149 ran to the end (" .. tostring(err149) .. ")")
-local ok150, err150 = pcall(section150)
+do local ok150, err150 = pcall(section150)
 if HN.Defend ~= nil then HN.Defend.testHostile = nil end
-H.expect(ok150, "section 150 ran to the end (" .. tostring(err150) .. ")")
-local ok151, err151 = pcall(section151)
+H.expect(ok150, "section 150 ran to the end (" .. tostring(err150) .. ")") end
+do local ok151, err151 = pcall(section151)
 if HN.Defend ~= nil then HN.Defend.testHostile = nil end
-H.expect(ok151, "section 151 ran to the end (" .. tostring(err151) .. ")")
-local ok152, err152 = pcall(section152)
+H.expect(ok151, "section 151 ran to the end (" .. tostring(err151) .. ")") end
+do local ok152, err152 = pcall(section152)
 if HN.Defend ~= nil then HN.Defend.testHostile = nil end
-H.expect(ok152, "section 152 ran to the end (" .. tostring(err152) .. ")")
-local ok153, err153 = pcall(section153)
+H.expect(ok152, "section 152 ran to the end (" .. tostring(err152) .. ")") end
+do local ok153, err153 = pcall(section153)
 if HN.Defend ~= nil then HN.Defend.testHostile = nil end
-H.expect(ok153, "section 153 ran to the end (" .. tostring(err153) .. ")")
+H.expect(ok153, "section 153 ran to the end (" .. tostring(err153) .. ")") end
 ---------------------------------------------------------------------------
 -- 166. v0.3.42: riding along in a car (HN_Ride, driving-plan.md D1)
 ---------------------------------------------------------------------------
@@ -38982,39 +38982,39 @@ local function section166()
     timeOfDay = nil
     HN.removeAll()
 end
-local ok154, err154 = pcall(section154)
+do local ok154, err154 = pcall(section154)
 if HN.Defend ~= nil then HN.Defend.testHostile = nil end
-H.expect(ok154, "section 154 ran to the end (" .. tostring(err154) .. ")")
-local ok155, err155 = pcall(section155)
+H.expect(ok154, "section 154 ran to the end (" .. tostring(err154) .. ")") end
+do local ok155, err155 = pcall(section155)
 if HN.Defend ~= nil then HN.Defend.testHostile = nil end
-H.expect(ok155, "section 155 ran to the end (" .. tostring(err155) .. ")")
-local ok156, err156 = pcall(section156)
+H.expect(ok155, "section 155 ran to the end (" .. tostring(err155) .. ")") end
+do local ok156, err156 = pcall(section156)
 if HN.Defend ~= nil then HN.Defend.testHostile = nil end
-H.expect(ok156, "section 156 ran to the end (" .. tostring(err156) .. ")")
-local ok157, err157 = pcall(section157)
+H.expect(ok156, "section 156 ran to the end (" .. tostring(err156) .. ")") end
+do local ok157, err157 = pcall(section157)
 if HN.Defend ~= nil then HN.Defend.testHostile = nil end
-H.expect(ok157, "section 157 ran to the end (" .. tostring(err157) .. ")")
-local ok158, err158 = pcall(section158)
+H.expect(ok157, "section 157 ran to the end (" .. tostring(err157) .. ")") end
+do local ok158, err158 = pcall(section158)
 if HN.Defend ~= nil then HN.Defend.testHostile = nil end
-H.expect(ok158, "section 158 ran to the end (" .. tostring(err158) .. ")")
-local ok159, err159 = pcall(section159)
+H.expect(ok158, "section 158 ran to the end (" .. tostring(err158) .. ")") end
+do local ok159, err159 = pcall(section159)
 if HN.Defend ~= nil then HN.Defend.testHostile = nil end
-H.expect(ok159, "section 159 ran to the end (" .. tostring(err159) .. ")")
-local ok160, err160 = pcall(section160)
+H.expect(ok159, "section 159 ran to the end (" .. tostring(err159) .. ")") end
+do local ok160, err160 = pcall(section160)
 if HN.Defend ~= nil then HN.Defend.testHostile = nil end
-H.expect(ok160, "section 160 ran to the end (" .. tostring(err160) .. ")")
-local ok163, err163 = pcall(section163)
+H.expect(ok160, "section 160 ran to the end (" .. tostring(err160) .. ")") end
+do local ok163, err163 = pcall(section163)
 if HN.Defend ~= nil then HN.Defend.testHostile = nil end
-H.expect(ok163, "section 163 ran to the end (" .. tostring(err163) .. ")")
-local ok164, err164 = pcall(section164)
+H.expect(ok163, "section 163 ran to the end (" .. tostring(err163) .. ")") end
+do local ok164, err164 = pcall(section164)
 if HN.Defend ~= nil then HN.Defend.testHostile = nil end
-H.expect(ok164, "section 164 ran to the end (" .. tostring(err164) .. ")")
-local ok165, err165 = pcall(section165)
+H.expect(ok164, "section 164 ran to the end (" .. tostring(err164) .. ")") end
+do local ok165, err165 = pcall(section165)
 if HN.Defend ~= nil then HN.Defend.testHostile = nil end
-H.expect(ok165, "section 165 ran to the end (" .. tostring(err165) .. ")")
-local ok166, err166 = pcall(section166)
+H.expect(ok165, "section 165 ran to the end (" .. tostring(err165) .. ")") end
+do local ok166, err166 = pcall(section166)
 if HN.Defend ~= nil then HN.Defend.testHostile = nil end
-H.expect(ok166, "section 166 ran to the end (" .. tostring(err166) .. ")")
+H.expect(ok166, "section 166 ran to the end (" .. tostring(err166) .. ")") end
 end)()
 
 H.done()
