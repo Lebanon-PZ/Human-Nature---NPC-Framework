@@ -755,6 +755,27 @@ local function groupsNearDoor()
     V.watch(v, L, clock + V.FIGHT_MS + 5000)
     H.expect(v.leg == "door" or v.res == "won", "(while somebody is being fought, time alone ends nothing they are winning)")
     HN.removeAll()
+    -- a raid fought while you stay out: you know of it when you are told, not before
+    world(6, { temper = 80, kindness = 30, nerve = 80 })
+    pal = person(nil, false, 106, 100)
+    pal.party = { w = "player", at = 1, why = "love" }
+    HN.Party.touch()
+    G.touch(); G.sync()
+    palQ = inPerson(pal)
+    qs = { inPerson(A[1]), inPerson(A[2]), inPerson(A[3]) }
+    px = 190.5
+    v = V.start(ga, "raid", "player", { A[1], A[2], A[3] }, { kind = "food", why = "grudge" }, G.now())
+    for i = 1, 3 do at(qs[i], 101 + i, 100) end
+    own(qs[1]); own(qs[2]); own(qs[3]); own(qs[1], 26000); own(qs[1])
+    L = V.live[v.id]
+    qs[2].st.down = { phase = "down", at = clock }
+    V.watch(v, L, clock + 1000)
+    local rs = P.signs("player")
+    local kn2 = P.knowOf("player", ga)
+    H.expect(v.res == "lost" and L.you == false and #rs == 1 and rs[1].k == "raid" and rs[1].won == false and rs[1].by == pal.id, "yours beat them off while you were out: the one who was there has it to tell you")
+    H.expect(kn2 == nil or kn2.log[1] == nil, "and you know nothing of it until you are told")
+    H.expect(HN.Lead.last ~= nil and HN.Lead.last.k == "report" and HN.Lead.last.who == pal.id and HN.Lead.last.sent == false, "(the one who stands in for you would call it in, with a set to call on)")
+    HN.removeAll()
     world(6, { temper = 80, kindness = 30, nerve = 80 })
     qs = { inPerson(A[1]), inPerson(A[2]), inPerson(A[3]) }
     v = V.start(ga, "raid", "player", { A[1], A[2], A[3] }, { kind = "food", why = "grudge" }, G.now())
