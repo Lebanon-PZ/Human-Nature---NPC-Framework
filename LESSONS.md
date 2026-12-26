@@ -8650,3 +8650,36 @@ local function weight(p)
 **What went wrong, and how we found it.** PASS was not the whole truth. The run's report also says `errors +8` beside the step. Reading that number, then the game's full log for those seconds, gave the exact line of ours and the exact line of the game's.
 
 **Try it.** In `tests/test_bootstrap1.lua` find "a list the game does not have". Change `Cans = {}` to `Gone = {}` in that check and run `lua5.1 tests/test_bootstrap1.lua`: read what it says was picked.
+
+## 293. A limit that follows your screen (v0.3.44)
+
+**What we built.** The mod's thinking may only take a little of each frame. That little was always 2 ms. Now it follows the frame rate: about 0.75 ms at 244 frames a second, 2 ms at 60.
+
+**The idea: a share, not a number.** At 244 frames a second a whole frame lasts 4.1 ms, so 2 ms is half of it. At 60 it lasts 16.7, and 2 ms is nothing. A share is fair to both:
+
+```lua
+local ms = self.frameMs * Class.SHARE        -- 18 in 100 of what the rest of the frame takes
+if ms >= most then return most end           -- never more than before
+```
+
+**Why nothing falls behind.** A smaller limit alone would let work pile up when there is a lot of it. So the scheduler looks at how long due work has waited. After 40 ms the limit starts to grow, at 200 ms it is the old 2 ms again. It settles by itself where the work just fits.
+
+**What went wrong.** The clock we used counts whole milliseconds, so a job of 0.3 ms read as 0 and a limit of 0.75 could not be kept. The game has a finer one, `GameTime.getServerTime()`, in billionths of a second.
+
+**Try it.** In `HN_Sched.lua` set `Class.LATE_FROM` and `Class.LATE_FULL` to 100000, so the limit never grows, and run the scheduler's self-test (`lua5.1 tests/test_bootstrap1.lua`, or the button in the test window). The step "nothing piles up" fails and says how far behind the work fell.
+
+## 294. Two halves that each work (v0.3.44)
+
+**What we built.** Seven pieces, written apart, put into one build. Each passed all its own tests. Where they met, three readers who had written none of it proved 29 faults.
+
+**The idea: ask who else touches the same thing.** One piece drags the dead to a pile. Another keeps a friend's body for the grave. Neither knew of the other, so the friend went on the pile. The question that finds this is never "does my piece work?" but "who else picks this up, changes this list, or takes this person?" The mend is often one question more:
+
+```lua
+elseif not d:isAnimal() and (HN.Pyre == nil or HN.Pyre.takes(d)) then return d, sq end
+```
+
+`HN.Pyre == nil or` matters: the piece still works on its own when the other one is not there.
+
+**How we keep it.** Each fault became a short story in `tests/meets`, told in a fresh world. On the build without the mends 31 of the 48 checks fail, so they do look at the right thing.
+
+**Try it.** Take `and (HN.Pyre == nil or HN.Pyre.takes(d))` out of `HN_Zone.lua` and run `lua5.1 tests/test_meets.lua`. See which story breaks.
