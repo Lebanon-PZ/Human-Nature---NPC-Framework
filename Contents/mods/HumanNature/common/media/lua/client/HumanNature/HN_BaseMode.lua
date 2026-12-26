@@ -1353,7 +1353,7 @@ function BM.place(thing)
     BM.take(t)
 end
 function BM.placeWhole(m)
-    local t = { pic = "m:" .. m.key, turns = m.turns, turn = 1, live = true, one = true, good = 0 }
+    local t = { pic = "m:" .. m.key, turns = m.turns, turn = 1, live = true, one = true, good = 0, hint = #m.turns > 1 and "hint_whole" or "hint_whole1" }
     function t.spread(a)
         local sum = a[6] .. "," .. a[7] .. "," .. a[5] .. "," .. t.turn .. "," .. Ghost.n .. "," .. Base.n
         if t.sum ~= sum then

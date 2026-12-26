@@ -1140,6 +1140,8 @@
   "IGUI_HNB_about_ru_work": "A workshop, a bench, a shed for tools.",
   "IGUI_HNB_about_ru_wall": "A stretch of wall or fence. Survivors do not put these up by themselves yet.",
   "IGUI_HNB_about_ru_gate": "A gate or a door in a wall. Survivors do not put these up by themselves yet.",
+  "IGUI_HNB_hint_whole": "Click to place it. R turns it. Right button: put it down.",
+  "IGUI_HNB_hint_whole1": "Click to place it. Right button: put it down.",
   "IGUI_HN_opt_first": "First steps",
   "IGUI_HN_opt_first_tip": "A short line the first time something new comes up. Never twice.",
   "IGUI_HN_first_talk": "%1: talk to them",

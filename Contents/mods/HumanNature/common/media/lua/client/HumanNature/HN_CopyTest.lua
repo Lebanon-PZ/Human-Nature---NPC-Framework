@@ -17,13 +17,15 @@ require "HumanNature/HN_Runtime"
 require "HumanNature/HN_BaseMode"
 require "HumanNature/HN_BaseCopy"
 require "HumanNature/HN_BaseTest"
+require "HumanNature/HN_Auto"
 
 local HN = HumanNature
 local RT, Base, BU, Body, Store, Party, House, Build, Ghost, Work, Skills, Copy, Module, Points, U = HN.RT, HN.Base, HN.BaseMode, HN.Body, HN.Store, HN.Party, HN.House, HN.Build, HN.Ghost, HN.Work, HN.Skills, HN.Copy, HN.Module, HN.Points, HN.BaseCopy
 
 local CT = {}
 HN.CopyTest = CT
-CT.MOST_S = 600
+CT.MOST_S = 900
+if HN.Auto ~= nil and HN.Auto.LONG ~= nil then HN.Auto.LONG.copy = 1300 end
 CT.W, CT.H = 16, 9           -- of open ground
 
 local function shot(name) if HN.Auto ~= nil and HN.Auto.run ~= nil then getCore():TakeFullScreenshot("HN_" .. name .. ".png") end end
@@ -111,11 +113,23 @@ local function step()
         HN.log("copied: " .. table.concat(c.first, "; "))
         -- (one more than was put up at most: the landing the game makes, where it is a floor one can build)
         if #raw.steps < c.count or #raw.steps > c.count + 1 or raw.left > 0 then return fail(#raw.steps .. " things read of " .. c.count .. ", " .. raw.left .. " left out") end
-        raw.stand = { { x = 1, y = 0, z = 0, face = "S", action = "guard" }, { x = 0, y = 0, z = 0, action = "store" }, { x = 0, y = 2, z = 0, face = "E", action = "sit" }, { x = 1, y = 3, z = 0, face = "W", action = "stand" } }
-        raw.sockets[#raw.sockets + 1] = { side = "N", from = 0, to = 0, kind = "path" }
-        U.now.sel = #raw.sockets
+        -- (through the tools, as a player does it)
+        local function click(x, y) local a = { c.x + x, c.y + y, c.x + x, c.y + y, 0, c.x + x, c.y + y } local why = BU.tool.check(a) if why ~= nil then return why end BU.tool.done(a) return nil end
+        for _, q in ipairs({ { "guard", 1, 0, 3 }, { "store", 0, 0, 1 }, { "sit", 0, 2, 2 }, { "stand", 1, 3, 4 }, { "cook", 1, 1, 1 } }) do
+            U.point(q[1])
+            BU.tool.turn = q[4]
+            local why = click(q[2], q[3])
+            if why ~= nil then return fail("a point for " .. q[1] .. " can't be put down: " .. why) end
+        end
+        click(1, 1) -- (and one away again)
+        if #raw.stand ~= 4 or raw.stand[1].face ~= "S" or raw.stand[3].face ~= "E" then return fail(#raw.stand .. " points, not four") end
+        U.joint("path")
+        local why = click(0, 0)
+        if why ~= nil or raw.sockets[#raw.sockets].side ~= "N" then return fail("a join can't be set in the north: " .. tostring(why) .. " " .. tostring(raw.sockets[#raw.sockets].side)) end
+        raw.job, raw.maker = "guard", "tester"
+        BU.put()
         BU.fill()
-    elseif c.n == 4 then shot("copy2") BU.top = 2
+    elseif c.n == 4 then shot("copy2") BU.top = 3
     elseif c.n == 5 then shot("copy3")
         local raw = U.now.raw
         c.id2 = Copy.save(raw, "Test cabin")
@@ -127,6 +141,7 @@ local function step()
         Copy.all(true)
         local back = Copy.all()[c.id2]
         if back == nil or Copy.write(back) ~= Copy.write(raw) then return fail("the file does not say what was kept") end
+        if c.id2 ~= "t3_guard_tester_test_cabin" or not HN.ModuleName.ready(back) then return fail("it is called " .. c.id2 .. ": " .. table.concat(HN.ModuleName.check(back), ", ")) end
         c.m = Module.find(c.id2)
         if c.m == nil or #c.m.turns ~= 2 then return fail("it can't be placed: " .. tostring(c.m ~= nil and #c.m.turns)) end
     elseif c.n == 6 then shot("copy4")
@@ -158,6 +173,7 @@ local function step()
         local left, last = 0, nil
         for id, q in pairs(Ghost.all()) do if not c.before[id] then left = left + 1 last = q.e .. " " .. q.f .. " " .. (q.x - c.x) .. "," .. (q.y - c.y) .. "," .. q.z .. " " .. tostring(Work.why[id]) end end
         if left < c.plans / 2 and not c.pic then c.pic = true shot("copy6") end
+        for _, id in ipairs(c.made) do for _, k in ipairs({ "hunger", "thirst", "fatigue" }) do HN.Needs.set(Store.get(id), k, 0) end end -- (nobody walks off to look for water)
         if left > 0 then
             if now - c.at > CT.MOST_S * 1000 then
                 local who = {}
@@ -234,7 +250,7 @@ function CT.go(player)
     player:teleportTo(best.x + 0.5, best.y + 0.5, 0)
     for id in pairs(Ghost.all()) do c.before[id] = true end
     RT.talkTesting = c
-    RT.say(player, "Copy test: hands off; a cabin is copied and built again. Up to ten minutes")
+    RT.say(player, "Copy test: hands off; a cabin is copied and built again. Up to twenty minutes")
     RT.after(1.5, function()
         local id, why = Base.here(player)
         c.id = id
