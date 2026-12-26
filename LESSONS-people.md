@@ -82,3 +82,31 @@ If I am somewhere else, I am the one who left, and I have no right to be worried
 **What we take from it.** Check the plain days first: a trip together, a night's sleep, a save and a load. The dramatic things we remember by ourselves.
 
 **Try it.** Think of one ordinary thing you do in every game, and ask what each part of the mod makes of it.
+
+## People 5. A slow scan, a street name, and your own bite
+
+**What we built.** The radio's scan now takes nearly three minutes for the whole dial. Places have proper names. And when a zombie bites *you*, your people have something to say about it.
+
+**Slow is easy. No way round it is the work.** The old scan heard a voice on any channel, wherever the needle was. Making the needle slower would have changed nothing. Now the set really sits on the channel the needle shows, and the first step waits like all the others:
+
+```lua
+RU.needle, RU.scanAt = s.d:getChannel(), HN.now() + RU.SCAN_MS
+```
+
+Without that, pressing Stop and Scan over and over would have been a fast scan. We tested by trying to cheat: press it four times, spin the wheel, pause the game.
+
+**The game had the street names all along.** The obvious way, reading the map's file, only works in debug mode, so it would have worked for us and for no player. But the game's own street editor can be used from Lua, and it hands out every name and every point. Always ask: does this work for somebody who is not a developer?
+
+**Which street are you on?** For every piece of street, find the nearest point on that piece. Slide along from one end to the other and stop where you are closest:
+
+```lua
+t = math.max(0, math.min(1, ((x - ax) * dx + (y - ay) * dy) / len))
+```
+
+`t` is how far along: 0 is one end, 1 the other. The `min` and `max` keep it from running off the end.
+
+**One question, asked of two kinds of people.** We already had "what does Ann make of Ben's bite?". For your bite we took the sum out of that function and gave it a number instead of a person. The same sum now answers for both, so the two can never drift apart.
+
+**What went wrong.** The one-press test had the careful friend start 2.83 tiles away, and people step back when nearer than 2.8. He stood there, quite rightly, and the test said FAIL. Diagonal steps are longer than straight ones.
+
+**Try it.** In `HN_RadioUI.lua` set `RU.SCAN_MS = 1000`, and see if a scan feels too long.
