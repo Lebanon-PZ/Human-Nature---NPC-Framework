@@ -137,6 +137,8 @@ local function groupOf(hid)
     return byHouse[hid]
 end
 Recruit.groupOf = groupOf
+function Recruit.reset() byHouse, byHouseAt, foesOf, foesMin = {}, nil, {}, nil end
+Events.OnGameStart.Add(Recruit.reset)
 -- What the group is worth to this one, in the points of HN_House's weighing: for living there.
 function Recruit.pull(rec, gid, now)
     local P = Recruit.PULL

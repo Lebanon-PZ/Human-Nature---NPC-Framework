@@ -173,8 +173,9 @@ function Base.theirs(rec, base) return base.who == rec.hh or base.who == rec.id 
 
 -- Does somebody live in this house who does not live or go with you?
 function Base.lived(b, key)
+    local led = HN.Lead ~= nil and HN.Lead.theirs(key) and HN.Group.of(key) or nil -- (a house you moved into is its leader's)
     for _, r in pairs(Store.records()) do
-        if r.home ~= nil and r.home.b == b and not Base.theirs(r, { who = key }) then return true end
+        if r.home ~= nil and r.home.b == b and (not Base.theirs(r, { who = key }) or led ~= nil and r.grp == led) then return true end
     end
     return false
 end

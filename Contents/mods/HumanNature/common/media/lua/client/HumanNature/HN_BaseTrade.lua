@@ -167,6 +167,7 @@ tab.fill = function(add)
     end
 end
 BM.tabs.trade = tab
+Events.OnGameStart.Add(function() Tr.side, Tr.k, Tr.want, Tr.who = nil, "trade", "food", nil end)
 for i, k in ipairs(BM.order) do if k == "stores" then table.insert(BM.order, i + 1, "trade") break end end
 
 return Tr

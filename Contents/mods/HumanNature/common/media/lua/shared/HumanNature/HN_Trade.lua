@@ -181,7 +181,7 @@ function Trade.weigh(rec, st, who, yours, theirs)
     for i = 1, #theirs do
         local kind, n, share = amount(rec, theirs[i], now)
         if kind ~= nil then
-            net[kind], gone[kind] = net[kind] + n, gone[kind] + n
+            net[kind], gone[kind] = net[kind] + n, gone[kind] + (theirs[i].cg == nil and n or 0) -- (what they were sent with to swap is not their own dinner)
             r.loss = r.loss + math.max(Trade.ODD, Give.short(rec, kind, net[kind]) * share)
         else r.loss = r.loss + spare(rec, theirs[i]) end
     end

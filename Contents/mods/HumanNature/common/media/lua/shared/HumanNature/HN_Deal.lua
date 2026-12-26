@@ -110,7 +110,10 @@ function Deal.known(key, x, y)
     return out
 end
 -- What they make of you, in a word (never a number): Group.standing's words.
-function Deal.word(key, side) return Group.standing(side, Group.side(key)).word end
+function Deal.word(key, side) -- (as they last showed it: HN_Parley. Nobody can know what they think now)
+    local e = HN.Parley ~= nil and HN.Parley.knowOf(key, side, false) or nil
+    return e ~= nil and e.w or "nothing"
+end
 -- What is known of what they have and lack: { wants = kind or nil, has = { [kind] = true/false } }.
 function Deal.wares(key, side)
     local gid = Deal.gid(key)
@@ -187,6 +190,7 @@ function Deal.no(id, key, side, k, ids)
     local base = Base.get(id)
     if base == nil then return "gone" end
     if Deal.gid(key) == nil then return "nogroup" end
+    if not Group.youLead(Deal.gid(key)) then return "led" end -- (you live with them, you do not lead them: HN_Lead)
     local h = Deal.home(key, side)
     if h == nil then return "nohome" end
     if Deal.busy(base, key) then return "out" end
@@ -497,7 +501,12 @@ function Deal.done(t, res)
         m.log[#m.log + 1] = { k = t.k, res = res, at = Group.now() }
         while #m.log > Deal.LOG do table.remove(m.log, 1) end
     end
-    if Base.get(t.d.you) ~= nil then Base.tell(t.d.you, first ~= nil and "res_" .. (Deal.RES[res] or "nothing") or "lost", first, Group.isId(t.to) and Group.get(t.to) ~= nil and Group.name(t.to) or nil) end
+    local home = Base.get(t.d.you)
+    if home ~= nil and first ~= nil and HN.Parley ~= nil and Group.get(t.to) ~= nil then -- (they are back and tell you: what passed, and how they were taken)
+        HN.Parley.mark(home.who, t.to, t.k, t.k == "ask" and res == "gift" and "gave" or res, "out", Group.now())
+        HN.Parley.look(home.who, t.to, Group.now())
+    end
+    if home ~= nil then Base.tell(t.d.you, first ~= nil and "res_" .. (Deal.RES[res] or "nothing") or "lost", first, Group.isId(t.to) and Group.get(t.to) ~= nil and Group.name(t.to) or nil) end
 end
 -- What HN_Envoy, HN_Barter and HN_War say came of it -> the words there are for it.
 Deal.TAKES = { demand = true, raid = true }

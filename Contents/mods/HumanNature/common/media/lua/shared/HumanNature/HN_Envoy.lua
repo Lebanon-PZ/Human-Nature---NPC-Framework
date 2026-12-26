@@ -156,6 +156,17 @@ function Envoy.pact(k, from, to, more, now)
     return p
 end
 function Envoy.drop(p) Envoy.all()[p.id] = nil end
+-- Two groups become one: what the one that is no more owed or was owed, the other does now.
+Group.onChange(function(what, gid, other)
+    if what ~= "merged" or other == nil then return end
+    for _, p in pairs(Envoy.all()) do
+        if p.k == "debt" then
+            if p.from == other then p.from = gid end
+            if p.to == other then p.to = gid end
+            if p.from == p.to then Envoy.drop(p) end
+        end
+    end
+end)
 -- Is there a truce between the two now?
 function Envoy.truce(a, b, now)
     now = now or Group.now()
@@ -611,8 +622,20 @@ Envoy.acts.pay = { arrive = function(t, who, hosts, now)
 end }
 
 Envoy.acts.gift = { arrive = function(t, who, hosts, now)
-    local n = deliver(t, who, now)
+    local n, sum = deliver(t, who, now)
     if n == 0 then return "nothing" end
+    for _, p in ipairs(Envoy.pacts(t.from, t.to, "debt")) do -- (brought to somebody they owe the same: it is paid off)
+        if p.kind == t.d.kind then
+            p.first = p.first or p.v
+            p.v, sum = p.v - sum, math.max(0, sum - p.v)
+            if p.v <= 0.1 * p.first or p.v <= 0.05 then
+                Envoy.drop(p)
+                kept(t.to, t.from, true)
+                Group.note(t.to, t.from, { k = "paid", v = Envoy.KEPT, by = who[1].id, src = hosts[1].id, what = "paid back what they owed" }, now)
+                return "given"
+            end
+        end
+    end
     Group.note(t.to, t.from, { k = "gift", v = Envoy.GIFT_V[1] + Envoy.GIFT_V[2] * n, by = who[1].id, src = hosts[1].id, what = "brought them " .. KIND_WORD[t.d.kind or "stuff"] .. " unasked" }, now)
     HN.log(Group.name(t.from) .. " bring " .. Group.sideName(t.to) .. " " .. n .. " thing(s), unasked")
     return "given"

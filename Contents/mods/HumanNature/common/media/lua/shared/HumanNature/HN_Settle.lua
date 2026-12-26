@@ -115,6 +115,7 @@ local function hand(base, to)
     base.who = to
     Base.n = Base.n + 1
 end
+Settle.hand = hand
 function Settle.hour(rec)
     if not Settle.ON or rec == nil or rec.home == nil or rec.dead then return end
     local id, base = Base.house(rec.home.b, nil)
@@ -122,6 +123,7 @@ function Settle.hour(rec)
         -- (you live there with them now: what they had of land and plans is yours, and what is built there is up to you)
         if id ~= nil and base.h ~= nil then
             for k in pairs(HN.House.of(rec).you) do
+                if HN.Lead ~= nil and HN.Lead.theirs(k) then break end -- (somebody else leads that house: the land stays theirs)
                 hand(base, k)
                 base.h, base.did, base.tl, S[id] = nil, nil, nil, nil
                 break

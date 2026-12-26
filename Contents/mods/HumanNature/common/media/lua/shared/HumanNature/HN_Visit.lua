@@ -470,6 +470,15 @@ local function leave(v, res)
     end
 end
 Visit.leave = leave
+-- Peace is made while they are on the road to you with a demand or worse: they turn round.
+local peace = Envoy.onTruce
+Envoy.onTruce = function(a, b, now)
+    if peace ~= nil then peace(a, b, now) end
+    for _, v in pairs(all()) do
+        local side = Group.side(v.to)
+        if (v.k == "raid" or v.k == "demand") and v.leg == "in" and (v.from == a and (b == side or b == v.to) or v.from == b and (a == side or a == v.to)) then leave(v, "truce") end
+    end
+end
 
 ---------------------------------------------------------------------------
 -- Far away: along a line, by the clock

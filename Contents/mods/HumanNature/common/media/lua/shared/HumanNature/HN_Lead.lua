@@ -196,7 +196,10 @@ function Lead.youDied(key)
     end
     if hr ~= nil then
         for _, b in pairs(Store.houses("base")) do
-            if b.who == key then b.who = hr.hh or hr.id end
+            if b.who == key then
+                HN.Settle.hand(b, hr.hh or hr.id) -- (and the plans on it)
+                b.h, b.did, b.wish = b.h or 0, b.did or {}, nil -- (a household's, as HN_Settle keeps them: worked on, and let go when nobody lives there)
+            end
         end
     end
     g.lead, g.lt, g.was = heir, nil, { key = key, at = now }
@@ -280,6 +283,7 @@ function Lead.answer(v, host, hosts, now)
             for i = 1, #hosts do if to == nil and Carry.fits(hosts[i], q.e) then to = hosts[i] end end
             if to ~= nil and Carry.drop(q.rec, q.e) then
                 q.e.cg = nil
+                if HN.Watch ~= nil and HN.Watch.base(to) ~= nil and Group.youLead(Group.of(key)) then q.e.bs = true end -- (for the base: HN_Deal has it put away)
                 Carry.put(to, q.e)
                 n, sum = n + 1, sum + Commons.amount(q.e, kind, now)
             end

@@ -61,7 +61,7 @@ function Watch.people(base)
     local out, own = {}, {}
     for _, p in ipairs(Watch.posts(base)) do if p.by ~= nil then own[p.by] = true end end
     for id, r in pairs(Store.records()) do
-        if r.home ~= nil and base.b[r.home.b] ~= nil and r.party == nil and not r.dead and Base.theirs(r, base) and Health.overall(r) >= Watch.HP and (Watch.free == nil or Watch.free(r)) and (own[id] or Watch.rank(r) ~= 0) then out[#out + 1] = id end
+        if r.home ~= nil and base.b[r.home.b] ~= nil and r.party == nil and r.trek == nil and (r.pp == nil or r.pp.trip == nil) and not r.dead and Base.theirs(r, base) and Health.overall(r) >= Watch.HP and (Watch.free == nil or Watch.free(r)) and (own[id] or Watch.rank(r) ~= 0) then out[#out + 1] = id end
     end
     table.sort(out)
     return out

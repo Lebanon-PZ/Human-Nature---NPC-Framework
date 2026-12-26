@@ -111,6 +111,11 @@ local CAME = {
         warn = { promised = "they_promised", cowed = "they_cowed", no = "they_unmoved" },
         truce = { truce = "they_truce", no = "they_no" },
         pay = { paid = "you_paid" },
+        -- (sent from your base, HN_Deal)
+        trade = { swap = "they_traded", leaned = "they_traded", worth = "no_deal", dear = "no_deal", held = "no_deal", none = "they_none", nobody = "nobody" },
+        gift = { given = "they_took", nobody = "nobody" },
+        demand = { gave = "they_gaveway", refused = "they_refused", beaten = "yours_beaten", nobody = "nobody" },
+        raid = { won = "yours_won", empty = "yours_empty", beaten = "yours_beaten", refused = "they_refused", nobody = "nobody" },
     },
     -- (told: somebody of your house answered them while you were out, HN_Lead; what is not here
     -- was kept for you to answer, and reads "You were not there.")
