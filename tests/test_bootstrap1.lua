@@ -1144,7 +1144,7 @@ local function startSession()
     package.loaded["HumanNature/HN_Chat"] = nil -- (v0.2.116: talking to each other)
     package.loaded["HumanNature/HN_Trade"] = nil -- (v0.2.117: swapping)
     package.loaded["HumanNature/HN_Word"], package.loaded["HumanNature/HN_Press"], package.loaded["HumanNature/HN_WalkUp"] = nil, nil, nil
-    for _, m in ipairs({ "Manner", "Flow", "Gab", "Past", "Folk", "Moment", "Mood", "FarFolk", "Social", "Radio", "Come", "Air", "Where", "Fame", "LastWords", "Missed", "Bitten", "Turned", "Heard", "Band", "YouBit", "Group", "Commons", "Envoy", "Barter", "War", "GroupCheck", "Deal", "Visit", "Parley", "Recruit", "Lead" }) do package.loaded["HumanNature/HN_" .. m] = nil end -- (v0.2.118)
+    for _, m in ipairs({ "Manner", "Flow", "Gab", "Past", "Folk", "Moment", "Mood", "FarFolk", "Social", "Radio", "Come", "Air", "Where", "Fame", "LastWords", "Missed", "Bitten", "Turned", "Heard", "Band", "YouBit", "Group", "Commons", "Envoy", "Barter", "War", "GroupCheck", "Deal", "Visit", "Parley", "Recruit", "Lead", "Ways" }) do package.loaded["HumanNature/HN_" .. m] = nil end -- (v0.2.118)
     package.loaded["HumanNature/HN_Stance"] = nil -- (v0.2.107: sizing someone up)
     package.loaded["HumanNature/HN_Meet"] = nil -- (v0.2.106: survivors see each other)
     package.loaded["HumanNature/HN_Ill"] = nil -- (v0.2.102: being ill)
@@ -30574,8 +30574,8 @@ local function section129()
     local function slurp(p) local f = io.open(p, "rb"); local s = f:read("*a"); f:close(); return (string.gsub(s, "\r\n", "\n")) end
     H.expect(slurp(LUAROOT .. "/shared/Translate/EN/IG_UI.json") == T.json(data) and slurp(LUAROOT .. "/shared/HumanNature/HN_TalkData.lua") == T.data(data), "the game's files are built from the writing as it is now (else: lua5.1 tools/talk.lua)")
     -- (groups-near-plan.md: the talk between groups takes its facts from HN_Parley, which the game loads by itself)
-    for _, m in ipairs({ "Group", "Commons", "Envoy", "Barter", "War", "Visit", "Parley", "Recruit", "Lead" }) do package.loaded["HumanNature/HN_" .. m] = nil end
-    require "HumanNature/HN_Lead"
+    for _, m in ipairs({ "Group", "Commons", "Envoy", "Barter", "War", "Visit", "Parley", "Recruit", "Lead", "Ways" }) do package.loaded["HumanNature/HN_" .. m] = nil end
+    require "HumanNature/HN_Ways"
     local known = { fact = function(n) return Th.facts[n] ~= nil end, slot = function(n) return Th.slots[n] ~= nil end, effect = function(n) return Th.effects[n] ~= nil end, voices = Th.VOICES, near = Th.NEAR }
     local Check = require "HumanNature/HN_TalkCheck"
     local bad = Check.run(data, known)

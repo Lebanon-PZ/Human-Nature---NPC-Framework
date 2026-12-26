@@ -52,6 +52,7 @@ local Commons = require "HumanNature/HN_Commons"
 local Envoy = require "HumanNature/HN_Envoy"
 local War = require "HumanNature/HN_War"
 local Visit = require "HumanNature/HN_Visit"
+local Party = require "HumanNature/HN_Party"
 
 local Parley = {}
 HN.Parley = Parley
@@ -67,6 +68,7 @@ Parley.THREAT = 4            -- a threat that does not work is held against you 
 Parley.FEAR = 8              -- ... and one that works frightens them this much
 Parley.SENT_OFF = 2          -- peace offered and turned down
 Parley.LOG = 4               -- things kept about each group
+Parley.SIGNS = 8             -- things kept that somebody has to tell you, or left a note about
 Parley.NOTE_R, Parley.STORE_R = 3, 6
 Parley.SEE_R = 20            -- somebody of another group this near, in your sight: you have seen them
 Parley.SEEN_R = 15           -- one of them seen this near their house: you know where they live
@@ -202,9 +204,28 @@ function Parley.signs(key)
 end
 function Parley.sign(key, s)
     local l = Parley.signs(key)
-    l[#l + 1] = s
-    while #l > 8 do table.remove(l, 1) end
     Parley.last = { k = "sign", word = s.k, from = s.from }
+    -- (what one group is owed out of your store is one thing, however often it was given)
+    if s.k == "owed" then
+        for i = 1, #l do
+            if l[i].k == "owed" and l[i].from == s.from then
+                l[i].owe, l[i].who, l[i].at = (l[i].owe or 0) + (s.owe or 0), s.who, s.at
+                return
+            end
+        end
+    end
+    l[#l + 1] = s
+    -- (the oldest thing somebody had to tell you goes first; what is owed, and what raiders left
+    -- to be found, is never dropped)
+    local words = 0
+    for i = 1, #l do if l[i].k == "told" or l[i].k == "note" then words = words + 1 end end
+    local i = 1
+    while words > Parley.SIGNS and i <= #l do
+        if l[i].k == "told" or l[i].k == "note" then
+            table.remove(l, i)
+            words = words - 1
+        else i = i + 1 end
+    end
 end
 local function dropSign(key, s)
     local l = Parley.signs(key)
@@ -238,16 +259,13 @@ local function settle(key, s)
         local it = items:get(i)
         local e = Carry.read(it)
         if e ~= nil and Commons.kind(e) == "food" then
+            local to = nil
+            for j = 1, #who do if to == nil and Carry.fits(who[j], e) then to = who[j] end end
+            -- (nobody of them is left to have it: it stays where it is)
+            if to == nil and Group.get(s.from) == nil then break end
             c:DoRemoveItem(it)
             n = n + 1
-            local put = false
-            for j = 1, #who do
-                if not put and Carry.fits(who[j], e) then
-                    Carry.put(who[j], e)
-                    put = true
-                end
-            end
-            if not put and Group.get(s.from) ~= nil then Commons.put(s.from, e) end
+            if to ~= nil then Carry.put(to, e) else Commons.put(s.from, e) end
         end
     end
     if n > 0 then c:setDrawDirty(true) end
@@ -399,6 +417,8 @@ end
 local function matter(c)
     local t = c.st ~= nil and c.st.talk or nil
     if t ~= nil and t.parley ~= nil then return t.parley end
+    -- (in a house somebody else leads, it is not you they have come to see: HN_Lead)
+    if HN.Lead ~= nil and c.who ~= nil and HN.Lead.theirs(c.who) then return nil end
     local v, first = Visit.of(c.rec)
     if v ~= nil then
         if first and v.leg == "door" and v.to == c.who and v.k ~= "raid" then return v end
@@ -610,9 +630,19 @@ Visit.takeHook = function(v) if v.take then v.take = nil return true end return 
 
 local function news(c)
     local l = Store.houses("grpSign")[c.who]
-    for i = 1, l ~= nil and #l or 0 do
+    if l == nil or #l == 0 then return nil end
+    for i = 1, #l do
         if l[i].k == "told" and l[i].by == c.rec.id then return l[i] end
         if l[i].k == "raid" and l[i].by == c.rec.id then return l[i] end
+    end
+    -- (the one who had it to tell is dead, or lives with you no more: whoever of yours you speak
+    -- to has heard it from them)
+    if not Party.kin(c.rec, c.who) then return nil end
+    for i = 1, #l do
+        if (l[i].k == "told" or l[i].k == "raid") and l[i].by ~= nil then
+            local r = Store.get(l[i].by)
+            if r == nil or not Party.kin(r, c.who) then return l[i] end
+        end
     end
     return nil
 end

@@ -101,3 +101,29 @@ Group.leadHook = Lead.of
 **The lesson.** When one question starts getting two different answers, it was two questions all along. Split it before adding rules.
 
 **Try it yourself.** In `HN_Lead.lua` change `Lead.GIVE = { like = 1, kind = 0.3, base = -6 }` to `base = 6`. Run `lua5.1 tests/test_groups.lua` and read which checks notice that every second now gives food away.
+
+## Group ethics, and what two readers found: test the whole road, not each stone
+
+**What we built.** A group has ways. The first one: who decides. Proud, ambitious people want the leader to decide. Loyal, kind people want a say. A group's way is its people's leaning, weighed by who is listened to. In your own group you set it by what you do: naming a second is deciding alone; telling them to settle it is giving them a say. People who lean the other way think a little less of you.
+
+**The idea: keep what is yours with you, not with the group.** A group here is not a fixed thing. It is read off who lives and travels with whom, every hour. Two groups become one when two people pair up, and two again when they part. So "your second" and "your word" are saved under your own key:
+
+```lua
+function Lead.mine(key)
+    local t = Store.houses("grpLead")     -- one saved table, by player
+    if t[key] == nil then t[key] = {} end
+    return t[key]                          -- { lt = your second, ways = what you said }
+end
+```
+
+**Why it works.** A table saved under a name that never changes cannot be lost when the thing around it is rebuilt. The first version kept the second on the group, and a reader showed it vanish when one of your people went for a walk with somebody of another house.
+
+**What went wrong (sixteen faults from two readers; these taught the most).**
+- **A yes was spoken as a no.** The talk engine picks the words of a step first and runs the step's effect after. Our step did the asking and chose "yes" or "no" in one go, so it always chose from before the asking. The desk checks called the two pieces one by one and never the talk itself. Now the asking is on the line you pick, and the answer is the next step. The check runs the real talk.
+- **"Heard on the radio" was our guess.** We said you heard a report when your set was on, on the channel and in reach. The game also asks: is the volume up, is it near the edge of reach (static), is the weather bad. Now nothing counts as heard until the game's own event says your set gave the words out, whole.
+- **Paid, and back in two days.** The callers kept their plan in mind after the second answered, and came again. An answer now clears it, as your own answer always did.
+- **Your death handed your truces to your next character.** A helper that moves agreements when you change sides ran on your death too. Now what stood between the house and others stays with the house.
+
+**The lesson.** Pieces that each pass can still fail together. Run the real thing end to end at least once: the real talk, the game's own event.
+
+**Try it yourself.** In `HN_Ways.lua` change `Ways.MIND = 4` to `40`. Run `lua5.1 tests/test_groups.lua` and read which checks notice that nobody minds anything you decide any more.

@@ -1056,6 +1056,8 @@ return {
     ["groups.joinno"] = { plain = 2, rough = 2, sweet = 2 },
     ["groups.joinsay"] = { plain = 2, rough = 2, sweet = 2 },
     ["groups.joinyes"] = { plain = 2, rough = 2, sweet = 2 },
+    ["groups.leadhear"] = { plain = 2, rough = 2, sweet = 2 },
+    ["groups.leadis"] = { plain = 2, rough = 2, sweet = 2 },
     ["groups.leadno"] = { plain = 2, rough = 2, sweet = 2 },
     ["groups.leadyes"] = { plain = 2, rough = 2, sweet = 2 },
     ["groups.moveoutok"] = { plain = 2, rough = 2, sweet = 2 },
@@ -1094,6 +1096,10 @@ return {
     ["groups.warnheld"] = { plain = 2, rough = 2, sweet = 2 },
     ["groups.warnsay"] = { plain = 2, rough = 2, sweet = 2 },
     ["groups.warnsee"] = { plain = 2, rough = 2, sweet = 2 },
+    ["groups.waysask"] = { plain = 2, rough = 2, sweet = 2 },
+    ["groups.waysglad"] = { plain = 2, rough = 2, sweet = 2 },
+    ["groups.wayslater"] = { plain = 2, rough = 2, sweet = 2 },
+    ["groups.wayssour"] = { plain = 2, rough = 2, sweet = 2 },
     grouptrade = { plain = 2, rough = 2, sweet = 2 },
     grouptradeno = { plain = 2, rough = 2, sweet = 2 },
     grouptradeyes = { plain = 2, rough = 2, sweet = 2 },
@@ -11619,8 +11625,18 @@ return {
       id = "groups.second",
       press = { { v = 20 } },
       start = "start",
-      steps = { start = { does = { { "lead", "second" } }, they = { { cond = { { "lead.yes" } }, t = "groups.leadyes" }, { t = "groups.leadno" } } } },
-      when = { { "lead.can" } }
+      steps = {
+        all = { they = { { cond = { { "ways.glad" } }, t = "groups.waysglad" }, { t = "groups.wayssour" } } },
+        start = {
+          picks = {
+            { cond = { { "lead.can" } }, does = { { "lead", "second" } }, key = "IGUI_HNT_you_groups_second_start_1", to = "you" },
+            { cond = { { "ways.cansettle" } }, does = { { "ways", "all" } }, key = "IGUI_HNT_you_groups_second_start_2", to = "all" }
+          },
+          they = { { cond = { { "lead.second" } }, t = "groups.leadis" }, { t = "groups.leadhear" } }
+        },
+        you = { they = { { cond = { { "lead.yes" } }, t = "groups.leadyes" }, { t = "groups.leadno" } } }
+      },
+      when = { { "lead.mine" } }
     },
     ["groups.trade"] = {
       again = 0,
@@ -11696,6 +11712,28 @@ return {
         threat = { leave = true, they = { { cond = { { "envoy.cowed" } }, t = "groups.warncowed" }, { t = "groups.warnangry" } } }
       },
       when = { { "envoy.warn" } }
+    },
+    ["groups.whosecond"] = {
+      again = 0,
+      ask = "IGUI_HNT_you_groups_whosecond",
+      id = "groups.whosecond",
+      press = { { v = 60 } },
+      raise = { { "ways.waiting" } },
+      start = "start",
+      steps = {
+        all = { they = { { cond = { { "ways.glad" } }, t = "groups.waysglad" }, { t = "groups.wayssour" } } },
+        later = { they = { { t = "groups.wayslater" } } },
+        start = {
+          picks = {
+            { does = { { "lead", "second" } }, key = "IGUI_HNT_you_groups_whosecond_start_1", to = "you" },
+            { does = { { "ways", "all" } }, key = "IGUI_HNT_you_groups_whosecond_start_2", to = "all" },
+            { does = { { "ways", "later" } }, key = "IGUI_HNT_you_groups_whosecond_start_3", to = "later" }
+          },
+          they = { { t = "groups.waysask" } }
+        },
+        you = { they = { { cond = { { "lead.yes" } }, t = "groups.leadyes" }, { t = "groups.leadno" } } }
+      },
+      when = { { "ways.waiting" } }
     },
     ["hard.afraid"] = {
       again = 17280,

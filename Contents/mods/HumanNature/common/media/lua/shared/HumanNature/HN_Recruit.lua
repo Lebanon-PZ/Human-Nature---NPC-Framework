@@ -462,7 +462,9 @@ end
 Thread.facts["envoy.invite"] = function(c) local m = Parley.matter(c) return m ~= nil and m.k == "invite" end
 Thread.facts["envoy.join"] = function(c) local m = Parley.matter(c) return m ~= nil and m.k == "join" end
 Thread.facts["envoy.joined"] = function(c) local m = Parley.matter(c) return m ~= nil and (m.res == "joined" or m.res == "theycome") end
-Thread.facts["you.have.roof"] = function(c) return Recruit.yourRoof(c.who) ~= nil end
+-- (a roof to offer: not while you live in a house somebody else leads. It is not yours to fill)
+local function roofToOffer(key) return Recruit.yourRoof(key) ~= nil and not (HN.Lead ~= nil and HN.Lead.theirs(key)) end
+Thread.facts["you.have.roof"] = function(c) return roofToOffer(c.who) end
 Thread.facts["envoy.house"] = function(c) -- (they have a house to ask you into)
     local m = Parley.matter(c)
     local g = m ~= nil and Group.get(m.from) or nil
@@ -510,7 +512,7 @@ Parley.words.comelive = function(c, gid, key, side, now)
     local m = Visit.memo(gid, key)
     if m.askedCome ~= nil and now - m.askedCome < 1440 then return "again" end
     m.askedCome = now
-    if Recruit.yourRoof(key) == nil then return "no" end
+    if not roofToOffer(key) then return "no" end
     local ok, come = Recruit.wouldJoin(gid, side, now)
     if ok and Recruit.theyJoin(gid, key, come, now) > 0 then return "theycome" end
     return "no"
@@ -532,8 +534,9 @@ function Recruit.think(gid, g, now)
     local p = player()
     local key = p ~= nil and Grudge.key(p) or nil
     local side = key ~= nil and Group.side(key) or nil
-    -- in trouble, and small: is there somebody to live with?
-    if Group.size(gid) <= Recruit.SMALL and Recruit.plight(gid, now) >= Recruit.PLIGHT then
+    -- in trouble, and small: is there somebody to live with? (Not a house you live in: it does
+    -- not get up and move in elsewhere, and leave you standing in an empty one.)
+    if not Group.isYours(gid) and Group.size(gid) <= Recruit.SMALL and Recruit.plight(gid, now) >= Recruit.PLIGHT then
         local best, bv = nil, 0
         local sides = {}
         for s in pairs(Envoy.known(gid)) do sides[#sides + 1] = s end
@@ -549,7 +552,7 @@ function Recruit.think(gid, g, now)
         if best ~= nil then
             if side ~= nil and best == side then
                 local memo = Visit.memo(gid, key)
-                if Recruit.yourRoof(key) ~= nil and (memo.joinAt == nil or now - memo.joinAt >= Recruit.AGAIN) and Envoy.intend(gid, "join", side, nil, now) then
+                if Recruit.yourRoof(key) ~= nil and not (HN.Lead ~= nil and HN.Lead.theirs(key)) and (memo.joinAt == nil or now - memo.joinAt >= Recruit.AGAIN) and Envoy.intend(gid, "join", side, nil, now) then
                     memo.joinAt = now
                     Group.slot(gid, best).askedIn = now
                     return "join"

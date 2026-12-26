@@ -536,6 +536,7 @@ end
 -- They have stood at your door, and you were far away. What comes of it.
 function Visit.absent(v, now)
     local P = HN.Parley
+    if v.ans ~= nil and v.k ~= "raid" then return leave(v, v.res or "said") end -- (they have had their answer)
     local who, hosts = members(v), yoursAtHome(v)
     Visit.know(v.from, v.to, { x = v.x, y = v.y, z = v.z }, now)
     if v.k == "raid" then
@@ -728,7 +729,10 @@ end
 -- Those of the house who are in and up: records.
 local function inOf(l)
     local out = {}
-    for i = 1, #l do if not down(l[i]) and not l[i].st.asleep then out[#out + 1] = l[i].rec end end
+    for i = 1, #l do
+        local st = l[i].st
+        if not down(l[i]) and not st.asleep and st.talk == nil and st.feud == nil and st.foe == nil then out[#out + 1] = l[i].rec end
+    end
     return out
 end
 
@@ -962,7 +966,17 @@ function Visit.watch(v, L, now)
         Group.note(v.from, side, { k = "settled", v = War.SETTLED.won, src = as[1] ~= nil and as[1].rec.id or nil, what = "took what they felt they were owed" }, nowMin)
     end
     HN.log("The raid on your place is " .. (lost and "beaten off" or "won") .. ": out of it " .. a .. " of " .. tostring(L.n) .. " of them, " .. b .. " of " .. m .. " of the house")
-    if HN.Parley ~= nil then HN.Parley.mark(v.to, v.from, "raid", lost and "beaten" or "won", "in", nowMin) end
+    if HN.Parley ~= nil then
+        if L.you then HN.Parley.mark(v.to, v.from, "raid", lost and "beaten" or "won", "in", nowMin)
+        else
+            -- (you were not there: you know of it once you are told, or stand before what is left)
+            local ins = {}
+            for _, q in ipairs(house) do if not down(q) then ins[#ins + 1] = q.rec end end
+            local sign = { k = "raid", from = v.from, by = ins[1] ~= nil and ins[1].id or nil, owe = 0, who = v.who, won = not lost, at = nowMin }
+            HN.Parley.sign(v.to, sign)
+            if HN.Lead ~= nil and #ins > 0 then HN.tryOnce("lead.raided", HN.Lead.raided, v, ins, not lost, sign, nowMin) end
+        end
+    end
     L.fight = nil
     if lost then return leave(v, "lost") end
     v.leg, v.res, L.lootAt, L.looted = "loot", "won", now, 0

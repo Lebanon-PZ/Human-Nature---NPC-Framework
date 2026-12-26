@@ -243,7 +243,11 @@ function Others.stand(p, now)
     end
     local id, how = Lead.second(gid, now)
     local r = id ~= nil and Store.get(id) or nil
-    if r == nil then return T("lead_alone") end
+    if r == nil then
+        -- (your people wait for you to name somebody: HN_Ways)
+        if HN.Ways ~= nil and #Group.members(gid) > 0 and HN.Ways.second(gid, key) == "chosen" then return T("lead_waiting") end
+        return T("lead_alone")
+    end
     local k = how == "chosen" and "lead_chosen" or "lead_voted"
     if Talk.knowsName(r, p) then return T(k, Talk.nameFor(r, p)) end
     return T(k .. "_noname")

@@ -127,6 +127,7 @@ local function groupsNear()
     S.houses("hh")[hh].you = { player = true }
     local mine = person(nil, false, 1000, 100)
     HN.House.moveIn(mine, hh, "love", YOU)
+    mine.home.box = { x = 1000, y = 100, z = 0 }
     G.sync()
     local gy = G.side(YOU)
     H.expect(G.isYours(gy) and V.yourHome(YOU) ~= nil and V.yourHome(YOU).x == 1000 and V.yourHome(YOU).b == "yours", "your home is the house you share")
@@ -612,7 +613,9 @@ local function groupsNearDoor()
     nearer.party = { w = "player", at = 1, why = "love" }
     HN.Party.touch()
     G.touch(); G.sync()
-    G.get(G.of("player")).lt = { id = mine.id, how = "chosen", at = G.now() }
+    HN.Lead.mine("player").lt = { id = mine.id, how = "chosen", at = G.now() }
+    HN.Lead.mine("player").ways = { say = { v = "strong", at = G.now() } }
+    V.yourStore = function() return { x = 100, y = 100, z = 0 } end
     for _ = 1, 6 do HN.Grudge.deed(mine, A[1].id, "saved") end
     m = inPerson(mine)
     inPerson(nearer)
@@ -628,6 +631,33 @@ local function groupsNearDoor()
     H.expect(string.find(lastSaid(), "lead_given", 1, true) ~= nil and #signs == 2 and signs[2].k == "told" and signs[2].res == "given" and signs[2].by == mine.id, "asked for food, your second says yes at the door, and has it to tell you")
     own(q, 4000)
     H.expect(v.leg == "out" and v.res == "given", "they go home with that answer")
+    HN.removeAll()
+
+    -- the one who stands in for you is in the middle of a talk: whoever else is in hears them out
+    world()
+    q = inPerson(A[1])
+    mine = person(nil, false, 112, 100)
+    mine.party = { w = "player", at = 1, why = "love" }
+    local free = person(nil, false, 108, 100)
+    free.party = { w = "player", at = 1, why = "love" }
+    HN.Party.touch()
+    G.touch(); G.sync()
+    HN.Lead.mine("player").lt = { id = mine.id, how = "chosen", at = G.now() }
+    HN.Lead.mine("player").ways = { say = { v = "strong", at = G.now() } }
+    V.yourStore = function() return { x = 100, y = 100, z = 0 } end
+    m = inPerson(mine)
+    m.st.talk = { with = "somebody" }
+    local fq = inPerson(free)
+    px = 190.5
+    v = V.start(ga, "ask", "player", { A[1] }, { kind = "food" }, G.now())
+    at(q, 102, 100); own(q)
+    own(q)
+    H.expect(V.live[v.id].host == free.id, "your second is busy: they call, and another of yours comes to the door")
+    at(fq, 103, 100)
+    own(q)
+    own(q, 4000)
+    signs = P.signs("player")
+    H.expect(string.find(lastSaid(), "doortell", 1, true) ~= nil and #signs == 1 and signs[1].k == "told" and signs[1].res == nil and signs[1].by == free.id, "that one decides nothing, and has it to tell you")
     HN.removeAll()
 
     -- a house somebody else leads, and you are in: it is not you they speak to
@@ -650,7 +680,8 @@ local function groupsNearDoor()
     own(q)
     own(q, 4000)
     signs = P.signs("player")
-    H.expect(q.st.toYou == nil and string.find(lastSaid(), "doortell", 1, true) ~= nil and #signs == 1 and signs[1].by == lead, "the two of them speak; the one who leads has it to tell")
+    local kn = P.knowOf("player", B[1].grp)
+    H.expect(q.st.toYou == nil and string.find(lastSaid(), "doortell", 1, true) ~= nil and #signs == 0 and kn ~= nil and kn.log[1] ~= nil and kn.log[1].k == "warn", "the two of them speak, and you stood there: you know of it, and nobody has to tell you")
     HN.removeAll()
 
     -- you are out, and nobody comes: a note
@@ -751,6 +782,27 @@ local function groupsNearDoor()
     V.watch(v, L, clock + V.FIGHT_MS + 5000)
     H.expect(v.leg == "door" or v.res == "won", "(while somebody is being fought, time alone ends nothing they are winning)")
     HN.removeAll()
+    -- a raid fought while you stay out: you know of it when you are told, not before
+    world(6, { temper = 80, kindness = 30, nerve = 80 })
+    pal = person(nil, false, 106, 100)
+    pal.party = { w = "player", at = 1, why = "love" }
+    HN.Party.touch()
+    G.touch(); G.sync()
+    palQ = inPerson(pal)
+    qs = { inPerson(A[1]), inPerson(A[2]), inPerson(A[3]) }
+    px = 190.5
+    v = V.start(ga, "raid", "player", { A[1], A[2], A[3] }, { kind = "food", why = "grudge" }, G.now())
+    for i = 1, 3 do at(qs[i], 101 + i, 100) end
+    own(qs[1]); own(qs[2]); own(qs[3]); own(qs[1], 26000); own(qs[1])
+    L = V.live[v.id]
+    qs[2].st.down = { phase = "down", at = clock }
+    V.watch(v, L, clock + 1000)
+    local rs = P.signs("player")
+    local kn2 = P.knowOf("player", ga)
+    H.expect(v.res == "lost" and L.you == false and #rs == 1 and rs[1].k == "raid" and rs[1].won == false and rs[1].by == pal.id, "yours beat them off while you were out: the one who was there has it to tell you")
+    H.expect(kn2 == nil or kn2.log[1] == nil, "and you know nothing of it until you are told")
+    H.expect(HN.Lead.last ~= nil and HN.Lead.last.k == "report" and HN.Lead.last.who == pal.id and HN.Lead.last.sent == false, "(the one who stands in for you would call it in, with a set to call on)")
+    HN.removeAll()
     world(6, { temper = 80, kindness = 30, nerve = 80 })
     qs = { inPerson(A[1]), inPerson(A[2]), inPerson(A[3]) }
     v = V.start(ga, "raid", "player", { A[1], A[2], A[3] }, { kind = "food", why = "grudge" }, G.now())
@@ -827,6 +879,7 @@ local function groupsNearReview()
     S.houses("hh")[hh].you = { player = true }
     local mine = person(nil, false, 1000, 100)
     HN.House.moveIn(mine, hh, "love", YOU)
+    mine.home.box = { x = 1000, y = 100, z = 0 }
     G.sync()
     local gy = G.side(YOU)
     H.expect(G.isId(gy) and #E.pacts(gy, ga, "debt") == 1 and #E.pacts(YOU, ga, "debt") == 0 and E.truce(ga, gy, G.now()) ~= nil, "somebody moves in with you: your debt and your truce are your household's now")

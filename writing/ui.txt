@@ -1054,6 +1054,7 @@ text IGUI_HN_others_lead_chosen_noname = You lead. You have chosen a second.
 text IGUI_HN_others_lead_voted = You lead. Your people look to %1 when you are away.
 text IGUI_HN_others_lead_voted_noname = You lead. Your people look to one of their own when you are away.
 text IGUI_HN_others_lead_alone = You lead. Nobody stands in for you.
+text IGUI_HN_others_lead_waiting = You lead. Your people wait for you to name a second.
 text IGUI_HN_others_lead_theirs = %1 leads the house you live in.
 text IGUI_HN_others_lead_theirs_noname = Somebody whose name you don't know leads the house you live in.
 # What you call them. %1, %2: names you know.
