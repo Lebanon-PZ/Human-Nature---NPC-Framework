@@ -207,7 +207,11 @@ end
 -- Which of the game's lists this cupboard is filled from (its procList), by weight.
 local function pickList(list)
     local sum = 0
+    -- (a list the game itself does not have: some rooms name one. Asking the game for it throws
+    -- inside the game, ItemPickerJava.getItemContainer, 42.23, so it is never picked.)
+    local known = ProceduralDistributions ~= nil and ProceduralDistributions.list or nil
     local function weight(p)
+        if known ~= nil and known[p.name] == nil then return 0 end
         if p.weightChance ~= nil then return p.weightChance end
         if p.forceForZones ~= nil or p.forceForTiles ~= nil or p.forceForRooms ~= nil or p.forceForItems ~= nil then return 0 end
         return 100
