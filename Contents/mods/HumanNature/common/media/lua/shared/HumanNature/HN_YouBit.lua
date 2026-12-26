@@ -36,7 +36,6 @@ local Health = require "HumanNature/HN_Health"
 local Traits = require "HumanNature/HN_Traits"
 local Places = require "HumanNature/HN_Places"
 local Goals = require "HumanNature/HN_Goals"
-local Grey = require "HumanNature/HN_Grey"
 local Grudge = require "HumanNature/HN_Grudge"
 local Bond = require "HumanNature/HN_Bond"
 local Needs = require "HumanNature/HN_Needs"
@@ -104,12 +103,20 @@ function You.ours()
     return out
 end
 
+-- One who can't have it (s: how strongly): do they go? For the sake of the others, or yours, they put up
+-- with a lot.
+function You.leaves(o, s)
+    local best = 0
+    for _, r in ipairs(You.ours()) do if r.id ~= o.id then best = max(best, Bond.love(o, r.id)) end end
+    return s + You.sick() * 12 - max(best * 0.5, Bond.love(o, key()) * 0.7) + 6 > 0
+end
 -- What o makes of it, before they know as after: the same answer both times.
 local pre = {} -- for the session, half an hour of the game's
 local function view(o)
     local e, now = pre[o.id], Places.now()
     if e == nil or now - e.at > 30 or now < e.at then
         local v, s = Bitten.weigh(o, key(), You.sick(), nil)
+        if v == "gone" and Party.kin(o, key()) and not You.leaves(o, s) then v = "apart" end -- (nobody says they are going who can't)
         e = { v = v, s = s, at = now }
         pre[o.id] = e
     end
@@ -135,7 +142,7 @@ function You.learn(o, how)
         D.told[o.id].lied = true
     end
     D.lied[o.id] = nil
-    if how == "saw" or how == "tended" or how == "ill" then Missed.say(o, how == "ill" and "youbit.ill" or "youbit.saw") end
+    if how == "saw" or how == "tended" or how == "ill" then Missed.say(o, "youbit." .. how) end
     did(o, "learns", "knows that you are bitten (" .. how .. "): " .. w.v)
     Goals.news(o.id)
     return w.v
@@ -214,8 +221,9 @@ function You.hour(id)
         return
     end
     if sick >= 0.7 and not t.again then -- (it looks different now)
-        t.v, t.s = Bitten.weigh(o, k, sick, nil)
-        t.again, t.said = true, nil
+        t.again, pre[id] = true, nil
+        local w = view(o)
+        if w.v ~= t.v then t.v, t.s, t.turned, t.said = w.v, w.s, true, nil end
     end
     -- to those of yours beside them, far from you; near you they say it aloud (HN_Chat)
     if now - t.at >= 60 and not You.keeps(o, t) then
@@ -225,10 +233,10 @@ function You.hour(id)
     end
     -- they have told you, and it is time: only where you see and hear it
     if here and t.v == "gone" and t.said ~= nil and now >= max(t.said + You.LEAVE_AFTER, t.til or 0) then
-        local best = 0 -- (for the sake of the others, or yours, they put up with a lot)
-        for _, r in ipairs(You.ours()) do if r.id ~= id then best = max(best, Bond.love(o, r.id)) end end
-        local v = t.s + sick * 12 - max(best * 0.5, Bond.love(o, k) * 0.7) + 6
-        if Grey.over(o, HN.RT.walkState(id), "youbit.leave", v, 5, HN.now()) then You.go(o) end
+        if You.leaves(o, t.s) then return You.go(o) end
+        t.v = "apart" -- (something has come between: they say that, too)
+        Missed.say(o, "youbit.stays")
+        did(o, "stays", "meant to leave, and can't")
     end
 end
 
@@ -281,10 +289,13 @@ Thread.facts["youbit.stay"] = sees("stay")
 Thread.facts["youbit.apart"] = sees("apart")
 Thread.facts["youbit.gone"] = sees("gone")
 Thread.facts["youbit.over"] = sees("over")
+Thread.facts["youbit.ours"] = function(c) return Party.kin(c.rec, c.who) end
+Thread.facts["youbit.day"] = function(c) local t = mine(c) return t ~= nil and t.til ~= nil end -- (once)
+Thread.facts["youbit.turned"] = function(c) local t = mine(c) return t ~= nil and t.turned == true end
 Thread.facts["youbit.lied"] = function(c) local t = mine(c) return t ~= nil and t.lied == true end
 Thread.facts["youbit.brings"] = function(c) -- (you did not tell them: they come to you with it)
     local t = mine(c)
-    return t ~= nil and t.said == nil and (t.how ~= "told" or t.again == true) and Party.kin(c.rec, c.who) and c.min - t.at >= You.TELL_AFTER
+    return t ~= nil and t.said == nil and (t.how ~= "told" or t.turned == true) and Party.kin(c.rec, c.who) and c.min - t.at >= You.TELL_AFTER
 end
 Thread.facts["youbit.helps"] = function(c)
     local v = You.of() ~= nil and You.view(c.rec) or nil

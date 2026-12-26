@@ -6,7 +6,7 @@
 -- Missed test (missed): somebody of yours whose friend is a day and a half late comes over to you by
 --   themselves and asks about them.
 --   PASS: they come and ask. FAIL: they do not, or for something else.
--- Face test (face): somebody dies a few tiles off; another, who was close to them and did not know, is
+-- Face test (faceBody; "face" is a word of the self-running tests): somebody dies a few tiles off; another, who was close to them and did not know, is
 --   beside you. PASS: they go over, say a word, know from then on, and mourn. FAIL: which was not so.
 -- Bitten test (bitten): one of two of yours is bitten. PASS: they come and tell you, and the other, who
 --   is fond of them, goes over and sits with them. FAIL: which was not so.
@@ -95,6 +95,13 @@ local function begin(player, kind, name, offs)
     return c
 end
 MT.begin = begin
+-- (nobody walks up to somebody they can't see)
+local function unseen(player, name)
+    player = player or getSpecificPlayer(0)
+    if player == nil or player:isInvisible() ~= true then return false end
+    RT.say(player, name .. " NOT RUN: turn Invisible off first")
+    return true
+end
 
 ---------------------------------------------------------------------------
 -- The game's own calls
@@ -187,6 +194,7 @@ local function missedStep()
     RT.after(0.25, missedStep)
 end
 function MT.missed(player)
+    if unseen(player, "Missed test") then return end
     local c = begin(player, "missed", "Missed test", { 6 })
     if c == nil then return end
     local a, key, now = c.l[1], Grudge.key(c.player), HN.Places.now()
@@ -284,6 +292,7 @@ local function bittenStep()
     RT.after(0.25, bittenStep)
 end
 function MT.bitten(player)
+    if unseen(player, "Bitten test") then return end
     if HN.Health.infectChance({ id = "probe" }, "bi") <= 0 then return RT.say(player, "Bitten test NOT RUN: this world has no infection") end
     local c = begin(player, "bitten", "Bitten test", { 5, 8 })
     if c == nil then return end
@@ -511,7 +520,7 @@ if Win.ACTIONS.matterSelf == nil then
         { tab = "People who matter", head = "Late, dead, bitten, turned, and the news: stand in the open, by day" },
         { "Matter self-test: the game's own calls", "matterSelf", sp = true },
         { "Missed test: somebody asks you about a friend who is late", "missed", sp = true },
-        { "Face test: somebody comes upon a friend's body", "face", sp = true },
+        { "Face test: somebody comes upon a friend's body", "faceBody", sp = true },
         { "Bitten test: one tells you, another sits with them", "bitten", sp = true },
         { "You-bitten test: what yours make of a bite of your own", "youbit", sp = true },
         { "Turned test: a friend gets up again (Invisible on)", "turned", sp = true },
@@ -523,7 +532,7 @@ if Win.ACTIONS.matterSelf == nil then
         youbit = function(_, p) MT.youbit(p) return "You-bitten test: stand still; the answer shows over your head in about a minute" end,
         news = function(_, p) MT.news(p) return "News test: stand still; the answer shows over your head in a few seconds" end,
         turned = function(_, p) MT.turned(p) return "Turned test: stand back; the answer shows over your head in under a minute" end,
-        face = function(_, p) MT.face(p) return "Face test: stand still; the answer shows over your head in under a minute" end,
+        faceBody = function(_, p) MT.face(p) return "Face test: stand still; the answer shows over your head in under a minute" end,
     })
 end
 

@@ -45,7 +45,7 @@ Where.JUST, Where.LONG = 700, 2200 -- tiles from the middle: "just north of", "a
 Where.SQ = 128
 Where.KEEP = 400
 Where.DULL = { house = true, building = true, office = true, store = true, warehouse = true, garage = true } -- says little: named with what is next to it
-Where.NOT = { "Railroad", "Railway", "Branch Line", "Park" } -- on the map, but no street
+Where.NOT = { "Railroad", "Branch Line", " Park$" } -- on the map, but no street (Park Ave is one)
 Where.ZONES = { FarmLand = "field", Farm = "field", TrailerPark = "trailers" }
 Where.streets = 0
 
@@ -59,7 +59,7 @@ local cells, spots, spotN = {}, {}, 0
 -- "Dixie Highway (Route 31W)" is "Dixie Highway" to those who live there; nil: no street.
 function Where.clean(name)
     if name == nil then return nil end
-    for _, no in ipairs(Where.NOT) do if string.find(name, no, 1, true) ~= nil then return nil end end
+    for _, no in ipairs(Where.NOT) do if string.find(name, no) ~= nil then return nil end end
     name = string.gsub(name, "%s*%(.*$", "")
     if name == "" then return nil end
     return name
@@ -201,7 +201,7 @@ local function spot(x, y)
     local ground, built = HN.tryOnce("where.ground", function() return { Where.ground(x, y) } end), nil
     ground, built = ground ~= nil and ground[1] or nil, ground ~= nil and ground[2] or false
     local street, d, other = Where.street(x, y)
-    local what, by = nil, nil
+    local what, by, named = nil, nil, street ~= nil
     if def ~= nil then
         local kind = Where.kind(def)
         what = getText("IGUI_HNT_found_" .. kind)
@@ -213,7 +213,7 @@ local function spot(x, y)
     if street ~= nil then what = T(d <= Where.ON and "on" or "off", what, street) end
     local how, name, way = town(x, y, built)
     if how == "side" and by ~= nil and street ~= nil then how = "in" end -- (enough to find it)
-    return T(how, what, name, way)
+    return T(how .. (how ~= "in" and not named and "0" or ""), what, name, way) -- (nothing before it but the thing itself: no comma)
 end
 function Where.spot(x, y)
     local k = floor(x) .. "," .. floor(y)

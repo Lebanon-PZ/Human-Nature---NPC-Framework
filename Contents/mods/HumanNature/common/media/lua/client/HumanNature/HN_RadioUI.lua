@@ -147,10 +147,21 @@ Air.toYou = function(m)
     end
     return toYou(m)
 end
+-- Those of yours near you go to the channel your set is on: not to every one the needle passes.
+local share = Air.share
+Air.share = function() if RU.scanning then return end return share() end
+-- The scan is broken off: back to the channel it set out from (stay: here is where you want to be).
+function RU.stop(stay)
+    if not RU.scanning then return end
+    RU.scanning = false
+    local d = RU.setOut
+    if d ~= nil and not stay then HN.tryOnce("radioui.back", function() d:setChannelRaw(RU.from) end) end
+    RU.setOut = nil
+end
 -- The set really is on the channel the needle shows, so what you miss meanwhile you miss.
 function RU.step(now)
     local s = RU.state()
-    if s.d == nil or s.why ~= nil then RU.scanning = false return end
+    if s.d == nil or s.why ~= nil or s.d ~= RU.setOut then return RU.stop() end
     local lo, hi = math.max(RU.FROM, s.d:getMinChannelRange()), math.min(RU.TO, s.d:getMaxChannelRange())
     local ch = (RU.needle or s.d:getChannel()) + RU.STEP
     if ch > hi or ch < lo then ch = math.ceil(lo / RU.STEP) * RU.STEP end
@@ -395,7 +406,7 @@ function Win:watch()
     local p = you()
     if p == nil or p:isDead() then return RU.close() end
     local s = RU.state()
-    if RU.scanning and s.why ~= nil then RU.scanning = false end
+    if RU.scanning and s.why ~= nil then RU.stop() end
     if sum(s, s.d ~= nil and s.d:getChannel() or nil) ~= self.sum then self:fill() end
 end
 function Win:prerender()
@@ -434,7 +445,7 @@ end
 function Win:pick(i)
     local o = self.offers[i]
     if o == nil then return end
-    RU.scanning = false
+    RU.stop()
     if o.act == "help" then RU.help()
     else HN.tryOnce("radioui.say", Air.say, o) end
     self.sel = nil
@@ -443,8 +454,11 @@ end
 function RU.scan()
     local s = RU.state()
     if s.d == nil or s.why ~= nil then return end
-    RU.scanning = not RU.scanning
-    RU.needle, RU.scanAt = s.d:getChannel(), HN.now() + RU.SCAN_MS
+    if RU.scanning then RU.stop()
+    else
+        RU.scanning, RU.setOut, RU.from = true, s.d, s.d:getChannel()
+        RU.needle, RU.scanAt = RU.from, HN.now() + RU.SCAN_MS
+    end
     if RU.win ~= nil then RU.win:fill() end
 end
 function Win:does(what, i)
@@ -592,7 +606,8 @@ function RU.show()
 end
 function RU.close()
     if not RU.open then return end
-    RU.open, RU.scanning = false, false
+    RU.open = false
+    RU.stop()
     local w = RU.win
     if w == nil then return end
     HN.tryOnce("radioui.away", function()

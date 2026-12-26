@@ -39,7 +39,7 @@ end
 HouseDef = nil
 ArrayList = { new = function() local t = {} local l = jlist(t) rawset(l, "add", function(_, v) t[#t + 1] = v end) return l end }
 -- (the map window's street editor: a few streets as they lie at West Point, and one through the fields)
-STREETS = { { "Oak St", 10977, 6751, 11609, 6751 }, { "10th St", 11262, 6717, 11262, 6896 }, { "Goggins St (Old Rd)", 11238, 6848, 11396, 6848 }, { "Southern Railroad (Muldraugh - Fort Knox)", 11300, 6000, 11300, 7000 }, { "KY-79", 11600, 3500, 11600, 6300 } }
+STREETS = { { "Oak St", 10977, 6751, 11609, 6751 }, { "10th St", 11262, 6717, 11262, 6896 }, { "Goggins St (Old Rd)", 11238, 6848, 11396, 6848 }, { "Southern Railroad (Muldraugh - Fort Knox)", 11300, 6000, 11300, 7000 }, { "KY-79", 11600, 3500, 11600, 6300 }, { "Park Ave", 13000, 2000, 13400, 2000 }, { "River Front Park", 13000, 2100, 13400, 2100 } }
 fileExists = function(f) return f == "media/maps/Muldraugh, KY/streets.xml" end
 getLotDirectories = function() return jlist({ "Somewhere, KY", "Muldraugh, KY" }) end
 UIWorldMap = { new = function()
@@ -95,7 +95,7 @@ local function pass(s) for _ = 1, s do nowMs = nowMs + 1000 HN.tick(getTimestamp
 ---------------------------------------------------------------------------
 do
     local Where = HN.Where
-    H.expect(Where.streets == 4 and OPENED == nil, "the streets are read as the game starts, the railroad is none, and the map is let go (" .. Where.streets .. ")")
+    H.expect(Where.streets == 5 and OPENED == nil, "the streets are read as the game starts, the railroad is none, and the map is let go (" .. Where.streets .. ")")
     local function house(x, y, ...)
         local rooms = {}
         for i, n in ipairs({ ... }) do rooms[i] = H.java("RoomDef", { getName = function() return n end }) end
@@ -131,6 +131,7 @@ do
     is(11405, 6765, "a pharmacy on Oak St, west side of West Point", "a pharmacy is a pharmacy, no longer a clinic or a place")
     ABOUT = { house(8100, 11600, "bedroom") }
     is(8105, 11605, "a house in Rosewood", "a map without street names there: as good as before")
+    is(13200, 2010, "a spot on Park Ave in Louisville", "Park Ave is a street; the park by the river is none")
     -- kept: the second time nothing is asked of the map
     local asked, own = 0, Where.kind
     Where.kind = function(d) asked = asked + 1 return own(d) end
@@ -152,7 +153,7 @@ do
     UIWorldMap = nil
     Where.start()
     ABOUT = { house(11400, 6760, "bedroom") }
-    is(11405, 6765, "a house, west side of West Point", "no street names to be had")
+    is(11405, 6765, "a house on the west side of West Point", "no street names to be had")
     UIWorldMap = ui
     Where.start()
     ABOUT, AT = nil, nil
@@ -232,7 +233,7 @@ do
     A.speak(near, "air.call")
     H.expect(#got == 1, "on another channel you hear nothing")
     set.ch = 88000
-    H.expect(A.spot(8159, 11661) == "a spot in Rosewood" and A.spot(8159, 10900) == "a spot, north of Rosewood", "where, in words: " .. A.spot(8159, 10900))
+    H.expect(A.spot(8159, 11661) == "a spot in Rosewood" and A.spot(8159, 10900) == "a spot north of Rosewood", "where, in words: " .. A.spot(8159, 10900))
     clear()
 end
 
@@ -903,8 +904,41 @@ do
     H.expect(ds.ch == 90200 and #A.log == n0, "turned past it by hand: no word that somebody was there")
     w:onMouseWheel(1) w:does("scan") wait(400)
     H.expect(#A.log == n0, "nor by turning next to it and scanning, before its moment is over")
+    -- broken off: back where you were; and your own do not follow the needle about
+    local from = RU.from
+    RU.hot = {}
+    local shared, meet = 0, HN.Radio.meetYours
+    HN.Radio.meetYours = function() shared = shared + 1 end
+    local own9 = A.yourSet
+    local asked9 = 0
+    A.yourSet = function() asked9 = asked9 + 1 return own9() end
+    local yours9 = HN.Radio.yours
+    HN.Radio.yours = function() return true end
+    RT.bodies[ann.id] = RT.bodies[ann.id] or H.java("IsoZombie", {})
+    asked9 = 0
+    A.share()
+    H.expect(asked9 == 0, "while it scans, nobody follows your set")
+    wait(1000)
+    H.expect(ds.ch ~= from, "(on its way)")
+    w:does("scan")
+    H.expect(not RU.scanning and ds.ch == from, "stopped by you: back on the channel you had (" .. ds.ch .. ")")
+    asked9 = 0
+    A.share()
+    H.expect(asked9 == 1, "and they are with you on that one")
+    RT.bodies[ann.id] = nil
+    A.yourSet, HN.Radio.yours, HN.Radio.meetYours = own9, yours9, meet
+    w:does("scan") wait(1000) RU.close()
+    H.expect(ds.ch == from, "the window shut: the same")
+    RU.show() w = RU.win
+    w:does("scan") wait(1000)
+    local held = hand
+    hand = nil bag[1] = nil
+    wait(1000)
+    H.expect(not RU.scanning and ds.ch == from, "put away: the same")
+    hand = held bag[1] = held
+    w:fill() w:does("scan") wait(1000)
     w:onJoypadDirRight()
-    H.expect(not RU.scanning, "turning it stops the scan")
+    H.expect(not RU.scanning and ds.ch == from + 600, "turning it stops the scan, from where it was (" .. ds.ch .. ")")
     -- the whole dial
     RU.hot = {}
     A.speak(ann, "air.call", nil, { ch = 88000 })
@@ -1003,7 +1037,7 @@ do
     HN.TestWindow = { ROWS = {}, ACTIONS = {} }
     package.loaded["HumanNature/HN_TestWindow"] = true
     local XT = require "HumanNature/HN_RadioTest"
-    H.expect(#HN.TestWindow.ROWS == 7 and HN.TestWindow.ACTIONS.radio ~= nil, "a page of its own in the test window")
+    H.expect(#HN.TestWindow.ROWS == 8 and HN.TestWindow.ACTIONS.radio ~= nil, "a page of its own in the test window")
     local answers, later = {}, {}
     RT.say = function(_, t) answers[#answers + 1] = t end
     RT.after = function(s, fn) later[#later + 1] = fn end
@@ -1039,6 +1073,29 @@ do
         end
         return tostring(answers[#answers])
     end
+    local function scan() -- (drawn ten times a second)
+        answers, later = {}, {}
+        XT.scan(player)
+        for _ = 1, 600 do
+            if #later == 0 then break end
+            nowMs = nowMs + 100
+            HN.tick(getTimestampMs(), 1, false)
+            if HN.RadioUI.open then HN.RadioUI.win:prerender() end
+            local l = later later = {}
+            for i = 1, #l do l[i]() end
+        end
+        return tostring(answers[#answers])
+    end
+    local ts = scan()
+    H.expect(string.find(ts, "SCAN TEST PASS", 1, true) ~= nil, "the Scan test, played: " .. ts)
+    HN.RadioUI.SCAN_MS = 70
+    ts = scan()
+    H.expect(string.find(ts, "SCAN TEST FAIL", 1, true) ~= nil, "as fast as it was: " .. ts)
+    HN.RadioUI.SCAN_MS = 500
+    HN.RadioUI.stop, HN.RadioUI.stop9 = function() HN.RadioUI.scanning = false end, HN.RadioUI.stop
+    ts = scan()
+    H.expect(string.find(ts, "broken off", 1, true) ~= nil, "it does not go back: " .. ts)
+    HN.RadioUI.stop = HN.RadioUI.stop9
     local t = play(XT.radio)
     H.expect(string.find(t, "RADIO TEST PASS", 1, true) ~= nil, "the Radio test, played: " .. t)
     H.expect(S.count() == 0 and hand == nil and not RU.open and RT.talkTesting == nil, "and it cleans up after itself")

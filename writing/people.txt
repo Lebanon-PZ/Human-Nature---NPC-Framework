@@ -612,7 +612,7 @@ words reapart
   sweet  I'm so sorry. I'm just going to stand over here.
   sweet  Oh God. I want to hug you, and I don't dare.
 
-words rego
+words regone
   rough  Then what are you doing here? There's the door.
   rough  You can't be in here. You know you can't.
   plain  Then you know you can't stay.
@@ -652,7 +652,7 @@ words taleapart
   sweet  Oh God. I sat right next to them.
   sweet  I'm not going near them. Is that terrible?
 
-words talego
+words talegone
   rough  Then why the hell are they still here?
   rough  They're out. Today. Or I am.
   plain  Then they have to leave. Before tonight.
@@ -720,29 +720,33 @@ family youbit
 
 # You have been bitten (HN_YouBit). They say "you"; nobody says the word "infected" if they can help it.
 
-# You tell them.
+# You tell them. (strangers feel for you, and that is all: nobody swears anything to somebody they don't know)
 thread tell
   ask   I've been bitten.
   when  you.bitten and not youbit.knows
   press 20
-  press 30 if together or housemate
+  press 30 if youbit.ours
   again always
   step start
     do   youbit told
+    they strangefar if not youbit.ours and youbit.gone or not youbit.ours and youbit.apart
+    they strangekind if not youbit.ours
     they heardstay if youbit.stay
     they heardapart if youbit.apart
     they heardgone if youbit.gone
     they heardover
-    pick what : What would you do, in my place?
-    pick up : When it's over, don't let me get up again.
-    pick quiet : Keep it to yourself. Please.
-    pick others if together or housemate do kind : Look after the others for me.
+    pick go if youbit.ours and youbit.gone do youbit go : Then go. I won't hold it against you.
+    pick day if youbit.ours and youbit.gone and not youbit.day do youbit day : Give me one more day.
+    pick what if youbit.ours : What would you do, in my place?
+    pick up if youbit.ours and not youbit.gone : When it's over, don't let me get up again.
+    pick quiet if youbit.ours : Keep it to yourself. Please.
+    pick others if youbit.ours and not youbit.gone do kind : Look after the others for me.
   step what
     they whatstay if youbit.stay
     they whatapart if youbit.apart
     they whatgone if youbit.gone
     they whatover
-    pick up : When it's over, don't let me get up again.
+    pick up if not youbit.gone : When it's over, don't let me get up again.
     pick quiet : Keep it to yourself. Please.
   step up
     do   youbit yes
@@ -754,8 +758,13 @@ thread tell
     they quietno
   step others
     they others
+  step go
+    they go
+    quiet
+  step day
+    they day
 
-# They know, and not from you: they come to you with it.
+# They know, and not from you, or they think otherwise of it now: they come to you with it.
 thread brings
   raise youbit.brings
   press 60
@@ -763,16 +772,33 @@ thread brings
   step start
     do   youbit said
     they caught if youbit.lied
+    they turnstay if youbit.turned and youbit.stay
+    they turnapart if youbit.turned and youbit.apart
+    they turngone if youbit.turned and youbit.gone
+    they turnover if youbit.turned
+    they knowstay if youbit.stay
+    they knowapart if youbit.apart
+    they knowgone if youbit.gone
+    they knowover
+    pick sorry if youbit.lied do kind : I should have told you. I'm sorry.
+    pick now if youbit.lied : So what happens now?
+    pick go if youbit.gone and not youbit.lied do youbit go : Then go. I won't hold it against you.
+    pick day if youbit.gone and not youbit.lied and not youbit.day do youbit day : Give me one more day.
+    pick up if not youbit.gone and not youbit.lied and not youbit.promised : When it's over, don't let me get up again.
+    pick quiet if not youbit.gone and not youbit.lied and not youbit.kept : Who else knows? Keep it to yourself.
+    pick fine if not youbit.gone and not youbit.lied : I'm not dead yet.
+  step sorry
+    they sorry
+    pick now : So what happens now?
+  step now
     they knowstay if youbit.stay
     they knowapart if youbit.apart
     they knowgone if youbit.gone
     they knowover
     pick go if youbit.gone do youbit go : Then go. I won't hold it against you.
-    pick day if youbit.gone do youbit day : Give me one more day.
+    pick day if youbit.gone and not youbit.day do youbit day : Give me one more day.
     pick up if not youbit.gone and not youbit.promised : When it's over, don't let me get up again.
-    pick quiet if not youbit.gone and not youbit.kept : Who else knows? Keep it to yourself.
-    pick sorry if youbit.lied do kind : I should have told you. I'm sorry.
-    pick fine : I'm not dead yet.
+    pick quiet if not youbit.gone and not youbit.kept : Keep it to yourself. Please.
   step go
     they go
     quiet
@@ -786,25 +812,33 @@ thread brings
     do   youbit keep
     they quietyes if youbit.quiet
     they quietno
-  step sorry
-    they sorry
   step fine
     they fine
 
 # Later, with one who knows.
 thread later
   ask   About that bite of mine.
-  when  youbit.knows
+  when  youbit.knows and youbit.ours
   press 12
   again 12 hours
   step start
+    they about
+    pick what : What would you do, in my place?
+    pick go if youbit.gone do youbit go : Go, if you have to. I won't hold it against you.
+    pick day if youbit.gone and not youbit.day do youbit day : Give me one more day.
+    pick up if not youbit.gone and not youbit.promised : When it's over, don't let me get up again.
+    pick others if not youbit.gone do kind : Look after the others for me.
+    pick fine if not youbit.gone : I'm not dead yet.
+  step what
     they whatstay if youbit.stay
     they whatapart if youbit.apart
     they whatgone if youbit.gone
     they whatover
-    pick up if not youbit.promised : When it's over, don't let me get up again.
-    pick others if together or housemate do kind : Look after the others for me.
-    pick fine : I'm not dead yet.
+  step go
+    they go
+    quiet
+  step day
+    they day
   step up
     do   youbit yes
     they upyes if youbit.helps
@@ -813,6 +847,81 @@ thread later
     they others
   step fine
     they fine
+
+words about
+  rough  Yeah. That. What about it?
+  rough  Go on. I'm not squeamish.
+  plain  All right. What do you want to say about it?
+  plain  I've been thinking about it, too. Go on.
+  sweet  Of course. Does it hurt very much?
+  sweet  We can talk about it. As long as you like.
+
+words strangekind
+  rough  Rotten luck. I mean it.
+  rough  Hell. You seem all right, too. That's a damn shame.
+  plain  I'm sorry. I don't know you, but nobody deserves that.
+  plain  Then I hope you've got people. Go and be with them.
+  sweet  Oh, you poor thing. I'm so sorry. Have you got anybody?
+  sweet  I'll think of you. I know that's not much.
+
+words strangefar
+  rough  Then keep walking. That way. Not this way.
+  rough  And you come up to me with that? Back off.
+  plain  Then I have to ask you to keep away from me.
+  plain  Thank you for the warning. Please don't come closer.
+  sweet  Oh God. Please, please don't come any closer.
+  sweet  I'm sorry for you. I really am. But please go away.
+
+# You had told them, and by now they see it another way.
+words turnstay
+  rough  I've been a jackass about that bite. I'm staying put.
+  rough  Forget what I said before. You're not doing this alone.
+  plain  I've thought about it. I was wrong. I'm staying with you.
+  plain  I see how sick you are. I'd rather be here than not.
+  sweet  I was scared before. I still am. But I'm staying with you.
+  sweet  I don't want to keep away from you. Not now.
+
+words turnapart
+  rough  You look bad. I'm going to back off some. You get why.
+  rough  It's moving fast, that thing. I'm keeping my distance now.
+  plain  You're getting worse. I'll have to keep further away.
+  plain  I'm sorry. I didn't think it would frighten me this much.
+  sweet  I tried to be brave about it. Now I need some room. I'm sorry.
+  sweet  You look so ill. I'm going to stay a little further off.
+
+words turngone
+  rough  I thought I could stick it out. I can't. I'm leaving.
+  rough  You're close now. I won't be here when it happens.
+  plain  I said one thing, and now it's another. I can't stay.
+  plain  It's getting close. I have to go before it does.
+  sweet  I wanted to stay until the end. I can't. I'm so sorry.
+  sweet  I can't bear to look at it any more. I have to leave.
+
+words turnover
+  rough  It won't be long now. I'll be ready. You should know that.
+  rough  I've made up my mind. When you go, I'll make it stick.
+  plain  You're getting worse. I'll be the one who sees to it.
+  plain  I've thought it through. I won't let you turn.
+  sweet  It's close now, isn't it? I'll make sure you can rest.
+  sweet  I didn't want to think about it. But I'll do it for you.
+
+# They meant to go, and find that they can't.
+words stays
+  rough  I had my bag packed. Then I looked at you lot. Damn it.
+  rough  All right. I'm not going. Don't make a speech.
+  plain  I meant to leave. I can't do it. I'll keep to myself.
+  plain  I'm staying after all. Not close. But I'm staying.
+  sweet  I got as far as the door. I couldn't. I'm still here.
+  sweet  I can't leave them. I can't leave you, either.
+
+# They have seen to the wound.
+words tended
+  rough  This isn't a cut. I can count the teeth.
+  rough  Don't tell me what this is. I've got eyes.
+  plain  I've cleaned it. It's a bite. You know that, don't you?
+  plain  That's a bite. I'm sorry. I did what I could.
+  sweet  Oh, honey. These are teeth marks.
+  sweet  I've made it as neat as I could. But it's a bite.
 
 # Over their heads, there and then.
 words saw
