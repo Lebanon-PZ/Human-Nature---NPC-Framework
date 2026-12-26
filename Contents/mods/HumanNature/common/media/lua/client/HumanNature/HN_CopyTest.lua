@@ -174,6 +174,7 @@ local function step()
         for id, q in pairs(Ghost.all()) do if not c.before[id] then left = left + 1 last = q.e .. " " .. q.f .. " " .. (q.x - c.x) .. "," .. (q.y - c.y) .. "," .. q.z .. " " .. tostring(Work.why[id]) end end
         if left < c.plans / 2 and not c.pic then c.pic = true shot("copy6") end
         for _, id in ipairs(c.made) do for _, k in ipairs({ "hunger", "thirst", "fatigue" }) do HN.Needs.set(Store.get(id), k, 0) end end -- (nobody walks off to look for water)
+        for _, id in ipairs(c.made) do local r = Store.get(id) r.gNo = r.gNo or {} r.gNo.stock = HN.Places.now() + 100000 end
         if left > 0 then
             if now - c.at > CT.MOST_S * 1000 then
                 local who = {}

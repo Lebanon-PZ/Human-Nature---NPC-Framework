@@ -226,8 +226,8 @@ function Copy.go(j, many)
     return true
 end
 
--- How somebody puts it up: floor by floor; the ground, the walls, the stairs, the doors, the rest.
-local STAGE = { floor = 1, wall = 2, fence = 2, stairs = 3, door = 4, box = 5, other = 5, board = 6 }
+-- How somebody puts it up: floor by floor; the ground, the walls, the stairs and the doors, the rest.
+local STAGE = { floor = 1, wall = 2, fence = 2, stairs = 3, door = 3, box = 5, other = 5, board = 6 }
 function Copy.stage(s, thing)
     local k = STAGE[thing.kind] or 5
     if thing.kind == "door" and not thing.leaf then k = 2 end
