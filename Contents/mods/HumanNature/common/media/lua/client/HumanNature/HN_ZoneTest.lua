@@ -1,4 +1,4 @@
--- HN_ZoneTest.lua (v0.3.32): the one-press test of what is marked in a base (test window, Routes page;
+-- HN_ZoneTest.lua (v0.3.32): the one-press test of what is marked in a base (test window, Base page;
 -- HN_Zone, HN_Base, HN_BaseMode). Debug tool: a player never runs this. In a town, near a house, by day.
 --
 -- Zones test. The nearest house is your base, with a yard; three people live there with you. Five crates are

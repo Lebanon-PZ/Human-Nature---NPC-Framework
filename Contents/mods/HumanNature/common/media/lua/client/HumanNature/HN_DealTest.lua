@@ -1,5 +1,5 @@
 -- HN_DealTest.lua (v0.3.40): the one-press test of trading with another group out of your base (test window,
--- Routes page; HN_Deal, HN_BaseTrade). Debug tool: a player never runs this. In a town, near a house.
+-- Base page; HN_Deal, HN_BaseTrade). Debug tool: a player never runs this. In a town, near a house.
 --
 -- Trade test. The nearest house is your base; two people live there with you. A crate is the trade stall, with
 -- cans in it, another the drop box. A made-up group of two lives 250 tiles off (on paper) and has bandages.

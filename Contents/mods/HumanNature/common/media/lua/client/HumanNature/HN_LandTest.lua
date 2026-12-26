@@ -1,5 +1,5 @@
 -- HN_LandTest.lua (land-and-graves-plan.md): one-press tests for clearing the land and burying the
--- dead (test window, Routes page). Debug tool: a player never runs this. By day, stand in a house with
+-- dead (test window, Base page). Debug tool: a player never runs this. By day, stand in a house with
 -- grass round it; God mode and Invisible on.
 --
 -- Clearing test: two people with bats live in this house; three zombies are put out on the land. PASS: they

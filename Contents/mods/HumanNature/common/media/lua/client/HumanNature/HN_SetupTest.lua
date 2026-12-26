@@ -1,4 +1,4 @@
--- HN_SetupTest.lua (v0.3.42): the one-press test of a base set up in one press (test window, Routes page;
+-- HN_SetupTest.lua (v0.3.42): the one-press test of a base set up in one press (test window, Base page;
 -- HN_Setup). Debug tool: a player never runs this. In a town, best near a house with a kitchen and beds.
 --
 -- Set-up test. The nearest house becomes your base, by the tile a player presses.

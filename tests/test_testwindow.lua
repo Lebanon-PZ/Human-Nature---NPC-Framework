@@ -265,7 +265,7 @@ do
             H.expect(type(row.tab) == "string" and #row.tab > 0 and #row.tab <= 10, "page '" .. row.head .. "' has a short tab name")
         end
     end
-    H.expect(#w.tabButtons == nTabs and nTabs == 14, "one tab per page, 14 pages (" .. #w.tabButtons .. ")")
+    H.expect(#w.tabButtons == nTabs and nTabs == 15, "one tab per page, 15 pages (" .. #w.tabButtons .. ")")
     local function shown()
         local n, tabs = 0, {}
         for _, b in pairs(w.buttons) do if b:getIsVisible() then n = n + 1; tabs[b.tab] = true end end

@@ -1,4 +1,4 @@
--- HN_BaseTest.lua (v0.3.10): the one-press test of a base of your own (test window, Routes page;
+-- HN_BaseTest.lua (v0.3.10): the one-press test of a base of your own (test window, Base page;
 -- HN_Base, HN_BaseMode). Debug tool: a player never runs this. In a town, near a house.
 --
 -- Base test. You are put into the nearest house. It is made your base, the base mode is opened, the

@@ -1,4 +1,4 @@
--- HN_SettleTest.lua (v0.3.11): the one-press test of other people's homes (test window, Routes page;
+-- HN_SettleTest.lua (v0.3.11): the one-press test of other people's homes (test window, Base page;
 -- HN_Settle). Debug tool: a player never runs this. Near a house.
 --
 -- Homes test. Three people who are nothing to you have lived in the nearest house for three weeks;
