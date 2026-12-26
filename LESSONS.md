@@ -8324,3 +8324,86 @@ The same reader found that somebody 1.4 tiles from a door stood there for nine s
 **Breaking it on purpose.** 47 small breaks were made in the new code, one at a time (a seat at the wheel allowed, getting out of a rolling car, a body never moved along, in through a wall, and so on). The checks caught all but four the first time, and each of the four got a check of its own.
 
 **Try it.** In `HN_Ride.lua`, set `Ride.SLOW` to 30 and see them jump out of a car that still rolls.
+
+## The land and graves 1. Use the fight you already have
+
+**What we built.** People who live somewhere go out by day and kill the zombies they have seen round their home. One goes if one is enough, more if it takes more, nobody if there are too many.
+
+**The idea: hand it over.** Fighting is the hardest thing in this mod: reach, breath, fear, backing off, the way out. We did not write any of it again. A friend who comes to help you is given a zombie in one line, and now so is somebody on a round:
+
+```lua
+st.part = { k = "mates", z = z, seen = now, at = now, cull = true }
+```
+
+From there the old code takes over. All that is new is who goes, for which one, and when they stop.
+
+**What to look out for.** While they fight, their goal is paused, so nothing in the goal runs. Whoever counts the kills has to stand outside it: `Cull.step`, once a second.
+
+**Try it.** In `HN_Cull.lua` set `Cull.SPARE = 3`: they go out for far too many.
+
+## The land and graves 2. A job somebody else can finish
+
+**What we built.** Those who were close to somebody bury them: dig a real grave, drag the body there, lay the things beside it, fill it in, and say a few words.
+
+**The idea: write on the job, not on the worker.** Digging, carrying and filling take a while, and something always comes between: a zombie, the night, hunger. So how far it has got is not kept with the person but with the dead:
+
+```lua
+e.g      -- the grave dug for them
+e.inn    -- they lie in it
+e.full   -- it is filled in
+```
+
+Each second the same questions are asked from the top: is there a grave? Is the body in it? Is it full? Whoever comes next, tomorrow or after a save, goes on at the right place without knowing who began.
+
+**Try it.** In `HN_Bury.lua` set `Bury.FAR = 7`: the graves come very close to the house.
+
+## The land and graves 3. A stand-in that was too kind
+
+**What happened.** All my checks on burying were green, and a reader proved that a body dragged ten steps would have lain in ten places after a save.
+
+**Why.** A corpse in the game remembers two squares: where it is now, and whose list it is on. Moving it changed only the first. So each step put it on one more list and never took it off the last one:
+
+```lua
+dead:setCurrent(sq)
+dead:setSquare(sq)   -- this line was missing
+```
+
+My stand-in corpse for the desk checks had only ONE square. It was simpler than the real thing exactly where the real thing bites, so it could not fail. Now it has both, and with the line taken out the check fails.
+
+**Keep this one.** When you make a stand-in for something in the game, look up how the game does it first. A stand-in made from what you think happens only checks what you think.
+
+**The body dump on the main branch moves bodies the same way** and needs the same line.
+
+## The land and graves 4. Look first, then look again
+
+**What we built.** They pile the dead zombies up, somebody stands by with water, and only then is the pile lit. The watch puts out what catches beside it.
+
+**The idea: a check gets old.** Whether the place is safe is asked when it is chosen. But carrying bodies there takes hours, and in the meantime you may have parked a car there. So the same question is asked again in the very second before it is lit:
+
+```lua
+local sqs, why = Pyre.ready(rec, p)
+if sqs == nil then return over("does not light the pile: " .. why, 360) end
+```
+
+The same for the watch (still there? still has water?) and for anybody who stands too near. Asking costs little. A fire that should not have been lit costs a house.
+
+**The other half.** Anything that can go on without you needs an end of its own. A fire of theirs goes out when you are too far off to see it, when it has burnt too long, and it is looked after again when you load a save. None of these happen on a good day. They are there for the others.
+
+**Try it.** In `HN_Pyre.lua` set `Pyre.CLEAR = 8`: round most houses they find no place any more, and nothing is burnt.
+
+**What went wrong.** My first version called every natural floor safe. A reader looked at the game's own list of tiles and found that only grass and sand slow a fire. Dirt takes nothing from it, so on a dirt yard the fire would have run to the house. Now the number in the tile's name is asked:
+
+```lua
+if n ~= nil then return n < 64 and HN.mod(n, 16) < 8 end -- grass and sand; not dirt, not clay
+```
+
+One name can cover things that behave differently. Look at the whole list before you trust the name.
+
+**What only the game could show.** On the desk all was green, but in the game nobody lit the pile, five times over, each time for another reason. Guessing got me nowhere. So I gave the question a name and had everybody answer it out loud:
+
+```lua
+if Pyre.petrol(rec) == nil then return "no petrol" end
+if not inReach(p) then return "you are too far off" end
+```
+
+A test that says only "no" leaves you guessing. One that says WHY is half the repair.
