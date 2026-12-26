@@ -1,0 +1,1208 @@
+# Between your people and another group (groups-near-plan.md, stage 1).
+# HN_Visit brings them to your door; HN_Parley is what the facts and effects mean.
+# After a change, run:   lua5.1 tools/talk.lua
+
+family groups
+
+# --- They come to you ---
+
+thread ask
+  ask   What did you come for?
+  when  envoy.ask
+  raise envoy.ask
+  press 90
+  again always
+  step start
+    do   envoy said
+    they askdone if envoy.answered
+    they askwater if envoy.water
+    they askcare if envoy.care
+    they askfood
+    pick give if you.have.asked and not envoy.answered do envoy give : Here. Take this.
+    pick lend if you.have.asked and not envoy.answered do envoy lend : I can lend you some. Bring it back.
+    pick none if not envoy.answered do envoy none : We have none to spare.
+    pick no if not envoy.answered do envoy no : No. Go ask somebody else.
+  step give
+    they askthanks
+    leave
+  step lend
+    they asklent
+    leave
+  step none
+    they askoh
+    leave
+  step no
+    they askno
+    leave
+
+thread trade
+  ask   What have you got with you?
+  when  envoy.trade
+  raise envoy.trade
+  press 90
+  again always
+  step start
+    do   envoy said
+    they tradedone if envoy.answered
+    they tradewater if envoy.wants.water
+    they tradecare if envoy.wants.care
+    they tradefood
+    pick look if in.reach and not envoy.answered do envoy look : Let's see what you've got.
+    pick no if not envoy.answered do envoy no : Not today.
+  step look
+    do   open trade if would.trade and in.reach
+    they tradeshow
+  step no
+    they tradeoh
+    leave
+
+thread gift
+  ask   What's that you're carrying?
+  when  envoy.gift
+  raise envoy.gift
+  press 90
+  again always
+  step start
+    do   envoy said
+    they giftdone if envoy.answered
+    they giftbring
+    pick take if not envoy.answered do envoy take : Thank you. We can use it.
+    pick decline if not envoy.answered do envoy decline : Keep it. We're all right.
+  step take
+    they giftglad
+    leave
+  step decline
+    they giftkeep
+    leave
+
+thread pay
+  ask   Is that for us?
+  when  envoy.pay
+  raise envoy.pay
+  press 90
+  again always
+  step start
+    do   envoy said
+    they paydone if envoy.answered
+    they paybring
+    pick take if not envoy.answered do envoy take : Good. Then we're square.
+  step take
+    they paypart if envoy.part
+    they payglad
+    leave
+
+thread warn
+  ask   What is this about?
+  when  envoy.warn
+  raise envoy.warn
+  press 95
+  again always
+  step start
+    do   envoy said
+    they warndone if envoy.answered
+    they warnsay
+    pick promise if not envoy.answered do envoy promise : It won't happen again.
+    pick shrug if not envoy.answered do envoy shrug : I heard you.
+    pick threat if not envoy.answered do envoy threat : Come here again and you'll regret it.
+  step promise
+    they warnheld
+    leave
+  step shrug
+    they warnsee
+    leave
+  step threat
+    they warncowed if envoy.cowed
+    they warnangry
+    leave
+
+thread demand
+  ask   What do you people want?
+  when  envoy.demand
+  raise envoy.demand
+  press 95
+  again always
+  step start
+    do   envoy said
+    they demanddone if envoy.answered
+    they demandwater if envoy.water
+    they demandfood
+    pick pay if you.have.toll and not envoy.answered do envoy pay : Here. Take it and go.
+    pick less if you.have.asked and not envoy.answered do envoy less : This is all you get.
+    pick no if not envoy.answered do envoy no : You're not getting anything.
+    pick threat if not envoy.answered do envoy threat : Walk away while you still can.
+  step pay
+    they demandtakes
+    leave
+  step less
+    they demandtakes if envoy.settled
+    they demandnow if envoy.takes
+    they demandlater
+    leave
+  step no
+    they demandnow if envoy.takes
+    they demandlater
+    leave
+  step threat
+    they demandcowed if envoy.cowed
+    they demandnow if envoy.takes
+    they demandlater
+    leave
+
+thread truce
+  ask   Why are you here?
+  when  envoy.truce
+  raise envoy.truce
+  press 95
+  again always
+  step start
+    do   envoy said
+    they trucedone if envoy.answered
+    they trucesay
+    pick yes if not envoy.answered do envoy yes : All right. It ends here.
+    pick no if not envoy.answered do envoy no : No. Get out of here.
+  step yes
+    they trucethanks
+    leave
+  step no
+    they trucechoice
+    leave
+
+thread invite
+  ask   What brings you to me?
+  when  envoy.invite
+  raise envoy.invite
+  press 90
+  again always
+  step start
+    do   envoy said
+    they invitedone if envoy.answered
+    they invitesay
+    pick yes if envoy.house and not envoy.answered do envoy yes : All right. I'll come and live with you.
+    pick mine if you.have.roof and not envoy.answered do envoy mine : Come and live at my place instead.
+    pick no if not envoy.answered do envoy no : No. I'm staying where I am.
+  step yes
+    they inviteyes
+    leave
+  step mine
+    they invitecome if envoy.joined
+    they invitenot
+    leave
+  step no
+    they inviteno
+    leave
+
+thread join
+  ask   What do you need from me?
+  when  envoy.join
+  raise envoy.join
+  press 90
+  again always
+  step start
+    do   envoy said
+    they joindone if envoy.answered
+    they joinsay
+    pick yes if you.have.roof and not envoy.answered do envoy yes : Yes. Come and live with us.
+    pick no if not envoy.answered do envoy no : No. There's no room for you here.
+  step yes
+    they joinyes
+    leave
+  step no
+    they joinno
+    leave
+
+# --- Somebody of yours tells you who came while you were out ---
+
+thread news
+  ask   Did anybody come by?
+  when  news.callers
+  raise news.callers
+  press 70
+  again always
+  step start
+    they newsraid if news.raid
+    they newsgiven if news.given
+    they newssentoff if news.sentoff
+    they newspaid if news.paid
+    they newsdefied if news.defied
+    they newstook if news.took
+    they newsdemand if news.demand
+    they newswarn if news.warn
+    they newstruce if news.truce
+    they newstrade if news.trade
+    they newsask if news.ask
+    they newsinvite if news.invite
+    they newsjoin if news.join
+    they newscame
+    pick ok do news told : All right. Thanks for telling me.
+  step ok
+    they newsok
+
+# --- You have moved in with others, and want to go ---
+
+thread moveout
+  ask   I'm going my own way again.
+  when  you.moved.in
+  press 30
+  again always
+  step start
+    do   recruit leave
+    they moveoutok
+
+# --- You, to one of another group ---
+
+thread call
+  ask   I want a word with your people.
+  when  parley.group
+  press 40
+  again always
+  step start
+    they callwhat
+    pick need : We need help.
+    pick warn do parley warn : Keep away from my place.
+    pick peace if parley.odds do parley truce : Let's end this, your people and mine.
+    pick together : I've been thinking. Your people and mine, under one roof.
+  step need
+    they callneed
+    pick asked do parley askfood : Food. Whatever you can spare.
+    pick asked do parley askwater : Water.
+    pick asked do parley askcare : Bandages. Somebody's hurt.
+  step asked
+    they callagain if parley.again
+    they callgave if parley.gave
+    they calllent if parley.lent
+    they callnone if parley.none
+    they callno
+  step together
+    they calltogether
+    pick moved if you.have.roof do parley comelive : Come and live with us. All of you.
+    pick moved do parley livewith : Let me come and live with you.
+  step moved
+    they callagain if parley.again
+    they calltheycome if parley.theycome
+    they callyoucome if parley.youcome
+    they calltogetherno
+  step warn
+    they callpromise if parley.promised
+    they callcowed if parley.cowed
+    they calldefy
+  step peace
+    they callpeace if parley.truce
+    they callnopeace
+
+# --- What they say: they came to ask ---
+
+words askfood
+  rough  We're out of food at our place. Can you spare some?
+  rough  Our people are going hungry. Give us what food you can.
+  plain  We're short of food at home. Could you spare any?
+  plain  We came to ask for food. Our people are running out.
+  sweet  Our people are hungry. Could you spare a little food, please?
+  sweet  I hate to ask, but we have no food left at home.
+
+words askwater
+  rough  We've got no water left at our place. Can you spare some?
+  rough  Our people are going thirsty. Give us what water you can.
+  plain  We're short of water at home. Could you spare any?
+  plain  We came to ask for water. Ours is nearly gone.
+  sweet  Our people are thirsty. Could you spare a little water, please?
+  sweet  I hate to ask, but our water has run out at home.
+
+words askcare
+  rough  One of ours is hurt bad. We need bandages.
+  rough  Somebody's bleeding at our place. Got any bandages to spare?
+  plain  Somebody at our place is hurt. We need bandages.
+  plain  We came to ask for bandages. One of ours is wounded.
+  sweet  One of ours is hurt. Could you spare some bandages, please?
+  sweet  Please, we have somebody wounded at home and no bandages.
+
+words askdone
+  rough  You gave me your answer. I'm going home.
+  rough  I asked, you answered. I'm heading back.
+  plain  I have your answer. I'll head home now.
+  plain  I asked what I came to ask. I'll be going.
+  sweet  You've answered me already. I'll get home now.
+  sweet  That was all I came to ask you. Take care.
+
+words askthanks
+  rough  Good. Our people won't forget you gave it.
+  rough  That'll keep our people going. Thanks.
+  plain  Thank you. This means a lot to our people.
+  plain  Thanks. We'll remember that you helped us.
+  sweet  Thank you so much. You've helped our whole house.
+  sweet  Bless you. Our people will hear who gave us this.
+
+words asklent
+  rough  You'll get it back. We pay what we owe.
+  rough  A loan, then. We'll bring it back to you.
+  plain  Thank you. We'll bring it back when we can.
+  plain  We'll pay you back for this. You have my word.
+  sweet  Thank you. I promise we'll bring it all back.
+  sweet  That's kind of you. We'll return it as soon as we can.
+
+words askoh
+  rough  So you're as short as we are. No hard feelings.
+  rough  Figures. Everybody's short these days. Forget I asked.
+  plain  I understand. No hard feelings about it.
+  plain  All right. It was worth asking. Take care of yourselves.
+  sweet  I understand. I'm sorry I had to ask you.
+  sweet  That's all right. I hope things get easier for you too.
+
+words askno
+  rough  So that's how you treat people. We'll remember this.
+  rough  Some neighbors. Don't come asking us for anything.
+  plain  All right. We'll remember how you answered us.
+  plain  I see how it is. We won't ask you again.
+  sweet  We only asked for help. You didn't have to be cruel.
+  sweet  That was unkind. I won't forget how you sent us off.
+
+# --- They came to trade ---
+
+words tradefood
+  rough  We brought stuff to trade. We need food.
+  rough  We're short of food. I've got things to swap for it.
+  plain  We brought things to trade. We're short of food.
+  plain  We need food. I have things to trade for it.
+  sweet  We brought a few things to trade. We're low on food.
+  sweet  Would you trade us some food? I brought things for it.
+
+words tradewater
+  rough  We brought stuff to trade. We need water.
+  rough  We're short of water. I've got things to swap for it.
+  plain  We brought things to trade. We're short of water.
+  plain  We need water. I have things to trade for it.
+  sweet  We brought a few things to trade. We're low on water.
+  sweet  Would you trade us some water? I brought things for it.
+
+words tradecare
+  rough  We brought stuff to trade. We need bandages.
+  rough  We're out of bandages. I've got things to swap for them.
+  plain  We brought things to trade. We're short of bandages.
+  plain  We need bandages. I have things to trade for them.
+  sweet  We brought a few things to trade. We need bandages badly.
+  sweet  Would you trade us some bandages? I brought things for them.
+
+words tradedone
+  rough  We're done talking trade. I'm going home.
+  rough  No more trading today. I'm heading back.
+  plain  We're finished with the trading. I'll head home.
+  plain  That's all the trading for today. I'm off home.
+  sweet  We're all done trading for today. I'll get home.
+  sweet  That's everything I came to trade. I'll be going now.
+
+words tradeshow
+  rough  All right. Here's what we brought. Look.
+  rough  Here. This is everything I've got to trade.
+  plain  All right. Here's what we brought to trade.
+  plain  Have a look. This is what we have with us.
+  sweet  Of course. Here's everything we brought with us.
+  sweet  Please, take a look at what we brought for you.
+
+words tradeoh
+  rough  Your loss. Maybe we trade another day.
+  rough  Suit yourself. We'll trade with somebody else.
+  plain  All right. Maybe we can trade another time.
+  plain  Fine. We'll come to trade some other day.
+  sweet  That's all right. Maybe we can trade another time.
+  sweet  No trouble at all. We'll come by another day.
+
+# --- They bring something unasked ---
+
+words giftbring
+  rough  We brought you something. No strings. Take it.
+  rough  This is for you. We don't want anything back.
+  plain  We brought you something. No strings attached.
+  plain  This is for your people. You owe us nothing for it.
+  sweet  We brought a little something for you. It's a gift.
+  sweet  This is for you and yours. We ask nothing for it.
+
+words giftdone
+  rough  The gift was all we came for. I'm going.
+  rough  We brought what we brought. I'm off home.
+  plain  The gift was all we came for. I'll head back.
+  plain  We only came to bring you that. I'll be going.
+  sweet  The gift was all we came for. Be well.
+  sweet  I only came to bring you that. Take care of each other.
+
+words giftglad
+  rough  Good. Glad you took what we brought.
+  rough  Good. Put our gift to use.
+  plain  I'm glad you took what we brought.
+  plain  Good. I hope it helps your people.
+  sweet  I'm so glad you'll take our gift.
+  sweet  It makes me happy that you accepted it.
+
+words giftkeep
+  rough  As you like. We'll take our gift home, then.
+  rough  Suit yourself. We did offer you a gift.
+  plain  As you like. The gift was honestly meant.
+  plain  All right. We'll carry our gift back home.
+  sweet  As you wish. We meant the gift kindly.
+  sweet  That's all right. We wanted you to know we tried.
+
+# --- They pay back what they borrowed ---
+
+words paybring
+  rough  We owe you. Here it is, all of it.
+  rough  Here's what we borrowed. We pay our debts.
+  plain  We owe you. Here's what we borrowed.
+  plain  We came to pay back what you lent us.
+  sweet  We owe you, and here it is. Thank you again.
+  sweet  We brought back what you lent us. It helped so much.
+
+words paydone
+  rough  We're even now. I'm going home.
+  rough  Our debt to you is paid. Nothing more to say.
+  plain  We're even now. I'll head home.
+  plain  Our debt to you is paid. I'll be on my way.
+  sweet  We're even now. I'll be getting home.
+  sweet  It's all paid back. Thank you, and take care.
+
+words payglad
+  rough  Good. We're square. Nobody owes anybody.
+  rough  Square it is. I don't like owing people.
+  plain  Good. We're square now.
+  plain  Then our debt is settled. Thanks for the loan.
+  sweet  I'm glad we're square. You were good to lend it.
+  sweet  Thank you for trusting us with a loan. We're even.
+
+# --- They came to warn you off ---
+
+words warnsay
+  rough  Stay away from us and ours. You get one warning.
+  rough  Keep off our people. I won't come here to warn you again.
+  plain  Stay away from our people. This is the only warning.
+  plain  We came to warn you. Keep away from us and ours.
+  sweet  Please stay away from our people. I won't ask again.
+  sweet  I have to warn you. Leave our people alone, or it gets ugly.
+
+words warndone
+  rough  I've given you the warning. I'm going.
+  rough  You heard our warning. I'm done here.
+  plain  I've said what I came to say. I'm going.
+  plain  You have our warning. I'll leave now.
+  sweet  I've given you our warning. I'll go now.
+  sweet  That was the warning. I don't want to say more.
+
+words warnheld
+  rough  It better not happen again. We'll hold you to that.
+  rough  You gave your word. Break it and we come back.
+  plain  Good. We'll hold you to that promise.
+  plain  All right. See that you keep your word to us.
+  sweet  Thank you. I'll hold you to your promise.
+  sweet  I want to believe you. Please keep your word.
+
+words warnsee
+  rough  Make damn sure you heard me.
+  rough  Hearing me isn't enough. Stay away from us.
+  plain  Make sure you heard me. We won't warn you again.
+  plain  I hope you did hear me. We meant every word.
+  sweet  I hope you really did hear what I said.
+  sweet  Please take our warning to heart. I mean it.
+
+words warncowed
+  rough  All right, all right. We gave our warning. We're leaving.
+  rough  Easy. We said what we came to say. We're going.
+  plain  All right. No need for threats. We're going.
+  plain  Easy now. We didn't come here to fight you.
+  sweet  Please, there's no need to threaten us. We'll go.
+  sweet  All right. I'm sorry we came. We're leaving right now.
+
+words warnangry
+  rough  You threaten us? This isn't over.
+  rough  Bad answer. You'll be seeing our people again.
+  plain  You just made it worse. This isn't over between us.
+  plain  We came to talk and you threaten us. You'll regret it.
+  sweet  I came here in peace. You'll be sorry you threatened me.
+  sweet  That was a mistake. My people won't let this go.
+
+# --- Armed, and they want what you have ---
+
+words demandfood
+  rough  Hand over your food and nobody gets hurt.
+  rough  We're taking your food. Give it up, or we take it hard.
+  plain  Give us your food and nobody gets hurt.
+  plain  We want food. Hand it over and we leave quietly.
+  sweet  Just give us the food, please. Nobody has to get hurt.
+  sweet  I don't want to hurt you. Hand over the food.
+
+words demandwater
+  rough  Hand over your water and nobody gets hurt.
+  rough  We're taking your water. Give it up, or we take it hard.
+  plain  Give us your water and nobody gets hurt.
+  plain  We want water. Hand it over and we leave quietly.
+  sweet  Just give us the water, please. Nobody has to get hurt.
+  sweet  I don't want to hurt you. Hand over the water.
+
+words demanddone
+  rough  We've said what we want from you. You heard it.
+  rough  You know what we came to take. Nothing else to say.
+  plain  We've told you what we want from you.
+  plain  You already know what we came here to get.
+  sweet  We've said what we want. Please don't make me repeat it.
+  sweet  You know what we came for. I'm sorry it came to this.
+
+words demandtakes
+  rough  Smart. We take it and we go.
+  rough  Good choice. You get to keep your teeth.
+  plain  Smart choice. We'll take it and go.
+  plain  Handing it over was the right call. We're leaving.
+  sweet  Thank you. That was wise of you. We'll go now.
+  sweet  You did the right thing. Nobody gets hurt today.
+
+words demandnow
+  rough  Then we take it from you. Get them!
+  rough  Bad answer. We're taking it right now!
+  plain  Then we'll take it ourselves. Now!
+  plain  You had your chance. We're taking it by force.
+  sweet  I'm sorry. You leave us no choice. We're taking it.
+  sweet  I didn't want this. We'll take it by force, then.
+
+words demandlater
+  rough  Keep it for now. We'll be back for it.
+  rough  Not today, then. But we're coming back for what we want.
+  plain  All right, we're leaving. But we'll be back for it.
+  plain  We'll go for now. This isn't finished between us.
+  sweet  We'll go. But I'm afraid we'll be back for it.
+  sweet  I wish you'd just given it to us. We will come again.
+
+words demandcowed
+  rough  All right. Easy. We're backing off.
+  rough  Forget it. Your food's not worth dying over.
+  plain  All right. We're backing off. No trouble.
+  plain  Fine. Forget what we asked for. We're leaving.
+  sweet  Please, don't hurt us. We're going. We're going.
+  sweet  All right, you win. We'll leave you alone.
+
+# --- They offer peace ---
+
+words trucesay
+  rough  Enough of ours and yours got hurt. We want it to stop.
+  rough  I'm done burying people. Let's end this fight.
+  plain  Too many people got hurt. We want the fighting to stop.
+  plain  We came to offer peace between your people and ours.
+  sweet  So many have been hurt. Please, let the fighting be over.
+  sweet  I came to ask for peace. No more blood between us.
+
+words trucedone
+  rough  I said my piece about peace. I'm going.
+  rough  We talked about peace already. Nothing left to say.
+  plain  Peace was all I came to talk about.
+  plain  We've had our talk about peace. I'll go now.
+  sweet  Peace was all I came to speak of. Be safe.
+  sweet  I've said what was in my heart about peace. I'll go home.
+
+words trucethanks
+  rough  Good. Then the fighting ends here. About time.
+  rough  Done. No more fighting between your people and mine.
+  plain  Thank you. Then the fighting ends here.
+  plain  Good. I'll tell our people the fighting is over.
+  sweet  Oh, thank God. The fighting is finally over.
+  sweet  Thank you. Now all of us can sleep at night again.
+
+words trucechoice
+  rough  Your choice. You'll regret turning down peace.
+  rough  Then the fighting goes on. Remember we offered peace.
+  plain  That's your choice. We tried to make peace.
+  plain  Then nothing changes between us. I'm sorry for us both.
+  sweet  It's your choice. I wish you'd said yes to peace.
+  sweet  We tried to make peace with you. Please think it over.
+
+# --- One of yours tells you who came while you were out ---
+
+words newsask
+  rough  People from another place came here begging for help.
+  rough  Some strangers were here asking us for handouts.
+  plain  People from another place were here asking for help.
+  plain  Some people came by while you were out. They wanted our help.
+  sweet  Some poor people came by asking for our help.
+  sweet  People from another house came by. They needed help badly.
+
+words newstrade
+  rough  Some people showed up here wanting to trade with us.
+  rough  Traders from another place were here while you were out.
+  plain  Some people came by wanting to trade.
+  plain  People from another place were here to trade with us.
+  sweet  Some people came by hoping to trade with us.
+  sweet  We had visitors. They wanted to trade a few things.
+
+words newswarn
+  rough  People came to warn us off. We're to keep away from them.
+  rough  We got a warning. Another group wants us to stay away.
+  plain  People came with a warning. We're to keep away from them.
+  plain  Somebody came to warn us to stay away from their people.
+  sweet  People came with a warning. They want us to keep away.
+  sweet  Some people came, and they were angry. They warned us off.
+
+words newsdemand
+  rough  Armed people came for our food. I said it's not mine to give.
+  rough  Some thugs with weapons wanted our food. I gave them nothing.
+  plain  Armed people were here demanding our food. I said it wasn't mine.
+  plain  People with weapons came for our food. I told them to wait for you.
+  sweet  Armed people came and demanded our food. I was so scared.
+  sweet  People with weapons wanted our food. I said it wasn't mine to give.
+
+words newstruce
+  rough  The people we fought sent somebody to talk peace.
+  rough  They came asking for peace with us. Believe it or not.
+  plain  Some of the people we fought came to talk peace.
+  plain  They came while you were out. They want to make peace with us.
+  sweet  The people we fought came to talk peace. I think they meant it.
+  sweet  They came asking us for peace. Isn't that good news?
+
+words newsraid
+  rough  We got raided while you were out. They came for the food.
+  rough  People hit us while you were gone. They were after our food.
+  plain  We were raided while you were out. They wanted the food.
+  plain  People came while you were out and went for us and the food.
+  sweet  We were raided while you were gone. It was awful.
+  sweet  People came to rob us. They were after our food store.
+
+words newscame
+  rough  Somebody came by while you were out. Didn't stay long.
+  rough  We had company while you were gone. They left again.
+  plain  Somebody came by while you were out.
+  plain  We had a visitor while you were away.
+  sweet  Somebody came by while you were out. Nothing bad happened.
+  sweet  We had a visitor while you were away. All is well.
+
+# --- You went to them: what they answer ---
+
+words callwhat
+  rough  A word with us? Go on. What is it?
+  rough  You want to talk to my people? Say it, then.
+  plain  Go on. What is it you want from us?
+  plain  All right. Say what you came to say.
+  sweet  Of course. What did you want to talk about?
+  sweet  Go ahead. I'm listening to you.
+
+words callneed
+  rough  Help, huh. What do you need from us?
+  rough  That depends. Spit it out. What do you need?
+  plain  What is it you need?
+  plain  Tell me what you need from us.
+  sweet  Oh. What is it your people need?
+  sweet  Tell me what you need. Maybe we can help.
+
+words callgave
+  rough  Here. Take it. Don't bother paying it back.
+  rough  Take this. You owe us nothing for it. Now go.
+  plain  Here, take this. No need to pay it back.
+  plain  You can have this. Call it a gift from us.
+  sweet  Here, take this. You don't have to pay it back.
+  sweet  Of course. Please take it. It's yours to keep.
+
+words calllent
+  rough  You can have some. But we want it back.
+  rough  It's a loan. Bring it back, or we come and get it.
+  plain  You can have some, but we'll want it back.
+  plain  We'll lend it to you. Pay us back when you can.
+  sweet  You can have some. Please bring it back when you can.
+  sweet  We can lend you some. We'll need it back later, though.
+
+words callnone
+  rough  We've got none to spare. Look somewhere else.
+  rough  Can't do it. We're scraping by ourselves.
+  plain  We don't have enough of that for ourselves.
+  plain  Sorry. We're short of that at our place too.
+  sweet  I'm sorry. We have none to spare ourselves.
+  sweet  I wish we could. We barely have enough for us.
+
+words callno
+  rough  No. We've got nothing for you.
+  rough  From us? You get nothing.
+  plain  No. We won't help you.
+  plain  Not for you. Go and ask somebody else.
+  sweet  No. I'm sorry, but we won't help you.
+  sweet  I can't help you. Not after everything that happened.
+
+words callpromise
+  rough  All right. We'll keep away from your place.
+  rough  You made your point. You won't see us near your place.
+  plain  All right. We'll keep away from your home.
+  plain  Understood. Our people will stay clear of your place.
+  sweet  All right. We'll keep away from you, I promise.
+  sweet  I understand. We won't come near your home again.
+
+words callcowed
+  rough  Fine, fine. No trouble from us.
+  rough  Easy. We don't want a fight with you.
+  plain  Fine, fine. You'll get no trouble from us.
+  plain  All right. We'll stay away. No need for threats.
+  sweet  Please, we don't want any trouble with you.
+  sweet  All right, all right. We'll stay far away from you.
+
+words calldefy
+  rough  We go where we like. Try and stop us.
+  rough  You don't tell my people where to walk.
+  plain  We go where we like. You don't decide that.
+  plain  Where we go isn't yours to decide.
+  sweet  I'm sorry, but we'll go where we need to.
+  sweet  You can't ask that of us. We walk where we must.
+
+words callpeace
+  rough  Yes. Let it end. I've had enough of the fighting.
+  rough  Fine by me. No more fighting, your people and ours.
+  plain  Yes. Let the fighting end here.
+  plain  We want peace too. Let's have it, then.
+  sweet  Yes. Oh, yes. Let the fighting end.
+  sweet  I've been hoping you'd offer peace. Yes.
+
+words callnopeace
+  rough  Peace? After what happened? Not yet.
+  rough  You've got some nerve asking for peace. No.
+  plain  No peace yet. Not after what happened between us.
+  plain  It's too soon for peace. Our people aren't ready to forgive.
+  sweet  I can't make peace yet. It still hurts too much.
+  sweet  Not yet. Give us time to grieve before we talk of peace.
+
+# --- Called out at your door, outside any thread (HN_Visit) ---
+
+words doorask
+  rough  Tell your people we came here asking for help.
+  rough  We came for help. Pass that on to whoever's in charge.
+  plain  Tell them we came to ask for help.
+  plain  We came to ask your people for help. Let them know.
+  sweet  Please tell them we came to ask for help.
+  sweet  Would you tell them we need help? We'll come again.
+
+words doorgift
+  rough  We brought something for your people. Take it inside.
+  rough  This is for your house. It's a gift. Don't ask why.
+  plain  We brought something for your people.
+  plain  This is a gift for your house, from ours.
+  sweet  We brought a little something for all of you.
+  sweet  This is for your people, with our good wishes.
+
+words doorpay
+  rough  We came to pay back what we owe. Here.
+  rough  We owed your people. This makes us even.
+  plain  We came to pay back what we owe.
+  plain  We borrowed this from your people. We're returning it.
+  sweet  We came to pay back what we owe, with thanks.
+  sweet  Your people lent us this. We came to return it.
+
+words doorwarn
+  rough  Tell your people to keep away from us.
+  rough  Pass this on. Your people stay away from ours, or else.
+  plain  Tell your people to keep away from ours.
+  plain  Give your people a message. Stay away from us.
+  sweet  Please tell your people to keep away from us.
+  sweet  Tell them to leave us alone. I don't want trouble.
+
+words doordemand
+  rough  We came for food. Where's the one who decides?
+  rough  We want your food. Who's in charge here?
+  plain  We came for food. Who decides things here?
+  plain  We're here for your food. Get whoever is in charge.
+  sweet  We came for food. Where is the one who decides?
+  sweet  We need your food. Please fetch whoever is in charge.
+
+words doortell
+  rough  I'll tell them you came. Now go.
+  rough  They're out. They'll hear about your visit from me.
+  plain  I'll tell them you came.
+  plain  They're not here. I'll pass on what you said.
+  sweet  I'll tell them you came, I promise.
+  sweet  They're out right now. I'll let them know you came.
+
+words doornotmine
+  rough  It's not mine to give. Come back when they're here.
+  rough  I don't decide that. Come back later and ask them.
+  plain  It isn't mine to give. Come back when they're here.
+  plain  I can't hand that over. You'll have to ask them yourself.
+  sweet  It's not mine to give. Please come back when they're home.
+  sweet  I can't decide that. Please, come back another time.
+
+words paypart
+  rough  That's part of it. You get the rest later.
+  rough  It's not all of it yet. I know that.
+  plain  That's part of what we owe. The rest comes when we can.
+  plain  It's not everything yet. We'll bring the rest.
+  sweet  I'm sorry it's only part. We'll bring the rest soon.
+  sweet  It's not all of it yet, but we haven't forgotten.
+
+words newsok
+  rough  Thought you'd want to hear it from me.
+  rough  That's all I know about it.
+  plain  I thought you should know right away.
+  plain  That's everything they said to me.
+  sweet  I didn't want you to hear it from anybody else.
+  sweet  I wanted to tell you as soon as you got back.
+
+words callagain
+  rough  You asked us today already. Don't push it.
+  rough  Once a day is plenty. Come back tomorrow.
+  plain  You already asked us today. Try again tomorrow.
+  plain  We talked about this today. Give it a day.
+  sweet  You asked earlier today. Let's talk again tomorrow.
+  sweet  We just went over that today. Maybe tomorrow?
+
+# --- They ask you to come and live with them ---
+
+words invitesay
+  rough  We need more hands. You'd do. Come live with us.
+  rough  We could use somebody like you. Move in with us.
+  plain  We could use somebody like you. Come and live with us.
+  plain  We want you with us. There's a place for you at ours.
+  sweet  We'd love to have you. Would you come and live with us?
+  sweet  You'd be so welcome with us. Come and make it your home.
+
+words invitedone
+  rough  We asked you to live with us. That's all I came for.
+  rough  You heard our offer of a place with us. I'm done.
+  plain  Asking you to live with us was all I came for.
+  plain  I've made our offer of a home. I'll head back now.
+  sweet  I only came to offer you a home with us. Take care.
+  sweet  Our offer of a home was all I came with. Be well.
+
+words inviteyes
+  rough  Good. Come when you're ready. There's a bed for you.
+  rough  Glad to hear it. Bring your things over when you're ready.
+  plain  Good. We're glad to have you. Come when you're ready.
+  plain  Then it's settled. Come and join us whenever you're ready.
+  sweet  Oh, I'm so glad. Come to us whenever you're ready.
+  sweet  Wonderful. Everybody will be so happy you're joining us.
+
+words inviteno
+  rough  Your call. Our offer stands if you change your mind.
+  rough  Fair enough. You know where we live if that changes.
+  plain  Fair enough. Our offer of a place with us stands.
+  plain  All right. If you change your mind, come and find us.
+  sweet  That's all right. Our door stays open to you.
+  sweet  I understand. You're welcome to live with us any time.
+
+words invitecome
+  rough  Your place, then. Fine. We'll come to you.
+  rough  All right. We pack up and move in with you.
+  plain  All right. We'll come and live at your place.
+  plain  That could work. We'll move over to your place.
+  sweet  Your place? All right. We'll come to you, gladly.
+  sweet  I think we'd like that. We'll come and live with you.
+
+words invitenot
+  rough  No. Our place is our place. We're not leaving it.
+  rough  Not a chance. We stay in our own place.
+  plain  No. Our place is our place. We won't leave it.
+  plain  We can't do that. Our home is where we stay.
+  sweet  I'm sorry, no. Our place is home to us.
+  sweet  We couldn't leave our home. I hope you understand.
+
+# --- They ask to come and live with you ---
+
+words joinsay
+  rough  We can't make it alone any more. Take us in.
+  rough  We're done for on our own. Let us live with you.
+  plain  We can't manage on our own any more. Can we live with you?
+  plain  We came to ask if we could come and live with you.
+  sweet  We can't go on alone. Please, could we live with you?
+  sweet  Would you take us in? We can't manage by ourselves.
+
+words joindone
+  rough  I asked you to take us in. Nothing more to say.
+  rough  You know we asked to live here. I'm heading back.
+  plain  I've asked what I came to ask about living here.
+  plain  Taking us in was all I came to ask about.
+  sweet  I've asked if you'd take us in. Thank you for listening.
+  sweet  A home with you was all I came to ask for. Be safe.
+
+words joinyes
+  rough  Thanks. We'll pull our weight. You'll see.
+  rough  You won't regret taking us in. We work hard.
+  plain  Thank you. We'll pull our weight, I promise you.
+  plain  Thank you. You won't be sorry you took us in.
+  sweet  Oh, thank you. We'll all do our share, you'll see.
+  sweet  Thank God. Thank you. We won't be a burden to you.
+
+words joinno
+  rough  Right. We'll get by without you somehow. We always have.
+  rough  Understood. We'll manage on our own, then.
+  plain  Understood. We'll manage somehow without your roof.
+  plain  All right. We'll find some other way to get by.
+  sweet  I understand. We'll manage somehow. We have to.
+  sweet  Oh. All right. I'm sorry we troubled you by asking.
+
+# --- You raised living together: what they answer ---
+
+words calltogether
+  rough  Under the same roof, huh. Go on. I'm listening.
+  rough  Living together? Say what you've got in mind.
+  plain  Your people and ours together? What do you have in mind?
+  plain  I'm listening. How do you see us living together?
+  sweet  Living together? Tell me what you have in mind.
+  sweet  Oh. Go on, please. I'd like to hear how you see it.
+
+words calltheycome
+  rough  All right. We'll come. Give us time to pack.
+  rough  Fine. We move in with you. We need a while to pack up.
+  plain  All right, we'll come. Give us some time to pack.
+  plain  We'll come and live with you. Let us gather our things.
+  sweet  Yes, we'll come. Just give us a little time to pack.
+  sweet  We'd be glad to. Let us pack up, and we'll come to you.
+
+words callyoucome
+  rough  You'd be welcome. There's room. Bring your own gear.
+  rough  Sure. We've got room for you. Come on over.
+  plain  You'd be welcome. There's room for you with us.
+  plain  Yes. We have room for you. Come when you like.
+  sweet  You'd be so welcome. Of course there's room for you.
+  sweet  We'd love that. There's always room for you with us.
+
+words calltogetherno
+  rough  No. We stay as we are. Nothing against you.
+  rough  Not happening. We keep to ourselves. Don't take it hard.
+  plain  No. We'll stay as we are. Nothing against you.
+  plain  We'd sooner keep things the way they are. No offense.
+  sweet  No, I'm sorry. We'll stay as we are. It's not about you.
+  sweet  I don't think so. We're fine as we are. No hard feelings.
+
+# --- Called out at your door about living together (HN_Visit) ---
+
+words doorinvite
+  rough  Tell them they'd be welcome to live with us.
+  rough  Pass it on. We want them to come and live at our place.
+  plain  Tell them they'd be welcome to come and live with us.
+  plain  We came to ask them to live with us. Let them know.
+  sweet  Please tell them they'd be so welcome to live with us.
+  sweet  Would you tell them we'd love them to come live with us?
+
+words doorjoin
+  rough  We came to ask if we can live here. Tell them.
+  rough  We want to move in here. Pass that on to whoever decides.
+  plain  We came to ask if we could come and live here.
+  plain  Tell them we came asking to live here with you.
+  sweet  We came to ask if we might come and live here, please.
+  sweet  Please tell them we were hoping to live here with you.
+
+words newsinvite
+  rough  Some people came by. They want you living with them.
+  rough  Visitors. They said you could move in with their lot.
+  plain  People came while you were out. They'd like you to live with them.
+  plain  Somebody was here asking if you'd come and live at their place.
+  sweet  Some kind people came. They said you'd be welcome to live with them.
+  sweet  Visitors came by. They'd love for you to come and live with them.
+
+words newsjoin
+  rough  People were here. They want to move in with us.
+  rough  Some folks came asking for a roof. Ours.
+  plain  People came while you were out, asking to live here with us.
+  plain  Somebody was here. They want to come and live with us.
+  sweet  Some people came by, hoping they could live here with us.
+  sweet  Visitors came. They asked so nicely if they could move in.
+
+words moveoutok
+  rough  Then go. The door was never locked.
+  rough  Your choice. Don't expect a welcome back.
+  plain  All right. I'm sorry to see you leave us.
+  plain  If that's what you want. Take care out there.
+  sweet  Oh. We'll miss having you here with us.
+  sweet  I wish you'd stay, but I understand. Be safe.
+
+# --- Who leads, and your second (HN_Lead) ---
+
+thread second
+  ask   If anything happens to me, you're in charge.
+  when  lead.can
+  press 20
+  again always
+  step start
+    do   lead second
+    they leadyes if lead.yes
+    they leadno
+
+words leadyes
+  rough  Me? Fine. Somebody has to, and I won't run it into the ground.
+  rough  All right. If you're gone, they answer to me. Don't be gone.
+  plain  All right. I'll look after the place and the people when you're out.
+  plain  I can do that. If you don't come back, I'll keep them together.
+  sweet  You trust me with that? Then yes. I'll take care of everybody.
+  sweet  I'd be proud to. I'll keep them safe until you're home.
+
+words leadno
+  rough  No. Pick somebody else. I'm not the one for that.
+  rough  Not me. I don't want them looking at me when it goes wrong.
+  plain  I'd rather not. Ask somebody else to stand in for you.
+  plain  No, I'm not ready to answer for everybody. Not yet.
+  sweet  Oh, I couldn't. Please ask somebody the others listen to.
+  sweet  I'm sorry, no. I'd only let you down. Ask another.
+
+# What the one in charge says at the door, to those who came.
+
+words lead.given
+  rough  Wait there. You get some food, and then you go.
+  rough  We can spare a bit of food. Take it and move on.
+  plain  We can spare some food. Wait here, I'll get it for you.
+  plain  All right. I'll give you some food from our store.
+  sweet  Of course we'll share our food. Wait, I'll bring you some.
+  sweet  Nobody should go hungry. I'll get you some food.
+
+words lead.sentoff
+  rough  No. We've got nothing for you here. Go.
+  rough  Not from us. Try another door.
+  plain  I'm sorry, we can't give you anything. You'll have to go.
+  plain  No. We need what we have. I can't help you.
+  sweet  I'm so sorry. We have too little ourselves to give any away.
+  sweet  I wish I could help. We can't spare anything, truly.
+
+words lead.paid
+  rough  Fine. Take what you came for and get off our doorstep.
+  rough  You'll get your food. Then we're done, you hear?
+  plain  All right. You'll get the food. Let that be the end of it.
+  plain  We'll hand over the food. We don't want a fight over this.
+  sweet  Please, no trouble. We'll give you the food you want.
+  sweet  You can have it. Just leave us in peace afterwards.
+
+words lead.defied
+  rough  You get nothing from this house. Now walk away.
+  rough  No. Come and take it, if you think you can.
+  plain  No. We're not handing anything over. That's my answer.
+  plain  We won't pay you. You should leave now.
+  sweet  I can't give in to that. Please go, before somebody gets hurt.
+  sweet  No. I won't hand over what my people need. Please leave.
+
+words lead.took
+  rough  I'll take that. I'll say who it came from.
+  rough  Hand it over. They'll hear it was you who brought it.
+  plain  Thank you. I'll take it in, and say that you came.
+  plain  I'll take that for the house. They'll hear about it from me.
+  sweet  That's kind of you. I'll take it in and say who brought it.
+  sweet  Thank you so much. Everybody will know it came from you.
+
+# What your second says into their set, to you. Each line stands by itself.
+
+words lead.air.given
+  rough  Calling from the house. People begged for food. I gave them some.
+  rough  It's me, at home. Some people asked for food. I let them have a bit.
+  plain  Calling from the house. People asked for food, and I gave them some.
+  plain  This is home. Somebody came asking for food. I gave them a little.
+  sweet  It's me, from home. Hungry people came by. I gave them some food.
+  sweet  Calling from home. People asked us for food. I couldn't say no.
+
+words lead.air.sentoff
+  rough  Calling from the house. People begged for food. I sent them away.
+  rough  It's me, at home. Some people asked for food. They got nothing.
+  plain  Calling from the house. People asked for food. I turned them away.
+  plain  This is home. Somebody came asking for food. I said we had none.
+  sweet  It's me, from home. People asked for food. I had to send them away.
+  sweet  Calling from home. People asked us for food. I told them no. Sorry.
+
+words lead.air.paid
+  rough  Calling from the house. People demanded our food. I paid them to go.
+  rough  It's me, at home. We got leaned on for food. I gave it up.
+  plain  Calling from the house. People demanded food. I gave it to them.
+  plain  This is home. A group demanded food from us. I handed it over.
+  sweet  It's me, from home. People demanded food. I paid, so nobody got hurt.
+  sweet  Calling from home. They demanded food. I was afraid, so I paid.
+
+words lead.air.defied
+  rough  Calling from the house. People demanded our food. I told them no.
+  rough  It's me, at home. We got leaned on for food. I gave them nothing.
+  plain  Calling from the house. People demanded food. I refused them.
+  plain  This is home. A group demanded food. I said no. They left angry.
+  sweet  It's me, from home. People demanded food. I said no. They'll be back.
+  sweet  Calling from home. They demanded food, and I refused. Come home soon.
+
+words lead.air.took
+  rough  Calling from the house. People left something for us. I've got it.
+  rough  It's me, at home. Somebody brought us goods. I took them in.
+  plain  Calling from the house. People brought us something. I took it in.
+  plain  This is home. Somebody handed over goods for us. I have them here.
+  sweet  It's me, from home. People brought us things. I've kept them for you.
+  sweet  Calling from home. Somebody brought us a few things. I took them in.
+
+words lead.air.trade
+  rough  Calling from the house. People came to trade. I said come back later.
+  rough  It's me, at home. Traders at the door. I sent them off for now.
+  plain  Calling from the house. People came to trade. I said you were out.
+  plain  This is home. Somebody wants to trade with you. They'll come again.
+  sweet  It's me, from home. People came to trade. I asked them to come again.
+  sweet  Calling from home. People hoped to trade with you. I said later.
+
+words lead.air.warn
+  rough  Calling from the house. People came to warn us off. Not friendly.
+  rough  It's me, at home. Somebody left a warning for you. Hear it from me.
+  plain  Calling from the house. People came with a warning for you.
+  plain  This is home. Somebody came to warn you. I'll tell you all of it.
+  sweet  It's me, from home. People came with a warning for you. I'm uneasy.
+  sweet  Calling from home. Somebody came to warn you. Let me tell you later.
+
+words lead.air.truce
+  rough  Calling from the house. People came offering peace. Yours to answer.
+  rough  It's me, at home. Somebody wants peace with you. I said wait for you.
+  plain  Calling from the house. People came to offer you peace.
+  plain  This is home. Somebody came to make peace. That is for you to decide.
+  sweet  It's me, from home. People came offering peace. I hope you say yes.
+  sweet  Calling from home. Somebody wants peace with you. They'll come again.
+
+words lead.air.invite
+  rough  Calling from the house. Some group wants you to live with them.
+  rough  It's me, at home. People asked you to move in with them. Your call.
+  plain  Calling from the house. People asked you to come and live with them.
+  plain  This is home. A group asked you to live with them. Yours to answer.
+  sweet  It's me, from home. People asked you to come and live with them.
+  sweet  Calling from home. Some people would like you to live with them.
+
+words lead.air.join
+  rough  Calling from the house. Some group wants to move in with us.
+  rough  It's me, at home. People asked to live here with us. Your call.
+  plain  Calling from the house. People asked if they can live here with us.
+  plain  This is home. A group asked to move in with us. I said you'd decide.
+  sweet  It's me, from home. People asked if they could live with us.
+  sweet  Calling from home. Some people would like to live here with us.
+
+words lead.air.held
+  rough  Calling from the house. We got attacked. We beat them off.
+  rough  It's me, at home. Raiders hit the house. They ran. We're standing.
+  plain  Calling from the house. We were attacked, and we drove them off.
+  plain  This is home. People came to rob us. We fought, and they left.
+  sweet  It's me, from home. We were attacked. We held. Please come home.
+  sweet  Calling from home. People attacked us. They're gone. We're all right.
+
+words lead.air.lost
+  rough  Calling from the house. We got attacked. They took our food.
+  rough  It's me, at home. Raiders hit the house and took our food.
+  plain  Calling from the house. We were attacked. They took food. Come home.
+  plain  This is home. People robbed us. We couldn't hold them.
+  sweet  It's me, from home. We were attacked. They took our food. I'm sorry.
+  sweet  Calling from home. People attacked us and robbed the food store.
+
+# What the one in charge tells you to your face, when the set did not reach you.
+
+words newsgiven
+  rough  People came begging for food while you were out. I gave them some.
+  rough  Some people asked for food at the door. I let them have a bit.
+  plain  People came asking for food while you were out. I gave them some.
+  plain  Somebody came to ask for food. I gave them a little from our store.
+  sweet  Hungry people came by while you were out. I gave them some food.
+  sweet  People asked us for food, and I couldn't say no. I gave them some.
+
+words newssentoff
+  rough  People came begging for food while you were out. I sent them away.
+  rough  Some people asked for food at the door. They got nothing from me.
+  plain  People came asking for food while you were out. I turned them away.
+  plain  Somebody came to ask for food. I told them we had none to spare.
+  sweet  People asked for food while you were out. I had to send them away.
+  sweet  Some people asked us for food. I told them no. It didn't feel good.
+
+words newspaid
+  rough  People demanded our food while you were out. I paid them to go.
+  rough  We got leaned on for food. I gave it up. There were too many.
+  plain  People demanded food while you were out. I gave it to them.
+  plain  A group came with a demand for food. I handed it over from our store.
+  sweet  People demanded food while you were out. I paid, so nobody got hurt.
+  sweet  They demanded food from us. I was afraid for everybody, so I paid.
+
+words newsdefied
+  rough  People demanded our food while you were out. I told them no.
+  rough  We got leaned on for food. I gave them nothing. They'll be back.
+  plain  People demanded food while you were out. I refused. They may return.
+  plain  A group came with a demand for food. I said no. They left angry.
+  sweet  People demanded food while you were out. I said no. They'll be back.
+  sweet  They demanded food from us, and I refused. I hope that was right.
+
+words newstook
+  rough  People left something for us while you were out. I've got it.
+  rough  Somebody brought us goods. I took them in. They're in my pack.
+  plain  People brought us something while you were out. I have it here.
+  plain  Somebody came to hand over goods for us. I'm carrying them for you.
+  sweet  People brought us things while you were out. I've kept them for you.
+  sweet  Somebody brought us a few things. Wasn't that kind? I have them.

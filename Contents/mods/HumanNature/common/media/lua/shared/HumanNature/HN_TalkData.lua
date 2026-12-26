@@ -954,6 +954,98 @@ return {
     grouppeaceno = { plain = 2, rough = 2, sweet = 2 },
     grouppeaceyes = { plain = 2, rough = 2, sweet = 2 },
     groupraid = { plain = 2, rough = 2, sweet = 2 },
+    ["groups.askcare"] = { plain = 2, rough = 2, sweet = 2 },
+    ["groups.askdone"] = { plain = 2, rough = 2, sweet = 2 },
+    ["groups.askfood"] = { plain = 2, rough = 2, sweet = 2 },
+    ["groups.asklent"] = { plain = 2, rough = 2, sweet = 2 },
+    ["groups.askno"] = { plain = 2, rough = 2, sweet = 2 },
+    ["groups.askoh"] = { plain = 2, rough = 2, sweet = 2 },
+    ["groups.askthanks"] = { plain = 2, rough = 2, sweet = 2 },
+    ["groups.askwater"] = { plain = 2, rough = 2, sweet = 2 },
+    ["groups.callagain"] = { plain = 2, rough = 2, sweet = 2 },
+    ["groups.callcowed"] = { plain = 2, rough = 2, sweet = 2 },
+    ["groups.calldefy"] = { plain = 2, rough = 2, sweet = 2 },
+    ["groups.callgave"] = { plain = 2, rough = 2, sweet = 2 },
+    ["groups.calllent"] = { plain = 2, rough = 2, sweet = 2 },
+    ["groups.callneed"] = { plain = 2, rough = 2, sweet = 2 },
+    ["groups.callno"] = { plain = 2, rough = 2, sweet = 2 },
+    ["groups.callnone"] = { plain = 2, rough = 2, sweet = 2 },
+    ["groups.callnopeace"] = { plain = 2, rough = 2, sweet = 2 },
+    ["groups.callpeace"] = { plain = 2, rough = 2, sweet = 2 },
+    ["groups.callpromise"] = { plain = 2, rough = 2, sweet = 2 },
+    ["groups.calltheycome"] = { plain = 2, rough = 2, sweet = 2 },
+    ["groups.calltogether"] = { plain = 2, rough = 2, sweet = 2 },
+    ["groups.calltogetherno"] = { plain = 2, rough = 2, sweet = 2 },
+    ["groups.callwhat"] = { plain = 2, rough = 2, sweet = 2 },
+    ["groups.callyoucome"] = { plain = 2, rough = 2, sweet = 2 },
+    ["groups.demandcowed"] = { plain = 2, rough = 2, sweet = 2 },
+    ["groups.demanddone"] = { plain = 2, rough = 2, sweet = 2 },
+    ["groups.demandfood"] = { plain = 2, rough = 2, sweet = 2 },
+    ["groups.demandlater"] = { plain = 2, rough = 2, sweet = 2 },
+    ["groups.demandnow"] = { plain = 2, rough = 2, sweet = 2 },
+    ["groups.demandtakes"] = { plain = 2, rough = 2, sweet = 2 },
+    ["groups.demandwater"] = { plain = 2, rough = 2, sweet = 2 },
+    ["groups.doorask"] = { plain = 2, rough = 2, sweet = 2 },
+    ["groups.doordemand"] = { plain = 2, rough = 2, sweet = 2 },
+    ["groups.doorgift"] = { plain = 2, rough = 2, sweet = 2 },
+    ["groups.doorinvite"] = { plain = 2, rough = 2, sweet = 2 },
+    ["groups.doorjoin"] = { plain = 2, rough = 2, sweet = 2 },
+    ["groups.doornotmine"] = { plain = 2, rough = 2, sweet = 2 },
+    ["groups.doorpay"] = { plain = 2, rough = 2, sweet = 2 },
+    ["groups.doortell"] = { plain = 2, rough = 2, sweet = 2 },
+    ["groups.doorwarn"] = { plain = 2, rough = 2, sweet = 2 },
+    ["groups.giftbring"] = { plain = 2, rough = 2, sweet = 2 },
+    ["groups.giftdone"] = { plain = 2, rough = 2, sweet = 2 },
+    ["groups.giftglad"] = { plain = 2, rough = 2, sweet = 2 },
+    ["groups.giftkeep"] = { plain = 2, rough = 2, sweet = 2 },
+    ["groups.invitecome"] = { plain = 2, rough = 2, sweet = 2 },
+    ["groups.invitedone"] = { plain = 2, rough = 2, sweet = 2 },
+    ["groups.inviteno"] = { plain = 2, rough = 2, sweet = 2 },
+    ["groups.invitenot"] = { plain = 2, rough = 2, sweet = 2 },
+    ["groups.invitesay"] = { plain = 2, rough = 2, sweet = 2 },
+    ["groups.inviteyes"] = { plain = 2, rough = 2, sweet = 2 },
+    ["groups.joindone"] = { plain = 2, rough = 2, sweet = 2 },
+    ["groups.joinno"] = { plain = 2, rough = 2, sweet = 2 },
+    ["groups.joinsay"] = { plain = 2, rough = 2, sweet = 2 },
+    ["groups.joinyes"] = { plain = 2, rough = 2, sweet = 2 },
+    ["groups.leadno"] = { plain = 2, rough = 2, sweet = 2 },
+    ["groups.leadyes"] = { plain = 2, rough = 2, sweet = 2 },
+    ["groups.moveoutok"] = { plain = 2, rough = 2, sweet = 2 },
+    ["groups.newsask"] = { plain = 2, rough = 2, sweet = 2 },
+    ["groups.newscame"] = { plain = 2, rough = 2, sweet = 2 },
+    ["groups.newsdefied"] = { plain = 2, rough = 2, sweet = 2 },
+    ["groups.newsdemand"] = { plain = 2, rough = 2, sweet = 2 },
+    ["groups.newsgiven"] = { plain = 2, rough = 2, sweet = 2 },
+    ["groups.newsinvite"] = { plain = 2, rough = 2, sweet = 2 },
+    ["groups.newsjoin"] = { plain = 2, rough = 2, sweet = 2 },
+    ["groups.newsok"] = { plain = 2, rough = 2, sweet = 2 },
+    ["groups.newspaid"] = { plain = 2, rough = 2, sweet = 2 },
+    ["groups.newsraid"] = { plain = 2, rough = 2, sweet = 2 },
+    ["groups.newssentoff"] = { plain = 2, rough = 2, sweet = 2 },
+    ["groups.newstook"] = { plain = 2, rough = 2, sweet = 2 },
+    ["groups.newstrade"] = { plain = 2, rough = 2, sweet = 2 },
+    ["groups.newstruce"] = { plain = 2, rough = 2, sweet = 2 },
+    ["groups.newswarn"] = { plain = 2, rough = 2, sweet = 2 },
+    ["groups.paybring"] = { plain = 2, rough = 2, sweet = 2 },
+    ["groups.paydone"] = { plain = 2, rough = 2, sweet = 2 },
+    ["groups.payglad"] = { plain = 2, rough = 2, sweet = 2 },
+    ["groups.paypart"] = { plain = 2, rough = 2, sweet = 2 },
+    ["groups.tradecare"] = { plain = 2, rough = 2, sweet = 2 },
+    ["groups.tradedone"] = { plain = 2, rough = 2, sweet = 2 },
+    ["groups.tradefood"] = { plain = 2, rough = 2, sweet = 2 },
+    ["groups.tradeoh"] = { plain = 2, rough = 2, sweet = 2 },
+    ["groups.tradeshow"] = { plain = 2, rough = 2, sweet = 2 },
+    ["groups.tradewater"] = { plain = 2, rough = 2, sweet = 2 },
+    ["groups.trucechoice"] = { plain = 2, rough = 2, sweet = 2 },
+    ["groups.trucedone"] = { plain = 2, rough = 2, sweet = 2 },
+    ["groups.trucesay"] = { plain = 2, rough = 2, sweet = 2 },
+    ["groups.trucethanks"] = { plain = 2, rough = 2, sweet = 2 },
+    ["groups.warnangry"] = { plain = 2, rough = 2, sweet = 2 },
+    ["groups.warncowed"] = { plain = 2, rough = 2, sweet = 2 },
+    ["groups.warndone"] = { plain = 2, rough = 2, sweet = 2 },
+    ["groups.warnheld"] = { plain = 2, rough = 2, sweet = 2 },
+    ["groups.warnsay"] = { plain = 2, rough = 2, sweet = 2 },
+    ["groups.warnsee"] = { plain = 2, rough = 2, sweet = 2 },
     grouptrade = { plain = 2, rough = 2, sweet = 2 },
     grouptradeno = { plain = 2, rough = 2, sweet = 2 },
     grouptradeyes = { plain = 2, rough = 2, sweet = 2 },
@@ -1602,6 +1694,23 @@ return {
     ["last.short"] = { plain = 2, rough = 2, sweet = 2 },
     ["last.tell"] = { plain = 2, rough = 2, sweet = 2 },
     ["last.what"] = { plain = 2, rough = 2, sweet = 2 },
+    ["lead.air.defied"] = { plain = 2, rough = 2, sweet = 2 },
+    ["lead.air.given"] = { plain = 2, rough = 2, sweet = 2 },
+    ["lead.air.held"] = { plain = 2, rough = 2, sweet = 2 },
+    ["lead.air.invite"] = { plain = 2, rough = 2, sweet = 2 },
+    ["lead.air.join"] = { plain = 2, rough = 2, sweet = 2 },
+    ["lead.air.lost"] = { plain = 2, rough = 2, sweet = 2 },
+    ["lead.air.paid"] = { plain = 2, rough = 2, sweet = 2 },
+    ["lead.air.sentoff"] = { plain = 2, rough = 2, sweet = 2 },
+    ["lead.air.took"] = { plain = 2, rough = 2, sweet = 2 },
+    ["lead.air.trade"] = { plain = 2, rough = 2, sweet = 2 },
+    ["lead.air.truce"] = { plain = 2, rough = 2, sweet = 2 },
+    ["lead.air.warn"] = { plain = 2, rough = 2, sweet = 2 },
+    ["lead.defied"] = { plain = 2, rough = 2, sweet = 2 },
+    ["lead.given"] = { plain = 2, rough = 2, sweet = 2 },
+    ["lead.paid"] = { plain = 2, rough = 2, sweet = 2 },
+    ["lead.sentoff"] = { plain = 2, rough = 2, sweet = 2 },
+    ["lead.took"] = { plain = 2, rough = 2, sweet = 2 },
     leavethem = { plain = 2, rough = 2, sweet = 2 },
     left = { blunt = 2, careful = 2, cold = 2, dry = 2, nervous = 2, talkative = 2, terse = 2, warm = 2 },
     ["light.after"] = { blunt = 2, careful = 2, cold = 2, dry = 2, nervous = 2, talkative = 2, terse = 2, warm = 2 },
@@ -10589,6 +10698,383 @@ return {
           }
         }
       }
+    },
+    ["groups.ask"] = {
+      again = 0,
+      ask = "IGUI_HNT_you_groups_ask",
+      id = "groups.ask",
+      press = { { v = 90 } },
+      raise = { { "envoy.ask" } },
+      start = "start",
+      steps = {
+        give = { leave = true, they = { { t = "groups.askthanks" } } },
+        lend = { leave = true, they = { { t = "groups.asklent" } } },
+        no = { leave = true, they = { { t = "groups.askno" } } },
+        none = { leave = true, they = { { t = "groups.askoh" } } },
+        start = {
+          does = { { "envoy", "said" } },
+          picks = {
+            {
+              cond = { { "you.have.asked", "-envoy.answered" } },
+              does = { { "envoy", "give" } },
+              key = "IGUI_HNT_you_groups_ask_start_1",
+              to = "give"
+            },
+            {
+              cond = { { "you.have.asked", "-envoy.answered" } },
+              does = { { "envoy", "lend" } },
+              key = "IGUI_HNT_you_groups_ask_start_2",
+              to = "lend"
+            },
+            { cond = { { "-envoy.answered" } }, does = { { "envoy", "none" } }, key = "IGUI_HNT_you_groups_ask_start_3", to = "none" },
+            { cond = { { "-envoy.answered" } }, does = { { "envoy", "no" } }, key = "IGUI_HNT_you_groups_ask_start_4", to = "no" }
+          },
+          they = {
+            { cond = { { "envoy.answered" } }, t = "groups.askdone" },
+            { cond = { { "envoy.water" } }, t = "groups.askwater" },
+            { cond = { { "envoy.care" } }, t = "groups.askcare" },
+            { t = "groups.askfood" }
+          }
+        }
+      },
+      when = { { "envoy.ask" } }
+    },
+    ["groups.call"] = {
+      again = 0,
+      ask = "IGUI_HNT_you_groups_call",
+      id = "groups.call",
+      press = { { v = 40 } },
+      start = "start",
+      steps = {
+        asked = {
+          they = {
+            { cond = { { "parley.again" } }, t = "groups.callagain" },
+            { cond = { { "parley.gave" } }, t = "groups.callgave" },
+            { cond = { { "parley.lent" } }, t = "groups.calllent" },
+            { cond = { { "parley.none" } }, t = "groups.callnone" },
+            { t = "groups.callno" }
+          }
+        },
+        moved = {
+          they = {
+            { cond = { { "parley.again" } }, t = "groups.callagain" },
+            { cond = { { "parley.theycome" } }, t = "groups.calltheycome" },
+            { cond = { { "parley.youcome" } }, t = "groups.callyoucome" },
+            { t = "groups.calltogetherno" }
+          }
+        },
+        need = {
+          picks = {
+            { does = { { "parley", "askfood" } }, key = "IGUI_HNT_you_groups_call_need_1", to = "asked" },
+            { does = { { "parley", "askwater" } }, key = "IGUI_HNT_you_groups_call_need_2", to = "asked" },
+            { does = { { "parley", "askcare" } }, key = "IGUI_HNT_you_groups_call_need_3", to = "asked" }
+          },
+          they = { { t = "groups.callneed" } }
+        },
+        peace = { they = { { cond = { { "parley.truce" } }, t = "groups.callpeace" }, { t = "groups.callnopeace" } } },
+        start = {
+          picks = {
+            { key = "IGUI_HNT_you_groups_call_start_1", to = "need" },
+            { does = { { "parley", "warn" } }, key = "IGUI_HNT_you_groups_call_start_2", to = "warn" },
+            { cond = { { "parley.odds" } }, does = { { "parley", "truce" } }, key = "IGUI_HNT_you_groups_call_start_3", to = "peace" },
+            { key = "IGUI_HNT_you_groups_call_start_4", to = "together" }
+          },
+          they = { { t = "groups.callwhat" } }
+        },
+        together = {
+          picks = {
+            { cond = { { "you.have.roof" } }, does = { { "parley", "comelive" } }, key = "IGUI_HNT_you_groups_call_together_1", to = "moved" },
+            { does = { { "parley", "livewith" } }, key = "IGUI_HNT_you_groups_call_together_2", to = "moved" }
+          },
+          they = { { t = "groups.calltogether" } }
+        },
+        warn = {
+          they = {
+            { cond = { { "parley.promised" } }, t = "groups.callpromise" },
+            { cond = { { "parley.cowed" } }, t = "groups.callcowed" },
+            { t = "groups.calldefy" }
+          }
+        }
+      },
+      when = { { "parley.group" } }
+    },
+    ["groups.demand"] = {
+      again = 0,
+      ask = "IGUI_HNT_you_groups_demand",
+      id = "groups.demand",
+      press = { { v = 95 } },
+      raise = { { "envoy.demand" } },
+      start = "start",
+      steps = {
+        less = {
+          leave = true,
+          they = {
+            { cond = { { "envoy.settled" } }, t = "groups.demandtakes" },
+            { cond = { { "envoy.takes" } }, t = "groups.demandnow" },
+            { t = "groups.demandlater" }
+          }
+        },
+        no = { leave = true, they = { { cond = { { "envoy.takes" } }, t = "groups.demandnow" }, { t = "groups.demandlater" } } },
+        pay = { leave = true, they = { { t = "groups.demandtakes" } } },
+        start = {
+          does = { { "envoy", "said" } },
+          picks = {
+            {
+              cond = { { "you.have.toll", "-envoy.answered" } },
+              does = { { "envoy", "pay" } },
+              key = "IGUI_HNT_you_groups_demand_start_1",
+              to = "pay"
+            },
+            {
+              cond = { { "you.have.asked", "-envoy.answered" } },
+              does = { { "envoy", "less" } },
+              key = "IGUI_HNT_you_groups_demand_start_2",
+              to = "less"
+            },
+            { cond = { { "-envoy.answered" } }, does = { { "envoy", "no" } }, key = "IGUI_HNT_you_groups_demand_start_3", to = "no" },
+            { cond = { { "-envoy.answered" } }, does = { { "envoy", "threat" } }, key = "IGUI_HNT_you_groups_demand_start_4", to = "threat" }
+          },
+          they = {
+            { cond = { { "envoy.answered" } }, t = "groups.demanddone" },
+            { cond = { { "envoy.water" } }, t = "groups.demandwater" },
+            { t = "groups.demandfood" }
+          }
+        },
+        threat = {
+          leave = true,
+          they = {
+            { cond = { { "envoy.cowed" } }, t = "groups.demandcowed" },
+            { cond = { { "envoy.takes" } }, t = "groups.demandnow" },
+            { t = "groups.demandlater" }
+          }
+        }
+      },
+      when = { { "envoy.demand" } }
+    },
+    ["groups.gift"] = {
+      again = 0,
+      ask = "IGUI_HNT_you_groups_gift",
+      id = "groups.gift",
+      press = { { v = 90 } },
+      raise = { { "envoy.gift" } },
+      start = "start",
+      steps = {
+        decline = { leave = true, they = { { t = "groups.giftkeep" } } },
+        start = {
+          does = { { "envoy", "said" } },
+          picks = {
+            { cond = { { "-envoy.answered" } }, does = { { "envoy", "take" } }, key = "IGUI_HNT_you_groups_gift_start_1", to = "take" },
+            { cond = { { "-envoy.answered" } }, does = { { "envoy", "decline" } }, key = "IGUI_HNT_you_groups_gift_start_2", to = "decline" }
+          },
+          they = { { cond = { { "envoy.answered" } }, t = "groups.giftdone" }, { t = "groups.giftbring" } }
+        },
+        take = { leave = true, they = { { t = "groups.giftglad" } } }
+      },
+      when = { { "envoy.gift" } }
+    },
+    ["groups.invite"] = {
+      again = 0,
+      ask = "IGUI_HNT_you_groups_invite",
+      id = "groups.invite",
+      press = { { v = 90 } },
+      raise = { { "envoy.invite" } },
+      start = "start",
+      steps = {
+        mine = { leave = true, they = { { cond = { { "envoy.joined" } }, t = "groups.invitecome" }, { t = "groups.invitenot" } } },
+        no = { leave = true, they = { { t = "groups.inviteno" } } },
+        start = {
+          does = { { "envoy", "said" } },
+          picks = {
+            {
+              cond = { { "envoy.house", "-envoy.answered" } },
+              does = { { "envoy", "yes" } },
+              key = "IGUI_HNT_you_groups_invite_start_1",
+              to = "yes"
+            },
+            {
+              cond = { { "you.have.roof", "-envoy.answered" } },
+              does = { { "envoy", "mine" } },
+              key = "IGUI_HNT_you_groups_invite_start_2",
+              to = "mine"
+            },
+            { cond = { { "-envoy.answered" } }, does = { { "envoy", "no" } }, key = "IGUI_HNT_you_groups_invite_start_3", to = "no" }
+          },
+          they = { { cond = { { "envoy.answered" } }, t = "groups.invitedone" }, { t = "groups.invitesay" } }
+        },
+        yes = { leave = true, they = { { t = "groups.inviteyes" } } }
+      },
+      when = { { "envoy.invite" } }
+    },
+    ["groups.join"] = {
+      again = 0,
+      ask = "IGUI_HNT_you_groups_join",
+      id = "groups.join",
+      press = { { v = 90 } },
+      raise = { { "envoy.join" } },
+      start = "start",
+      steps = {
+        no = { leave = true, they = { { t = "groups.joinno" } } },
+        start = {
+          does = { { "envoy", "said" } },
+          picks = {
+            {
+              cond = { { "you.have.roof", "-envoy.answered" } },
+              does = { { "envoy", "yes" } },
+              key = "IGUI_HNT_you_groups_join_start_1",
+              to = "yes"
+            },
+            { cond = { { "-envoy.answered" } }, does = { { "envoy", "no" } }, key = "IGUI_HNT_you_groups_join_start_2", to = "no" }
+          },
+          they = { { cond = { { "envoy.answered" } }, t = "groups.joindone" }, { t = "groups.joinsay" } }
+        },
+        yes = { leave = true, they = { { t = "groups.joinyes" } } }
+      },
+      when = { { "envoy.join" } }
+    },
+    ["groups.moveout"] = {
+      again = 0,
+      ask = "IGUI_HNT_you_groups_moveout",
+      id = "groups.moveout",
+      press = { { v = 30 } },
+      start = "start",
+      steps = { start = { does = { { "recruit", "leave" } }, they = { { t = "groups.moveoutok" } } } },
+      when = { { "you.moved.in" } }
+    },
+    ["groups.news"] = {
+      again = 0,
+      ask = "IGUI_HNT_you_groups_news",
+      id = "groups.news",
+      press = { { v = 70 } },
+      raise = { { "news.callers" } },
+      start = "start",
+      steps = {
+        ok = { they = { { t = "groups.newsok" } } },
+        start = {
+          picks = {
+            { does = { { "news", "told" } }, key = "IGUI_HNT_you_groups_news_start_1", to = "ok" }
+          },
+          they = {
+            { cond = { { "news.raid" } }, t = "groups.newsraid" },
+            { cond = { { "news.given" } }, t = "groups.newsgiven" },
+            { cond = { { "news.sentoff" } }, t = "groups.newssentoff" },
+            { cond = { { "news.paid" } }, t = "groups.newspaid" },
+            { cond = { { "news.defied" } }, t = "groups.newsdefied" },
+            { cond = { { "news.took" } }, t = "groups.newstook" },
+            { cond = { { "news.demand" } }, t = "groups.newsdemand" },
+            { cond = { { "news.warn" } }, t = "groups.newswarn" },
+            { cond = { { "news.truce" } }, t = "groups.newstruce" },
+            { cond = { { "news.trade" } }, t = "groups.newstrade" },
+            { cond = { { "news.ask" } }, t = "groups.newsask" },
+            { cond = { { "news.invite" } }, t = "groups.newsinvite" },
+            { cond = { { "news.join" } }, t = "groups.newsjoin" },
+            { t = "groups.newscame" }
+          }
+        }
+      },
+      when = { { "news.callers" } }
+    },
+    ["groups.pay"] = {
+      again = 0,
+      ask = "IGUI_HNT_you_groups_pay",
+      id = "groups.pay",
+      press = { { v = 90 } },
+      raise = { { "envoy.pay" } },
+      start = "start",
+      steps = {
+        start = {
+          does = { { "envoy", "said" } },
+          picks = {
+            { cond = { { "-envoy.answered" } }, does = { { "envoy", "take" } }, key = "IGUI_HNT_you_groups_pay_start_1", to = "take" }
+          },
+          they = { { cond = { { "envoy.answered" } }, t = "groups.paydone" }, { t = "groups.paybring" } }
+        },
+        take = { leave = true, they = { { cond = { { "envoy.part" } }, t = "groups.paypart" }, { t = "groups.payglad" } } }
+      },
+      when = { { "envoy.pay" } }
+    },
+    ["groups.second"] = {
+      again = 0,
+      ask = "IGUI_HNT_you_groups_second",
+      id = "groups.second",
+      press = { { v = 20 } },
+      start = "start",
+      steps = { start = { does = { { "lead", "second" } }, they = { { cond = { { "lead.yes" } }, t = "groups.leadyes" }, { t = "groups.leadno" } } } },
+      when = { { "lead.can" } }
+    },
+    ["groups.trade"] = {
+      again = 0,
+      ask = "IGUI_HNT_you_groups_trade",
+      id = "groups.trade",
+      press = { { v = 90 } },
+      raise = { { "envoy.trade" } },
+      start = "start",
+      steps = {
+        look = {
+          does = {
+            { "open", "trade", cond = { { "would.trade", "in.reach" } } }
+          },
+          they = { { t = "groups.tradeshow" } }
+        },
+        no = { leave = true, they = { { t = "groups.tradeoh" } } },
+        start = {
+          does = { { "envoy", "said" } },
+          picks = {
+            { cond = { { "in.reach", "-envoy.answered" } }, does = { { "envoy", "look" } }, key = "IGUI_HNT_you_groups_trade_start_1", to = "look" },
+            { cond = { { "-envoy.answered" } }, does = { { "envoy", "no" } }, key = "IGUI_HNT_you_groups_trade_start_2", to = "no" }
+          },
+          they = {
+            { cond = { { "envoy.answered" } }, t = "groups.tradedone" },
+            { cond = { { "envoy.wants.water" } }, t = "groups.tradewater" },
+            { cond = { { "envoy.wants.care" } }, t = "groups.tradecare" },
+            { t = "groups.tradefood" }
+          }
+        }
+      },
+      when = { { "envoy.trade" } }
+    },
+    ["groups.truce"] = {
+      again = 0,
+      ask = "IGUI_HNT_you_groups_truce",
+      id = "groups.truce",
+      press = { { v = 95 } },
+      raise = { { "envoy.truce" } },
+      start = "start",
+      steps = {
+        no = { leave = true, they = { { t = "groups.trucechoice" } } },
+        start = {
+          does = { { "envoy", "said" } },
+          picks = {
+            { cond = { { "-envoy.answered" } }, does = { { "envoy", "yes" } }, key = "IGUI_HNT_you_groups_truce_start_1", to = "yes" },
+            { cond = { { "-envoy.answered" } }, does = { { "envoy", "no" } }, key = "IGUI_HNT_you_groups_truce_start_2", to = "no" }
+          },
+          they = { { cond = { { "envoy.answered" } }, t = "groups.trucedone" }, { t = "groups.trucesay" } }
+        },
+        yes = { leave = true, they = { { t = "groups.trucethanks" } } }
+      },
+      when = { { "envoy.truce" } }
+    },
+    ["groups.warn"] = {
+      again = 0,
+      ask = "IGUI_HNT_you_groups_warn",
+      id = "groups.warn",
+      press = { { v = 95 } },
+      raise = { { "envoy.warn" } },
+      start = "start",
+      steps = {
+        promise = { leave = true, they = { { t = "groups.warnheld" } } },
+        shrug = { leave = true, they = { { t = "groups.warnsee" } } },
+        start = {
+          does = { { "envoy", "said" } },
+          picks = {
+            { cond = { { "-envoy.answered" } }, does = { { "envoy", "promise" } }, key = "IGUI_HNT_you_groups_warn_start_1", to = "promise" },
+            { cond = { { "-envoy.answered" } }, does = { { "envoy", "shrug" } }, key = "IGUI_HNT_you_groups_warn_start_2", to = "shrug" },
+            { cond = { { "-envoy.answered" } }, does = { { "envoy", "threat" } }, key = "IGUI_HNT_you_groups_warn_start_3", to = "threat" }
+          },
+          they = { { cond = { { "envoy.answered" } }, t = "groups.warndone" }, { t = "groups.warnsay" } }
+        },
+        threat = { leave = true, they = { { cond = { { "envoy.cowed" } }, t = "groups.warncowed" }, { t = "groups.warnangry" } } }
+      },
+      when = { { "envoy.warn" } }
     },
     ["hard.afraid"] = {
       again = 17280,

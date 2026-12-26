@@ -4,7 +4,7 @@
 -- New checks go in a function of their own, called at the end.
 
 local HN
-local GROUP_MODS = { "Group", "Commons", "Envoy", "Barter", "War", "GroupCheck", "Deal" }
+local GROUP_MODS = { "Group", "Commons", "Envoy", "Barter", "War", "GroupCheck", "Deal", "Visit", "Parley", "Recruit", "Lead" }
 ONLY_GROUP = ONLY_GROUP -- (a check may ask for fewer of the files: { Group = true })
 
 -- A fresh session with the group files on top of the mod.
@@ -1379,12 +1379,16 @@ local function groupsG6()
     H.expect(E.intend(ga, "ask", gy, { kind = "food" }, G.now()) == false and E.intents("player")[1].k == "demand", "(a demand is not put aside for a question)")
     day(); day(); day(); day()
     local told = nil
-    W.onRaid = function(gid, side, ids) told = { gid = gid, side = side, n = #ids } end
+    local goes = false -- (whoever plays it near you says whether anybody really sets out)
+    W.onRaid = function(gid, side, ids) told = { gid = gid, side = side, n = #ids } return goes end
     W.think(ga, G.get(ga), G.now())
     H.expect(told == nil and (W.of(ga, gy) == nil or W.of(ga, gy).step == nil), "days go by and nobody has said it to you: still nothing comes of it")
     said = E.told(ga)
     H.expect(said ~= nil and said.k == "demand" and W.of(ga, gy).asked ~= nil, "one of them makes the demand to your face")
     E.refused(ga, gy)
+    day()
+    H.expect(W.think(ga, G.get(ga), G.now()) == nil and told ~= nil and W.of(ga, gy).raidAt == nil and W.cost(ga, gy) < W.COST.raid * 0.5, "you said no, and nobody can get to you: nothing is booked, and it has cost them nothing")
+    told, goes = nil, true
     day()
     H.expect(W.think(ga, G.get(ga), G.now()) == "raid" and E.busy(ga) == nil and told ~= nil and told.gid == ga and told.side == gy and told.n >= 1, "you said no: now they would come. Whoever plays that near you is told who; nothing happens on paper")
     told = nil

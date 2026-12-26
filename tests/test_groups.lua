@@ -18,6 +18,11 @@ assert(cut ~= nil, "the made-up world's end was not found in tests/test_bootstra
 world = string.sub(world, 1, cut)
 local _, lines = string.gsub(world, "\n", "\n")
 GROUPS_LINE0 = lines + 1 -- (a line number in an error, less this, is the line in checks.lua)
-local chunk, err = loadstring(world .. "\n" .. read("tests/groups/checks.lua"), "=world+checks")
+-- (tests/groups/near.lua, groups-near-plan.md, goes in before the tally: it uses the same helpers)
+local checks = read("tests/groups/checks.lua")
+local tally = string.find(checks, "\nH%.done%(%)%s*$")
+assert(tally ~= nil, "the tally at the end of tests/groups/checks.lua was not found")
+checks = string.sub(checks, 1, tally) .. "\n" .. read("tests/groups/near.lua") .. "\n" .. read("tests/groups/recruit.lua") .. "\n" .. read("tests/groups/lead.lua") .. "\nH.done()\n"
+local chunk, err = loadstring(world .. "\n" .. checks, "=world+checks")
 assert(chunk, err)
 chunk()

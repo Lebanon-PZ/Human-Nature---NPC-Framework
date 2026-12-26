@@ -162,6 +162,10 @@ Win.ROWS = {
     { "Trust test: good deeds, blows, fear and need: does each count? (put back after)", "trust", sp = true },
     { "Thread test: do they talk about what is true?", "thread", sp = true },
     { "Sign test: a wave, stop, come here, hands up: do they read them? (Invisible off)", "sign", sp = true },
+    { "Caller test: another group comes to your door, three times (near a house)", "visitcall", sp = true },
+    { "Raid test: three come at you, and you leave them the house (near a house)", "visitraid", sp = true },
+    { "Their-door test: you ask another group for food (near a house)", "visitdoor", sp = true },
+    { "Second test: you name a second, go out, and they answer the door (near a house)", "visitsecond", sp = true },
     { tab = "Company", head = "Helping and going along" },
     { "Give test: bread to a hungry one, to a full one; a pencil; and you ask for food", "give", sp = true },
     { "Trade test: water for beans, a pencil refused (in the open)", "trade", sp = true },
@@ -360,6 +364,10 @@ Win.ACTIONS = {
     mood = function(win, p) HN.MoodTest.mood(p) return "Mood test: the answer shows over your head in about a minute" end, -- (v0.2.121)
     farfolk = function(win, p) HN.FarFolkTest.far(p) return "Neighbors test: the answer shows over your head" end, -- (v0.2.122)
     groups = function(win, p) local l = HN.GroupCheck.selfTest() return l[#l] end, -- (groups-plan.md)
+    visitcall = function(win, p) HN.VisitTest.call(p) return "Caller test: the answer shows over your head in a few minutes" end, -- (groups-near-plan.md)
+    visitraid = function(win, p) HN.VisitTest.raid(p) return "Raid test: the answer shows over your head in a few minutes" end,
+    visitdoor = function(win, p) HN.VisitTest.door(p) return "Their-door test: the answer shows over your head" end,
+    visitsecond = function(win, p) HN.VisitTest.second(p) return "Second test: the answer shows over your head in a few minutes" end, -- (HN_Lead)
     social = function(win, p) HN.RT.socialTest(p, "selfTest") end, -- (v0.2.123)
     dialogue = function(win, p) HN.RT.socialTest(p, "talkTest") end,
     leap = function(win, p) HN.LeapTest.leap(p) return "Leap test: the answer shows over your head in under a minute" end, -- (v0.2.124)
