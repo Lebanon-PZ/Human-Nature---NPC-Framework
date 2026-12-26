@@ -37,7 +37,19 @@ do
     end
 end
 HouseDef = nil
-getWorld = function() return H.java("IsoWorld", { getMetaGrid = function() return H.java("IsoMetaGrid", { getBuildingAt = function() return HouseDef end, getBuildingsIntersecting = function() end }) end }) end
+ArrayList = { new = function() local t = {} local l = jlist(t) rawset(l, "add", function(_, v) t[#t + 1] = v end) return l end }
+-- (the map window's street editor: a few streets as they lie at West Point, and one through the fields)
+STREETS = { { "Oak St", 10977, 6751, 11609, 6751 }, { "10th St", 11262, 6717, 11262, 6896 }, { "Goggins St (Old Rd)", 11238, 6848, 11396, 6848 }, { "Southern Railroad (Muldraugh - Fort Knox)", 11300, 6000, 11300, 7000 }, { "KY-79", 11600, 3500, 11600, 6300 } }
+fileExists = function(f) return f == "media/maps/Muldraugh, KY/streets.xml" end
+getLotDirectories = function() return jlist({ "Somewhere, KY", "Muldraugh, KY" }) end
+UIWorldMap = { new = function()
+    local file, added = nil, {}
+    local ed = H.java("EditStreetsV1", { setStreetData = function(_, f) file = added[f] and f or nil OPENED = file end, getStreetCount = function() return file ~= nil and #STREETS or 0 end,
+        getStreetByIndex = function(_, i) local s = assert(STREETS[i + 1]) return H.java("EditStreetV1", { getTranslatedText = function() return s[1] end, getNumPoints = function() return 2 end, getPointX = function(_, p) return s[2 + p * 2] end, getPointY = function(_, p) return s[3 + p * 2] end }) end })
+    local api = H.java("WorldMapStreetsV1", { getEditorAPI = function() return ed end, addStreetData = function(_, f) added[f] = true end, clearStreetData = function() added = {} end })
+    return H.java("UIWorldMap", { getAPIv3 = function() return H.java("UIWorldMapV3", { getStreetsAPI = function() return api end }) end })
+end }
+getWorld = function() return H.java("IsoWorld", { getMetaGrid = function() return H.java("IsoMetaGrid", { getBuildingAt = function(_, x, y) return AT ~= nil and AT(x, y) or HouseDef end, getZonesAt = function() return jlist(ZONES or {}) end, getBuildingsIntersecting = function(_, x, y, w, h, out) for _, b in ipairs(ABOUT or {}) do if b:getX() < x + w and b:getX2() > x and b:getY() < y + h and b:getY2() > y then out:add(b) end end end }) end }) end
 
 REAL_TALK = true
 placePlayer(8159, 11661)
@@ -77,6 +89,74 @@ A.GREY = 0
 local function hours(h) worldHours = worldHours + h timeOfDay = HN.mod(worldHours, 24) end
 local function minutes(m) hours(m / 60) end
 local function pass(s) for _ = 1, s do nowMs = nowMs + 1000 HN.tick(getTimestampMs(), 1, false) A.step(HN.now()) end end
+
+---------------------------------------------------------------------------
+-- 0. Where, in words (HN_Where)
+---------------------------------------------------------------------------
+do
+    local Where = HN.Where
+    H.expect(Where.streets == 4 and OPENED == nil, "the streets are read as the game starts, the railroad is none, and the map is let go (" .. Where.streets .. ")")
+    local function house(x, y, ...)
+        local rooms = {}
+        for i, n in ipairs({ ... }) do rooms[i] = H.java("RoomDef", { getName = function() return n end }) end
+        return H.java("BuildingDef", { getX = function() return x end, getY = function() return y end, getX2 = function() return x + 12 end, getY2 = function() return y + 10 end, getRooms = function() return jlist(rooms) end })
+    end
+    ABOUT = {}
+    AT = function(x, y) for _, d in ipairs(ABOUT) do if x >= d:getX() and x < d:getX2() and y >= d:getY() and y < d:getY2() then return d end end return nil end
+    local function is(x, y, want, what)
+        Where.forget()
+        local t = A.spot(x, y)
+        H.expect(t == want, what .. ": " .. t)
+    end
+    is(11400, 6755, "a spot on Oak St, northwest side of West Point", "on the road")
+    is(11264, 6752, "the corner of Oak St and 10th St, west side of West Point", "where two meet")
+    is(11400, 6830, "a spot on Goggins St, west side of West Point", "the name people use")
+    is(11640, 6860, "a spot off Oak St in West Point", "in the middle of town, a way from the road")
+    is(11602, 6200, "a spot on KY-79, just north of West Point", "a road out of town")
+    is(11602, 5000, "a spot on KY-79, north of West Point", "further out")
+    is(11602, 4000, "a spot on KY-79, a long way northwest of Valley Station", "far out")
+    ZONES = { H.java("Zone", { getType = function() return "Vegitation" end }), H.java("Zone", { getType = function() return "DeepForest" end }) }
+    is(11700, 5000, "a spot in the woods off KY-79, west of Valley Station", "in the woods")
+    ZONES = { H.java("Zone", { getType = function() return "TownZone" end }) }
+    is(11602, 6200, "a spot on KY-79, north side of West Point", "the map says it is town still")
+    ZONES = nil
+    ABOUT = { house(11400, 6760, "kitchen", "bedroom", "bathroom") }
+    is(11405, 6765, "a house on Oak St, west side of West Point", "a house")
+    ABOUT[2] = house(11430, 6762, "church", "office")
+    ABOUT[3] = house(11380, 6700, "gasstore")
+    ABOUT[4] = house(11414, 6762, "bedroom")
+    is(11405, 6765, "a house by the church on Oak St in West Point", "a house beside a place everybody knows, the nearest one")
+    is(11435, 6765, "a church on Oak St, northwest side of West Point", "that place itself")
+    ABOUT = { house(11400, 6760, "pharmacy", "storage") }
+    is(11405, 6765, "a pharmacy on Oak St, west side of West Point", "a pharmacy is a pharmacy, no longer a clinic or a place")
+    ABOUT = { house(8100, 11600, "bedroom") }
+    is(8105, 11605, "a house in Rosewood", "a map without street names there: as good as before")
+    -- kept: the second time nothing is asked of the map
+    local asked, own = 0, Where.kind
+    Where.kind = function(d) asked = asked + 1 return own(d) end
+    A.spot(8106, 11606) local one = asked A.spot(8106, 11606)
+    H.expect(one > 0 and asked == one, "named once, it is known")
+    for i = 1, Where.KEEP + 20 do A.spot(8000 + i, 11000) end
+    A.spot(8106, 11606)
+    H.expect(asked == one * 2, "and not kept for ever")
+    Where.kind = own
+    -- every kind has its words
+    local none = {}
+    for _, k in ipairs(HN.Scout.KINDS) do
+        if EN["IGUI_HNT_found_" .. k[1]] == nil then none[#none + 1] = k[1] end
+        if not Where.DULL[k[1]] and EN["IGUI_HNT_where_the_" .. k[1]] == nil then none[#none + 1] = "the " .. k[1] end
+    end
+    H.expect(#none == 0 and EN.IGUI_HNT_found_building ~= nil, "words for every kind of place (" .. table.concat(none, ", ") .. ")")
+    -- a game without the street editor
+    local ui = UIWorldMap
+    UIWorldMap = nil
+    Where.start()
+    ABOUT = { house(11400, 6760, "bedroom") }
+    is(11405, 6765, "a house, west side of West Point", "no street names to be had")
+    UIWorldMap = ui
+    Where.start()
+    ABOUT, AT = nil, nil
+end
 
 ---------------------------------------------------------------------------
 -- 1. The sets
@@ -152,7 +232,7 @@ do
     A.speak(near, "air.call")
     H.expect(#got == 1, "on another channel you hear nothing")
     set.ch = 88000
-    H.expect(A.spot(8159, 11661) == "a place in Rosewood" and A.spot(8159, 10900) == "a place north of Rosewood", "where, in words: " .. A.spot(8159, 10900))
+    H.expect(A.spot(8159, 11661) == "a spot in Rosewood" and A.spot(8159, 10900) == "a spot, north of Rosewood", "where, in words: " .. A.spot(8159, 10900))
     clear()
 end
 
@@ -793,9 +873,55 @@ do
     -- the scan
     w:does("scan")
     H.expect(RU.scanning, "scanning")
+    -- (game time goes on by ms, and the window is drawn)
+    local function wait(ms) for _ = 1, ms / 100 do nowMs = nowMs + 100 HN.tick(getTimestampMs(), 1, false) w:prerender() end end
     w:prerender()
+    H.expect(ds.ch == 88200, "the first step waits its moment too")
+    RU.scan() RU.scan() RU.scan() RU.scan()
+    w:prerender()
+    H.expect(RU.scanning and ds.ch == 88200, "pressing it over and over gets you nowhere sooner")
+    wait(1000)
+    H.expect(ds.ch == 88600 and w.big == "88.6", "half a second a channel, and your set is really there (" .. ds.ch .. ")")
+    local n0 = #A.log
     A.speak(ann, "air.call", nil, { ch = 88000 })
-    H.expect(not RU.scanning and ds.ch == 88000 and A.log[#A.log].kind == nil and A.log[#A.log].who == ann.id, "it stops on the first voice, and you hear it")
+    H.expect(RU.scanning, "a voice where the needle is not: the scan goes on")
+    A.speak(ann, "air.call", nil, { ch = 88600 })
+    H.expect(not RU.scanning and ds.ch == 88600 and A.log[#A.log].kind == nil and A.log[#A.log].who == ann.id, "a voice where it is: it stops, and you hear it")
+    -- somebody has just been talking there
+    A.speak(ann, "air.call", nil, { ch = 89600 })
+    n0 = #A.log
+    w:does("scan") wait(2400)
+    H.expect(RU.scanning and #A.log == n0, "not there yet")
+    wait(200)
+    H.expect(not RU.scanning and ds.ch == 89600 and #A.log == n0 + 1 and A.log[#A.log].kind == "warm", "it stops where somebody talked a moment ago, and says so (" .. ds.ch .. ")")
+    -- by hand: nothing is told you, however fast you turn it
+    A.speak(ann, "air.call", nil, { ch = 90200 })
+    n0 = #A.log
+    for _ = 1, 3 do w:onMouseWheel(1) end
+    H.expect(ds.ch == 89000 and #A.log == n0, "the wheel (" .. ds.ch .. ")")
+    for _ = 1, 6 do w:onMouseWheel(-1) wait(100) end
+    H.expect(ds.ch == 90200 and #A.log == n0, "turned past it by hand: no word that somebody was there")
+    w:onMouseWheel(1) w:does("scan") wait(400)
+    H.expect(#A.log == n0, "nor by turning next to it and scanning, before its moment is over")
+    w:onJoypadDirRight()
+    H.expect(not RU.scanning, "turning it stops the scan")
+    -- the whole dial
+    RU.hot = {}
+    A.speak(ann, "air.call", nil, { ch = 88000 })
+    RU.tune(88000) w:fill() w:does("scan")
+    local t0 = HN.now()
+    while RU.scanning and (ds.ch ~= 88000 or HN.now() - t0 < 1000) and HN.now() - t0 < 400000 do wait(100) end
+    H.expect(ds.ch == 88000 and RU.scanning and HN.now() - t0 > 150000 and HN.now() - t0 < 180000, "once round the dial takes minutes; what was said that long ago is gone (" .. (HN.now() - t0) .. ")")
+    local own = isGamePaused
+    isGamePaused = function() return true end
+    local at0 = ds.ch
+    for _ = 1, 20 do nowMs = nowMs + 100 w:prerender() end
+    isGamePaused = own
+    H.expect(ds.ch == at0, "paused: no free scan")
+    HN.tick(getTimestampMs(), 1, false)
+    w:does("scan") RU.tune(88000) w:fill()
+    A.speak(ann, "air.call", nil, { ch = 88000 })
+    H.expect(not RU.scanning and A.log[#A.log].who == ann.id, "on your own channel again")
     -- bad weather: the game garbles the words and throws our number away
     local nl = #A.log
     BADWEATHER = true
@@ -923,7 +1049,7 @@ do
     t = play(XT.miss)
     H.expect(string.find(t, "DEAD WALKIE TEST PASS", 1, true) ~= nil, "the Dead walkie test, played: " .. t)
     XT.self(player)
-    H.expect(answers[#answers] == "RADIO SELF-TEST: 8 of 8 OK", "the self-test, played: " .. tostring(answers[#answers]))
+    H.expect(answers[#answers] == "RADIO SELF-TEST: 9 of 9 OK", "the self-test, played: " .. tostring(answers[#answers]))
     getText, getCore, getModStorage = keep[1], keep[2], keep[3]
 end
 do

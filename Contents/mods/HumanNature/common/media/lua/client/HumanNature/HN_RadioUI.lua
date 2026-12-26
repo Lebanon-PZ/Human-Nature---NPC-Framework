@@ -2,7 +2,11 @@
 --
 -- At the top the dial of the set you hold, sit beside or drive with: its channels from end to end,
 -- a needle where you are, a mark wherever you have heard somebody. Click on it to tune, turn the
--- wheel over it to go step by step, or press Scan: the needle runs, and stops on the first voice.
+-- wheel over it to go step by step, or press Scan: the set goes from channel to channel, listens a
+-- moment on each, and stops where somebody talks or has just been talking. That takes minutes for
+-- the whole dial (Joe, 2026-12-25: a radio out has to cost you something), and meanwhile you hear
+-- nothing of your own channel. Turning it by hand tells you nothing sooner: only a scan says that a
+-- channel was in use a moment ago, and starting one again waits the full moment again.
 -- Under it on the left the channels you know and whose voices they were; on the right what was
 -- said, by you and to you, garbled where it came garbled. At the bottom what you could say now
 -- (HN_Air: Air.offers); click one. A line that is not so says that it is a lie, as in a talk.
@@ -21,7 +25,8 @@
 --
 -- Call rate: shut: one compare for each key press. Open: drawn each frame by the game, no tables or
 -- strings made in that; twice a second it looks whether anything has changed, and is laid out again
--- only then. Scanning: a step every RU.SCAN_MS.
+-- only then. Scanning: a step every RU.SCAN_MS of game time (none while paused). A line on the air:
+-- one table write.
 --
 -- Read from vanilla 42.23: ISRadioAction (a set is switched on and tuned by DeviceData.setIsTurnedOn
 -- and setChannel, with playSoundSend for the click), ISInventoryPaneContextMenu.equipWeapon,
@@ -45,8 +50,8 @@ RU.KEY = Keyboard.KEY_COMMA or 51   -- (free in the game's own list)
 RU.WIDE = 44                 -- times the height of the text ...
 RU.MOST_W, RU.MOST_H = 0.44, 0.7 -- ... and at most these shares of the screen
 RU.LOOK_MS = 500
-RU.SCAN_MS = 70
-RU.SCAN_STEP = 400           -- the needle, a step of the scan
+RU.SCAN_MS = 500             -- a scan listens so long on each channel (320 of them on this dial: under three minutes)
+RU.HOT_MS = 60000            -- somebody talked there so lately: the scan stops all the same
 RU.STEP = 200                -- a click of the wheel: 0.2, as on the game's dial
 RU.FROM, RU.TO = 86000, 150000 -- the part of the dial that is drawn: where a cheap walkie and people's own channels are
 RU.SAID = 7                  -- lines of what was said, at least
@@ -54,6 +59,7 @@ RU.OFFERS = 7                -- things to say, at most at once
 RU.FILE = "HumanNature_radio.txt"
 RU.open = false
 RU.scanning = false
+RU.hot = {}                  -- channel -> when somebody last talked on it, where your set could have heard it
 
 local FONT = UIFont.Small
 local NUMBERS = {} -- (what stands on the dial: 88, 98, 108 ...)
@@ -128,21 +134,33 @@ function RU.help()
     elseif s.why == "muted" then HN.tryOnce("radioui.mic", function() s.d:setMicIsMuted(false) end) end
 end
 
--- A voice on another channel while you scan: the needle stops there, and you hear it.
+-- A voice: the scan stops if it has just come by there, and you hear it. If not, the channel stays
+-- warm for a while, for the scan to find.
 local toYou = Air.toYou
 Air.toYou = function(m)
-    if RU.scanning then
-        local s = RU.state()
-        if s.d ~= nil and s.why == nil and m.ch >= s.d:getMinChannelRange() and m.ch <= s.d:getMaxChannelRange() then
-            local p = you()
-            local d2 = HN.dist2(p:getX(), p:getY(), m.x, m.y)
-            if d2 > 9 and d2 < m.r * m.r then
-                RU.scanning = false
-                s.d:setChannel(m.ch)
-            end
+    local p = you()
+    if p ~= nil then
+        local d2 = HN.dist2(p:getX(), p:getY(), m.x, m.y)
+        if d2 > 9 and d2 < m.r * m.r then
+            if RU.scanning and m.ch == RU.needle then RU.scanning = false else RU.hot[m.ch] = HN.now() end
         end
     end
     return toYou(m)
+end
+-- The set really is on the channel the needle shows, so what you miss meanwhile you miss.
+function RU.step(now)
+    local s = RU.state()
+    if s.d == nil or s.why ~= nil then RU.scanning = false return end
+    local lo, hi = math.max(RU.FROM, s.d:getMinChannelRange()), math.min(RU.TO, s.d:getMaxChannelRange())
+    local ch = (RU.needle or s.d:getChannel()) + RU.STEP
+    if ch > hi or ch < lo then ch = math.ceil(lo / RU.STEP) * RU.STEP end
+    RU.needle = ch
+    s.d:setChannelRaw(ch) -- (without the click of the dial: that comes once, where it stops)
+    local at = RU.hot[ch]
+    if at == nil or now - at > RU.HOT_MS then return end
+    RU.hot[ch], RU.scanning = nil, false
+    s.d:setChannel(ch)
+    Air.note({ name = Radio.mhz(ch), text = getText("IGUI_HN_radio_warm"), ch = ch, kind = "warm" })
 end
 
 ---------------------------------------------------------------------------
@@ -204,7 +222,7 @@ function RU.channelAt(share) return RU.FROM + math.max(0, math.min(1, share)) * 
 local function sum(s, ch)
     local rec, w = Air.talkingTo()
     local p = you()
-    return math.floor(p:getX() / 20) .. "," .. math.floor(p:getY() / 20) .. "|" .. Air.version() .. "|" .. tostring(ch) .. "|" .. tostring(s.why) .. "|" .. Options.look() .. "|" .. (rec ~= nil and rec.id .. tostring(w.kind) .. tostring(rec.missing ~= nil) .. tostring(rec.come ~= nil) or "") .. "|" .. getCore():getScreenWidth() .. "x" .. getCore():getScreenHeight() .. "|" .. getTextManager():getFontHeight(FONT) .. "|" .. tostring(RU.scanning)
+    return math.floor(p:getX() / 20) .. "," .. math.floor(p:getY() / 20) .. "|" .. Air.version() .. "|" .. tostring(RU.scanning or ch) .. "|" .. tostring(s.why) .. "|" .. Options.look() .. "|" .. (rec ~= nil and rec.id .. tostring(w.kind) .. tostring(rec.missing ~= nil) .. tostring(rec.come ~= nil) or "") .. "|" .. getCore():getScreenWidth() .. "x" .. getCore():getScreenHeight() .. "|" .. getTextManager():getFontHeight(FONT) 
 end
 
 local function fit(text, w) -- (cut short, with dots, when it is too long)
@@ -328,7 +346,7 @@ function Win.draw(self)
         self:drawRect(x + math.floor(w * self.marks[i]) - 1, y + math.floor(h * 0.16), 3, math.floor(h * 0.3), 0.9, t[1], t[2], t[3])
     end
     if self.ch ~= nil then
-        local at = RU.at(RU.scanning and RU.needle or self.ch)
+        local at = RU.at(self.ch)
         local k = S.id == "sleek" and S.key or S.line
         self:drawRect(x + math.floor((w - 2) * at), y + 1, 2, h - 2, 1, k[1], k[2], k[3])
     end
@@ -365,11 +383,12 @@ end
 -- Is anything different? Twice a second while it is open. And the scan's needle.
 function Win:watch()
     local ms = getTimestampMs()
-    if RU.scanning and (self.scanAt == nil or ms >= self.scanAt) then
-        self.scanAt = ms + RU.SCAN_MS
-        RU.needle = (RU.needle or self.ch or RU.FROM) + RU.SCAN_STEP
-        local lo, hi = math.max(RU.FROM, self.s.d ~= nil and self.s.d:getMinChannelRange() or RU.FROM), math.min(RU.TO, self.s.d ~= nil and self.s.d:getMaxChannelRange() or RU.TO)
-        if RU.needle > hi then RU.needle = lo end
+    if RU.scanning and HN.now() >= RU.scanAt and isGamePaused() ~= true then
+        RU.scanAt = HN.now() + RU.SCAN_MS
+        RU.step(HN.now())
+        self.ch, self.big = RU.needle, Radio.mhz(RU.needle)
+        self.bigW = getTextManager():MeasureStringX(UIFont.Medium, self.big)
+        if not RU.scanning then self:fill() end
     end
     if self.lookAt ~= nil and ms < self.lookAt and self.lookAt - ms <= RU.LOOK_MS then return end
     self.lookAt = ms + RU.LOOK_MS
@@ -425,7 +444,7 @@ function RU.scan()
     local s = RU.state()
     if s.d == nil or s.why ~= nil then return end
     RU.scanning = not RU.scanning
-    RU.needle = s.d:getChannel()
+    RU.needle, RU.scanAt = s.d:getChannel(), HN.now() + RU.SCAN_MS
     if RU.win ~= nil then RU.win:fill() end
 end
 function Win:does(what, i)
@@ -514,8 +533,8 @@ function Win:move(by)
 end
 function Win:onJoypadDirUp() self:move(-1) end
 function Win:onJoypadDirDown() self:move(1) end
-function Win:onJoypadDirLeft() if self.ch ~= nil then RU.tune(self.ch - RU.STEP) self:fill() end end
-function Win:onJoypadDirRight() if self.ch ~= nil then RU.tune(self.ch + RU.STEP) self:fill() end end
+function Win:onJoypadDirLeft() RU.scanning = false if self.ch ~= nil then RU.tune(self.ch - RU.STEP) self:fill() end end
+function Win:onJoypadDirRight() RU.scanning = false if self.ch ~= nil then RU.tune(self.ch + RU.STEP) self:fill() end end
 function Win:onJoypadDown(button)
     if button == Joypad.AButton then if self.sel ~= nil then self:pick(self.sel) end
     elseif button == Joypad.XButton then RU.scan()
@@ -597,7 +616,7 @@ function RU.onKeyPressed(key)
 end
 function RU.reset()
     RU.close()
-    RU.win = nil
+    RU.win, RU.hot = nil, {}
 end
 -- With a controller: the game's own window of a set you can talk into opens ours beside it.
 if ISRadioWindow ~= nil and ISRadioWindow.activate ~= nil and not ISRadioWindow.hnRadio then
