@@ -8373,7 +8373,7 @@ local function section32()
     H.expect(H.logged("==== RUN ALL CHECKS: 16 passed, 4 failed, 0 not run %(" .. r.name .. ", Human Nature "),
         "the summary: 16 passed, 4 failed (the living self-test has no real items here: section 124 has), nothing left out")
     H.expect(H.logged("PASS     voice self%-test: VOICE TEST: 3 of 3 OK"), "voice self-test: PASS (v0.1.74)")
-    H.expect(H.logged("PASS     scheduler self%-test: SCHEDULER TEST: 11 of 11 OK"), "scheduler self-test: PASS (v0.1.105)")
+    H.expect(H.logged("PASS     scheduler self%-test: SCHEDULER TEST: 12 of 12 OK"), "scheduler self-test: PASS (v0.1.105)")
     H.expect(H.logged("FAIL     who they are self%-test: WHO TEST: 0 of 7 OK"), "who they are (v0.1.72): this fake world has no trait lists, so it fails and says so")
     for _, stage in ipairs(Ch.STAGES) do
         H.expect(H.count("%u[%u ]+ +" .. stage:gsub("%-", "%%-") .. ": ") == 1, "one list line for '" .. stage .. "'")
@@ -11575,7 +11575,7 @@ local function section50()
     for i = 1, #lines - 1 do
         H.expect(string.find(lines[i], " ok: ", 1, true) ~= nil, lines[i])
     end
-    H.expect(lines[#lines] == "SCHEDULER TEST: 11 of 11 OK", "scheduler self-test: " .. lines[#lines])
+    H.expect(lines[#lines] == "SCHEDULER TEST: 12 of 12 OK", "scheduler self-test: " .. lines[#lines])
 
     -- every job the mod runs says how often, on which clock; the old OnTick loop is gone
     local names = {}

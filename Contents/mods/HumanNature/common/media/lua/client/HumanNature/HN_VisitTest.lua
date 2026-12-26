@@ -277,7 +277,7 @@ local RAID = {
 
 local DOOR = {
     function(c)
-        for _ = 1, 6 do HN.Commons.put(c.gid, Carry.read(instanceItem("Base.TinnedBeans")), true) end
+        for _ = 1, 24 do HN.Commons.put(c.gid, Carry.read(instanceItem("Base.TinnedBeans")), true) end
         Group.note(c.gid, Group.side(c.key), { k = "before", v = 60, what = "the test" }, Group.now())
         local b = RT.bodies[c.A[2].id]
         RT.standBy(c.A[2].id)
@@ -393,7 +393,11 @@ local SECOND = {
         if since > 200 then return "nobody has answered the door after " .. HN.round(since) .. " s: " .. where(c) .. ", host " .. tostring((HN.Visit.live[c.v.id] or {}).host) end
     end,
     function(c)
-        c.player:teleportTo(c.hx + 0.5, c.hy + 0.5, 0)
+        -- (back home, to wherever your second is by now: they may have gone out for something)
+        RT.standBy(c.mine.id)
+        local b = RT.bodies[c.mine.id]
+        local f = b ~= nil and Body.findFreeSquare(math.floor(b:getX()), math.floor(b:getY()), math.floor(b:getZ()), 1, 2) or nil
+        if f ~= nil then c.player:teleportTo(f:getX() + 0.5, f:getY() + 0.5, f:getZ()) else c.player:teleportTo(c.hx + 0.5, c.hy + 0.5, 0) end
         return true
     end,
     function(c, since)
