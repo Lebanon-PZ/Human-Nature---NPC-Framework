@@ -99,7 +99,7 @@ function Class.new(opts)
     S.log = opts.log or HN.log
     S.budgetMs = 2
     S.limitMs, S.frameMs, S.late, S.speed, S.more = 2, 1000 / 60, 0, 1, 0 -- (this frame's limit; a frame without us, evened out; how late work is)
-    S.cWork, S.cWorst, S.cOver = 0, 0, 0 -- (v0.2.88) since the session began, never zeroed by the minute line: for the Stress test
+    S.cWork, S.cWorst, S.cOver, S.cLate = 0, 0, 0, 0 -- (v0.2.88) since the session began, never zeroed by the minute line: for the Stress test
     S.jobs = {}             -- name -> job
     S.order = {}            -- jobs (and timed parts) in the order added
     S.units = {}            -- what the frame loop walks: global jobs, per-survivor groups, the queue
@@ -513,6 +513,7 @@ function Class:frame()
         if stopped == self.startUnit then stopped = stopped + 1 if stopped > n then stopped = 1 end end
         self.startUnit = stopped
         self.late = self:lateness(t)
+        if self.late > self.cLate then self.cLate = self.late end
         self.fOver = self.fOver + 1
         self.cOver = self.cOver + 1
     else

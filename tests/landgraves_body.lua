@@ -494,7 +494,14 @@ do
     -- carrying
     local g = { name = "pile", goal = pile }
     st.goal = g
-    local text
+    local text = pile.own(b, r, st, g, now)
+    expect(text ~= nil and string.find(text, "thinks about", 1, true) ~= nil and Y.finding.h ~= nil and roots.pyres.h == nil, "no place yet: it is looked for, and they go on with something else meanwhile (" .. tostring(text) .. ")")
+    r.gNo = nil
+    expect(score(pile, r, st) == 0, "until it is found nobody carries")
+    local goes = 0
+    while Y.finding.h ~= nil and goes < 400 do Y.search("h") goes = goes + 1 end
+    expect(roots.pyres.h ~= nil and roots.pyres.h.x ~= nil and score(pile, r, st) > 0, "found, after " .. goes .. " looks: now they carry")
+    text = nil
     for _ = 1, 100 do now = now + 1000 text = pile.own(b, r, st, g, now) for _ = 1, 4 do B.pull(now) now = now + 250 end if text ~= nil then break end end
     local p = roots.pyres.h
     expect(text ~= nil and p.n == 3 and #sq(p.x, p.y).dead == 3, "all three on one square (" .. tostring(text) .. ")")
@@ -642,6 +649,7 @@ do
     sq(p.x, p.y).dead, p.n, p.seen = {}, 0, nil
     sq(p.x + 3, p.y).car = true
     local p2 = Y.place(r)
+    while Y.finding.h ~= nil do Y.search("h") p2 = Y.place(r) end
     expect(p2 ~= nil and p2 ~= p and Y.safe(p2.x, p2.y), "something stands by the empty place now: another one")
     -- and by a full one
     sq(p.x + 3, p.y).car = nil
@@ -705,25 +713,53 @@ do
     p.dump = true
     round()
     expect(roots.pyres.h == nil, "your dump is gone: they find a place of their own again")
-    -- what looking for a place costs where there is none
+    -- what looking for a place costs where there is none. (A bit at a time: asked again until it is known.)
+    local most, times = 0, 0
+    local function place(who)
+        most, times = 0, 0
+        while true do
+            local n0 = Y.looked
+            local q, why = Y.place(who)
+            if why == "looking" then Y.search(who.home.b) end
+            most, times = math.max(most, Y.looked - n0), times + 1
+            if why ~= "looking" or times > 400 then return q end
+        end
+    end
     wipe()
     for x = 60, 145, 7 do for y = 60, 145, 7 do sq(x, y).tree = true end end
     local asked, get = 0, getCell
     getCell = function() asked = asked + 1 return get() end
-    local none = Y.place(r)
+    local none = place(r)
     getCell = get
     expect(none == nil and asked < 8000, "a wood all round: found out without asking every square many times over (" .. asked .. ")")
+    expect(most <= Y.LOOK + 220 and times <= 12, "and never much in one go (" .. most .. " squares at most, " .. times .. " times)")
     -- a dead person who is not theirs to burn lies where the pile would go
     wipe()
-    local at = Y.place(r)
+    local at = place(r)
     wipe()
     corpse("stranger", at.x + 2, at.y + 1, "s").person = true
-    local at2 = Y.place(r)
+    local at2 = place(r)
     expect(math.max(math.abs(at2.x - at.x - 2), math.abs(at2.y - at.y - 1)) > 3, "no pile is made beside a body nobody will carry off")
     -- nowhere safe
     wipe()
     for x = 62, 143 do for y = 62, 143 do sq(x, y).paved = true end end
-    expect(Y.place(r) == nil and roots.pyres.h.no ~= nil, "a street with no lawn: no pile, no fire")
+    expect(place(r) == nil and roots.pyres.h.no ~= nil, "a street with no lawn: no pile, no fire")
+    -- the nearest that will do, by asking every one of them (forty yards with trees and paving strewn about)
+    local same = 0
+    for k = 1, 40 do
+        wipe()
+        math.randomseed(k)
+        for _ = 1, 60 do sq(math.random(70, 135), math.random(70, 135)).tree = true end
+        for _ = 1, 30 do sq(math.random(70, 135), math.random(70, 135)).paved = true end
+        local best, bestD = nil, nil
+        for dx = -Y.TO, Y.TO do for dy = -Y.TO, Y.TO do
+            local d = dx * dx + dy * dy
+            if d >= Y.FROM * Y.FROM and d <= Y.TO * Y.TO and (bestD == nil or d < bestD) and Y.safe(r.home.x + dx, r.home.y + dy) then best, bestD = { x = r.home.x + dx, y = r.home.y + dy }, d end
+        end end
+        local q = place(r)
+        if best == nil and q == nil or best ~= nil and q ~= nil and best.x == q.x and best.y == q.y then same = same + 1 end
+    end
+    expect(same == 40, "a bit at a time it finds the very place that asking all of them finds (" .. same .. " of 40)")
     hours = h
     wipe() clean()
 end

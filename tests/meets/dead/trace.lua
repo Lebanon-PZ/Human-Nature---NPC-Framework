@@ -19,6 +19,9 @@ do
     show(not Mi.knew(f, Mi.fallen()[1]), "(a stranger of the house near by)")
     show(not Py.takes(d), "do they take him for one of the dead zombies? " .. tostring(Py.takes(d)))
     Py.seen.h = { list = { { x = 112, y = 108 } }, i = 0, at = Pl.now() }
+    work("pile", fb, f, fst, 60) -- (they want a place first: it is looked for, a bit at a time)
+    while next(Py.finding or {}) ~= nil do Py.search((next(Py.finding))) end
+    f.gNo = nil
     local text = work("pile", fb, f, fst, 60)
     local p = roots.pyres.h
     show(HN.dist2(d.x, d.y, 112.5, 108.5) < 1, "after 'pile' (" .. tostring(text) .. ") Tom lies at " .. math.floor(d.x) .. "," .. math.floor(d.y) .. "; the pile is at " .. p.x .. "," .. p.y)

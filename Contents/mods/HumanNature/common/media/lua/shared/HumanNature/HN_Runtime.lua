@@ -10435,59 +10435,97 @@ function RT.dayTest(player)
 end
 
 -- Stress test (v0.2.88; one press; Invisible on and god mode on, or the crowd comes for
--- you). How much the mod costs with a crowd about. First RT.STRESS_CALM_S s are measured
--- as things stand. Then RT.STRESS_PEOPLE new survivors are made 3 to 14 tiles off and
--- RT.STRESS_ZOMBIES zombies 14 to 24 tiles off, and RT.STRESS_S s are measured again.
--- Everything it made is taken away afterwards.
---  * Reported for both: frames a second, the mod's background work in ms a second, its
---    worst frame, and how many frames used the whole budget (work then waits a frame).
---  * FAIL: a Lua error counted by the game meanwhile, or a background job switched off.
+-- you). What the mod costs with a crowd about, in ms, never in frames a second (v0.3.44,
+-- Joe: "zoom affects fps, dont use fps as a measure"). Stand still and leave the zoom alone.
+-- Three readings at the same spot: RT.STRESS_CALM_S s as things stand; then with
+-- RT.STRESS_PEOPLE new survivors 3 to 14 tiles off and RT.STRESS_ZOMBIES zombies 14 to 24
+-- tiles off, RT.STRESS_S s; then, with all of them taken away again, as long as the first.
+-- RT.STRESS_WAIT_S s go by before each, so that making and taking away is in none of them.
+-- The game's limit on the frame rate is lifted meanwhile (it would hide what fits under it), and
+-- put back.
+--  * Our work: ms a frame on average, the worst frame, how many frames had no room left, and how
+--    late work was at most (it waits a frame, or more).
+--  * The game's: how long a whole frame took. With the people less without them is what they cost
+--    in all, ours and the game's (it draws them and moves them).
+--  * FAIL: a Lua error counted by the game meanwhile, or a background job switched off. NOT RUN: the
+--    zoom changed on the way.
 --  * PASS otherwise, with the numbers: whether they are good enough is for a person.
--- Call rate: on command only; two timers; it reads the scheduler's running totals and
+-- Call rate: on command only; a few timers; it reads the scheduler's running totals and
 -- adds nothing to any frame.
-RT.STRESS_PEOPLE, RT.STRESS_ZOMBIES, RT.STRESS_CALM_S, RT.STRESS_S = 20, 40, 10, 60
+-- Game calls (javap, 42.23): getPerformance() -> PerformanceSettings.isFramerateUncapped() /
+-- setFramerateUncapped(boolean); Core.getZoom(int).
+RT.STRESS_PEOPLE, RT.STRESS_ZOMBIES, RT.STRESS_CALM_S, RT.STRESS_S, RT.STRESS_WAIT_S = 20, 40, 15, 60, 6
 function RT.stressMark()
+    Sched.cWorst, Sched.cLate = 0, 0
     return { t = getTimestampMs(), f = Sched:frameNo(), w = Sched.cWork, o = Sched.cOver }
 end
+-- What went on since that mark, and how long a frame took (ms).
 function RT.stressRead(m)
-    local secs = (getTimestampMs() - m.t) / 1000
-    if secs <= 0 then secs = 1 end
-    local frames = Sched:frameNo() - m.f
-    return HN.round(frames / secs) .. " frames a second, " .. HN.round((Sched.cWork - m.w) / secs * 10) / 10 .. " ms of work a second, worst frame " ..
-        HN.round(Sched.cWorst * 10) / 10 .. " ms, " .. (Sched.cOver - m.o) .. " of " .. frames .. " frames used the whole budget (" .. Sched.Class.ms2(Sched.limitMs) .. " ms now, " .. Sched.budgetMs .. " at most)"
+    local ms, frames = getTimestampMs() - m.t, Sched:frameNo() - m.f
+    if ms <= 0 then ms = 1 end
+    if frames < 1 then frames = 1 end
+    local ms2 = Sched.Class.ms2
+    return "our work " .. ms2((Sched.cWork - m.w) / frames) .. " ms a frame (" .. HN.round((Sched.cWork - m.w) / ms * 10000) / 10 .. " ms a second), worst frame " ..
+        HN.round(Sched.cWorst * 10) / 10 .. " ms, " .. (Sched.cOver - m.o) .. " of " .. frames .. " frames had no room left, at most " .. HN.round(Sched.cLate) ..
+        " ms late; a whole frame took " .. ms2(ms / frames) .. " ms", ms / frames
 end
-function RT.stressEnd()
+local function stressCap(c, back)
+    HN.tryOnce("rt.stressCap", function()
+        local p = getPerformance()
+        if back then p:setFramerateUncapped(c.uncapped) else c.uncapped = p:isFramerateUncapped() == true p:setFramerateUncapped(true) end
+    end)
+end
+function RT.stressEnd() -- the third reading is done
     local c = more.stress
     if c == nil then return end
     more.stress, RT.inPlay = nil, nil
-    local busy = RT.stressRead(c.mark)
+    local after, msAfter = RT.stressRead(c.mark)
+    stressCap(c, true)
     local errs = getLuaDebuggerErrorCount() - c.errs
-    local alive, off = 0, {}
-    for i = 1, #c.ids do
-        local b = RT.bodies[c.ids[i]]
-        if b ~= nil and Body.isAlive(b) then alive = alive + 1 end
-    end
-    local lines = RT.schedReport()
-    for i = 2, #lines do
-        if string.find(lines[i], "| OFF after", 1, true) ~= nil then off[#off + 1] = lines[i] end
-    end
-    local nz = removeZombies(c.made)
-    RT.dropPeople(c.ids)
-    HN.log("STRESS TEST: removed " .. tostring(nz) .. " test zombie(s) and " .. #c.ids .. " test survivor(s)")
-    local detail = ": calm: " .. c.calm .. "; with " .. #c.ids .. " more survivors and " .. c.zombies .. " zombies for " .. RT.STRESS_S .. " s: " .. busy ..
-        "; " .. alive .. " of " .. #c.ids .. " still stood at the end"
+    local without = (c.msCalm + msAfter) / 2
+    local ms2 = Sched.Class.ms2
+    local d = c.msBusy - without
+    HN.log("STRESS TEST: before: " .. c.calm)
+    HN.log("STRESS TEST: with them: " .. c.busy)
+    HN.log("STRESS TEST: after: " .. after)
+    local detail = ": " .. #c.ids .. " more survivors and " .. c.zombies .. " zombies cost " .. (d < 0 and "-" or "") .. ms2(math.abs(d)) .. " ms a frame in all (" ..
+        ms2(c.msBusy) .. " with them, " .. ms2(c.msCalm) .. " before, " .. ms2(msAfter) .. " after); " .. c.busy .. "; " .. c.alive .. " of " .. #c.ids .. " still stood at the end; zoom " .. c.zoom
     if errs > 0 then
         RT.say(c.player, "STRESS TEST FAIL: " .. errs .. " Lua error(s) meanwhile" .. detail)
-    elseif #off > 0 then
-        RT.say(c.player, "STRESS TEST FAIL: " .. #off .. " background job(s) switched off (" .. off[1] .. ")" .. detail)
+    elseif #c.off > 0 then
+        RT.say(c.player, "STRESS TEST FAIL: " .. #c.off .. " background job(s) switched off (" .. c.off[1] .. ")" .. detail)
+    elseif getCore():getZoom(0) ~= c.zoom then
+        RT.say(c.player, "STRESS TEST NOT RUN: the zoom changed on the way, so the readings can't be compared" .. detail)
     else
         RT.say(c.player, "STRESS TEST PASS" .. detail)
     end
 end
-function RT.stressFill()
+function RT.stressGone() -- the second reading is done: away with them
     local c = more.stress
     if c == nil then return end
-    c.calm = RT.stressRead(c.mark)
+    c.busy, c.msBusy = RT.stressRead(c.mark)
+    c.alive, c.off = 0, {}
+    for i = 1, #c.ids do
+        local b = RT.bodies[c.ids[i]]
+        if b ~= nil and Body.isAlive(b) then c.alive = c.alive + 1 end
+    end
+    local lines = RT.schedReport()
+    for i = 2, #lines do
+        if string.find(lines[i], "| OFF after", 1, true) ~= nil then c.off[#c.off + 1] = lines[i] end
+    end
+    local nz = removeZombies(c.made)
+    RT.dropPeople(c.ids)
+    HN.log("STRESS TEST: removed " .. tostring(nz) .. " test zombie(s) and " .. #c.ids .. " test survivor(s)")
+    RT.after(RT.STRESS_WAIT_S, function()
+        if more.stress ~= c then return end
+        c.mark = RT.stressMark()
+        RT.after(RT.STRESS_CALM_S, RT.stressEnd)
+    end)
+end
+function RT.stressFill() -- the first reading is done: here they come
+    local c = more.stress
+    if c == nil then return end
+    c.calm, c.msCalm = RT.stressRead(c.mark)
     local player = c.player
     local x, y, z = math.floor(player:getX()), math.floor(player:getY()), math.floor(player:getZ())
     for _ = 1, RT.STRESS_PEOPLE do
@@ -10505,10 +10543,12 @@ function RT.stressFill()
         end
     end
     c.zombies = #c.made
-    HN.log("STRESS TEST: calm: " .. c.calm .. ". Made " .. #c.ids .. " survivors and " .. c.zombies .. " zombies; measuring for " .. RT.STRESS_S .. " s")
-    Sched.cWorst = 0
-    c.mark = RT.stressMark()
-    RT.after(RT.STRESS_S, RT.stressEnd)
+    HN.log("STRESS TEST: made " .. #c.ids .. " survivors and " .. c.zombies .. " zombies; measuring for " .. RT.STRESS_S .. " s")
+    RT.after(RT.STRESS_WAIT_S, function()
+        if more.stress ~= c then return end
+        c.mark = RT.stressMark()
+        RT.after(RT.STRESS_S, RT.stressGone)
+    end)
 end
 function RT.stressTest(player)
     if not needActive() then return end
@@ -10522,12 +10562,17 @@ function RT.stressTest(player)
         RT.say(player, "Stress test NOT RUN: the world is still settling. Try again in a few seconds")
         return
     end
-    Sched.cWorst = 0
     RT.inPlay = true -- (v0.2.107: people take notice of each other as in play)
-    more.stress = { player = player, ids = {}, made = {}, zombies = 0, errs = getLuaDebuggerErrorCount(), mark = RT.stressMark() }
-    RT.say(player, "Stress test: " .. RT.STRESS_CALM_S .. " s as things are, then " .. RT.STRESS_PEOPLE .. " survivors and " .. RT.STRESS_ZOMBIES ..
-        " zombies for " .. RT.STRESS_S .. " s; the answer shows over your head")
-    RT.after(RT.STRESS_CALM_S, RT.stressFill)
+    local c = { player = player, ids = {}, made = {}, zombies = 0, errs = getLuaDebuggerErrorCount(), zoom = getCore():getZoom(0) }
+    more.stress = c
+    stressCap(c, false)
+    RT.say(player, "Stress test: stand still and leave the zoom alone for two minutes. " .. RT.STRESS_PEOPLE .. " survivors and " .. RT.STRESS_ZOMBIES ..
+        " zombies come and go; the answer shows over your head")
+    RT.after(RT.STRESS_WAIT_S, function()
+        if more.stress ~= c then return end
+        c.mark = RT.stressMark()
+        RT.after(RT.STRESS_CALM_S, RT.stressFill)
+    end)
 end
 
 HN.spawn = function() return RT.spawnNear(getSpecificPlayer(0)) end

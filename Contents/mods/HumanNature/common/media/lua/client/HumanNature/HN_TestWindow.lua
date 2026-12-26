@@ -314,7 +314,7 @@ Win.ACTIONS = {
     ally = function(win, p) HN.RT.allyTest(p) return "Ally test: the answer shows over your head in under 30 seconds" end,
     creep = function(win, p) HN.RT.creepTest(p) return "Creep test: the answer shows over your head in under 10 seconds" end,
     stay = function(win, p) HN.RT.stayTest(p) return "Indoors test: the answer shows over your head in under 10 seconds" end,
-    back = function(win, p) HN.RT.backTest(p) return "Way-back test: the answer shows over your head in under 80 seconds" end,
+    back = function(win, p) HN.RT.backTest(p) return "Way-back test: the stand still, no zooming; the answer shows over your head in about two minutes" end,
     out = function(win, p) HN.RT.outTest(p) return "Come-out test: the answer shows over your head in under 3 minutes" end,
     carry = function(win, p) HN.RT.carryTest(p) return "Carry test: the answer shows over your head in under 25 seconds" end,
     carryList = function(win, p) HN.RT.carryList(p) return "What they carry is in the console" end,
@@ -530,7 +530,7 @@ Win.ACTIONS = {
         return "Background work budget: " .. tostring(ms) .. " ms a frame (this session)"
     end,
     testB = function(win, p) HN.Tests.testB(p) end,
-    stress = function(win, p) HN.RT.stressTest(p) return "Stress test: the answer shows over your head in under 80 seconds" end,
+    stress = function(win, p) HN.RT.stressTest(p) return "Stress test: the stand still, no zooming; the answer shows over your head in about two minutes" end,
 }
 
 -- The skill picked in the list (its id), or nil.

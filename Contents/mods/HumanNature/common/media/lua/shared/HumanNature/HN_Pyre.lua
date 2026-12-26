@@ -70,6 +70,8 @@ Pyre.SCAN = 170
 Pyre.SCAN_MIN = 120
 Pyre.CLEAR, Pyre.WIDE = 4, 6
 Pyre.FROM, Pyre.TO = 9, 28 -- the pile: so far from home, the nearest that will do
+Pyre.LOOK = 500            -- squares looked at in one go at most, when a place for the pile is looked for (ten times a
+                           -- second, and no longer than about a millisecond; only while one is looked for)
 Pyre.FRESH = 3             -- hours a body is left alone
 Pyre.HANDS, Pyre.TRIPS = 2, 6
 Pyre.MOST, Pyre.LEAST = 12, 3
@@ -91,7 +93,7 @@ Pyre.LONGEST = 6           -- ... and after so many game hours whatever the cloc
 Pyre.NEAR = 33             -- you within this: it may be lit
 Pyre.LEAVE = 45            -- you this far off: out with it, before the ground is put away
 Pyre.REST_MIN = 120
-Pyre.seen, Pyre.watch, Pyre.lost = {}, {}, {}
+Pyre.seen, Pyre.watch, Pyre.lost, Pyre.finding = {}, {}, {}, {}
 Pyre.count = { piled = 0, lit = 0, doused = 0, out = 0, lost = 0, paper = 0 }
 Stock.PULL.petrol, Stock.WORDS.petrol, Stock.ENOUGH.petrol = 0.3, "petrol for the pile", 1
 Stock.KINDS[#Stock.KINDS + 1] = "petrol"
@@ -150,19 +152,37 @@ end
 local RING = { floor = 3, plants = 2 }
 -- May it burn here? wide: squares round (x, y) that may burn as well (a dump). Then: why not; the square in the
 -- way, and how near to it no fire may be.
-function Pyre.safe(x, y, wide)
+Pyre.looked = 0 -- (squares looked at so far, for Pyre.place)
+-- known: what is known of the squares already, kept by whoever asks for many places at once (Pyre.search).
+function Pyre.safe(x, y, wide, known)
     local clear, far = Pyre.CLEAR + (wide or 0), Pyre.WIDE + (wide or 0)
     for dx = -far, far do
         for dy = -far, far do
-            local sq = square(x + dx, y + dy)
-            if sq == nil then return false, "not all of it is loaded" end
-            if sq:isInARoom() or not sq:isOutside() then return false, "a building is too near", x + dx, y + dy, far end
-            if sq:isVehicleIntersecting() then return false, "a car is too near", x + dx, y + dy, far end
+            local sq, k = nil, (x + dx) * 100000 + y + dy
+            local c = known ~= nil and known[k] or nil
+            if c == nil then
+                sq = square(x + dx, y + dy)
+                Pyre.looked = Pyre.looked + 1
+                if sq == nil then return false, "not all of it is loaded" end
+                c = (sq:isInARoom() or not sq:isOutside()) and 1 or sq:isVehicleIntersecting() and 2 or 0
+                if known ~= nil then known[k] = c end
+            end
+            if c == 1 then return false, "a building is too near", x + dx, y + dy, far end
+            if c == 2 then return false, "a car is too near", x + dx, y + dy, far end
             local m = math.max(math.abs(dx), math.abs(dy))
-            local what = m <= clear and Pyre.why(sq, m <= (wide or 0)) or nil
+            local what, by = nil, m <= (wide or 0)
+            if m <= clear then
+                if known ~= nil and not by then what = known[-k] end
+                if what == nil then
+                    sq = sq or square(x + dx, y + dy)
+                    what = Pyre.why(sq, by) or false
+                    if known ~= nil and not by then known[-k] = what end
+                end
+                if what == false then what = nil end
+            end
             local r = what ~= nil and (RING[what] or Pyre.CLEAR) + (wide or 0) or -1
             if m <= r then
-                local f = what == "floor" and sq:getFloor() or nil
+                local f = what == "floor" and (sq or square(x + dx, y + dy)):getFloor() or nil
                 return false, "something near it could catch (" .. what .. (f ~= nil and " " .. tostring(f:getTextureName()) or "") .. " at " .. (x + dx) .. "," .. (y + dy) .. ")", x + dx, y + dy, r
             end
         end
@@ -204,7 +224,17 @@ function Pyre.alight(x, y)
     for _, q in pairs(all()) do if q.lit ~= nil and math.abs(q.x - x) <= 3 and math.abs(q.y - y) <= 3 then return true end end
     return false
 end
--- The pile of this home: { x, y, ... }, chosen the first time; nil: nowhere.
+-- Every square the pile may be on, as steps from home, the nearest first. Once, when the file is read.
+local STEPS = {}
+for dx = -Pyre.TO, Pyre.TO do
+    for dy = -Pyre.TO, Pyre.TO do
+        local r = dx * dx + dy * dy
+        if r >= Pyre.FROM * Pyre.FROM and r <= Pyre.TO * Pyre.TO then STEPS[#STEPS + 1] = { dx, dy, r } end
+    end
+end
+table.sort(STEPS, function(a, b) if a[3] ~= b[3] then return a[3] < b[3] end if a[1] ~= b[1] then return a[1] < b[1] end return a[2] < b[2] end)
+-- The pile of this home: { x, y, ... }, chosen the first time; nil: nowhere. nil, "looking": it is being
+-- looked for (Pyre.search), ask again. (v0.3.44: all of it in one go held the game up for most of a second.)
 function Pyre.place(rec)
     local b, t = rec.home.b, all()
     if t[b] ~= nil and t[b].lit ~= nil then return t[b] end
@@ -222,28 +252,38 @@ function Pyre.place(rec)
         t[b], p = nil, nil
     end
     if p ~= nil and p.no ~= nil and Places.now() < p.no then return nil end
-    -- (nearest first would want a sort; what stood in the way of one is asked first of the next: a few hundred
-    -- squares instead of many thousand)
-    local best, bestD, ways = nil, nil, {}
-    local function may(x, y)
-        for i = 1, #ways do local w = ways[i] if math.abs(w[1] - x) <= w[3] and math.abs(w[2] - y) <= w[3] then return false end end
-        if Pyre.others(x, y, b, Pyre.WIDE) then return false end
-        local ok, _, wx, wy, r = Pyre.safe(x, y)
-        if ok then
-            wx, wy = sparedNear(x, y)
-            ok, r = wx == nil, 3
+    if Pyre.finding[b] == nil then Pyre.finding[b] = { x = rec.home.x, y = rec.home.y, i = 0, no = {}, known = {} } end
+    return nil, "looking"
+end
+-- Go on looking, for a millisecond or so: the nearest that will do.
+function Pyre.search(b)
+    local f, t = Pyre.finding[b], all()
+    local upTo, asked, from = Pyre.looked + Pyre.LOOK, 0, getTimestampMs()
+    while Pyre.looked < upTo and asked < Pyre.LOOK and getTimestampMs() - from < 1 do
+        f.i, asked = f.i + 1, asked + 1
+        local o = STEPS[f.i]
+        if o == nil then
+            Pyre.finding[b] = nil
+            t[b] = { no = Places.now() + 1440 }
+            return
         end
-        if wx ~= nil then ways[#ways + 1] = { wx, wy, r } end
-        return ok
-    end
-    for dx = -Pyre.TO, Pyre.TO do
-        for dy = -Pyre.TO, Pyre.TO do
-            local r = dx * dx + dy * dy
-            if r >= Pyre.FROM * Pyre.FROM and r <= Pyre.TO * Pyre.TO and (bestD == nil or r < bestD) and may(rec.home.x + dx, rec.home.y + dy) then best, bestD = { x = rec.home.x + dx, y = rec.home.y + dy, n = 0 }, r end
+        local x, y = f.x + o[1], f.y + o[2]
+        -- (what stood in the way of one stands in the way of all round it: those are not asked again)
+        if not f.no[x * 100000 + y] and not Pyre.others(x, y, b, Pyre.WIDE) then
+            local ok, _, wx, wy, r = Pyre.safe(x, y, nil, f.known)
+            if ok then
+                wx, wy = sparedNear(x, y)
+                Pyre.looked = Pyre.looked + 49
+                ok, r = wx == nil, 3
+            end
+            if ok then
+                Pyre.finding[b] = nil
+                t[b] = { x = x, y = y, n = 0 }
+                return
+            end
+            if wx ~= nil then for ax = wx - r, wx + r do for ay = wy - r, wy + r do f.no[ax * 100000 + ay] = true end end end
         end
     end
-    t[b] = best or { no = Places.now() + 1440 }
-    return best
 end
 
 ---------------------------------------------------------------------------
@@ -335,7 +375,7 @@ Goals.add({
         -- (the one they are after, or have hold of, is on the list no more: they see that one through)
         local g = st.goal
         local busy = Bury.drag[rec.id] ~= nil or g ~= nil and g.name == "pile" and g.q ~= nil
-        if s == nil or #s.list == 0 and not busy or p ~= nil and (p.lit ~= nil or p.dump or (p.n or 0) >= Pyre.MOST or p.no ~= nil and nowMin < p.no) or HN.dist2(x, y, rec.home.x, rec.home.y) > 1600 then return 0 end
+        if s == nil or #s.list == 0 and not busy or Pyre.finding[rec.home.b] ~= nil or p ~= nil and (p.lit ~= nil or p.dump or (p.n or 0) >= Pyre.MOST or p.no ~= nil and nowMin < p.no) or HN.dist2(x, y, rec.home.x, rec.home.y) > 1600 then return 0 end
         if hands(rec.home.b, rec.id) >= Pyre.HANDS then return 0 end
         return math.max(0, Pyre.SCORE.pile + math.min(4, #s.list) - HN.Weather.putOff(rec, st) / 2)
     end,
@@ -349,7 +389,8 @@ Goals.add({
             return name(rec) .. " " .. text
         end
         local b, s = rec.home.b, Pyre.seen[rec.home.b]
-        local p = Pyre.place(rec)
+        local p, why = Pyre.place(rec)
+        if why == "looking" then return over("thinks about where to pile the dead", 1) end
         if p == nil then return over("finds no safe place to pile the dead", 720) end
         if p.dump then return over("leaves the dead to whoever sees to the dump") end
         if p.lit ~= nil then return over("keeps clear of the fire") end
@@ -854,7 +895,7 @@ function Pyre.step(now)
     end
 end
 function Pyre.reset()
-    Pyre.seen, Pyre.watch, Pyre.lost = {}, {}, {}
+    Pyre.seen, Pyre.watch, Pyre.lost, Pyre.finding = {}, {}, {}, {}
     Pyre.session = getTimestampMs()
 end
 
@@ -898,6 +939,7 @@ Cull.paper = function(id)
 end
 
 Sched:add({ name = "pyre.step", every = 1000, clock = "game", perNpc = false, minRealMs = RT.FAST_CAP_MS, fn = function(now) Pyre.step(now) end, why = "bodies near home, a few squares at a time; a fire of theirs while one burns" })
+Sched:add({ name = "pyre.find", every = 100, clock = "real", perNpc = false, fn = function() for b in pairs(Pyre.finding) do Pyre.search(b) break end end, why = "a safe place to pile the dead, looked for a little at a time; nothing while nobody looks for one" })
 Events.OnGameStart.Add(function() Pyre.reset() end)
 
 -- In a base of yours, piling and burning is the work with the dead: it goes by the number they have for it

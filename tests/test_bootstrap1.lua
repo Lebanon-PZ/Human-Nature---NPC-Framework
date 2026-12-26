@@ -25213,49 +25213,62 @@ local function section111()
     seconds(3)
     local people0 = 0
     for _ in pairs(HN.Store.records()) do people0 = people0 + 1 end
-    local keepP, keepZ, keepC, keepS = RT.STRESS_PEOPLE, RT.STRESS_ZOMBIES, RT.STRESS_CALM_S, RT.STRESS_S
-    RT.STRESS_PEOPLE, RT.STRESS_ZOMBIES, RT.STRESS_CALM_S, RT.STRESS_S = 4, 6, 2, 5
+    local keepP, keepZ, keepC, keepS, keepW = RT.STRESS_PEOPLE, RT.STRESS_ZOMBIES, RT.STRESS_CALM_S, RT.STRESS_S, RT.STRESS_WAIT_S
+    RT.STRESS_PEOPLE, RT.STRESS_ZOMBIES, RT.STRESS_CALM_S, RT.STRESS_S, RT.STRESS_WAIT_S = 4, 6, 2, 5, 1
+    local cap, zoom, realPerf, realCore = false, 1, getPerformance, getCore
+    getPerformance = function() return H.java("PerformanceSettings", { isFramerateUncapped = function() return cap end, setFramerateUncapped = function(_, v) cap = v end }) end
+    getCore = function() return H.java("Core", { getZoom = function() return zoom end }) end
     local function people()
         local n = 0
         for _ in pairs(HN.Store.records()) do n = n + 1 end
         return n
     end
     -- the scheduler's running totals
-    H.expect(type(S.cWork) == "number" and type(S.cOver) == "number" and type(S.cWorst) == "number", "the scheduler keeps running totals of its work, its worst frame and its full frames")
+    H.expect(type(S.cWork) == "number" and type(S.cOver) == "number" and type(S.cWorst) == "number" and type(S.cLate) == "number", "the scheduler keeps running totals of its work, its worst frame, its full frames and how late work was")
     local m = RT.stressMark()
     seconds(1)
-    local line = RT.stressRead(m)
-    H.expect(string.find(line, "frames a second", 1, true) ~= nil and string.find(line, "ms of work a second", 1, true) ~= nil and string.find(line, "used the whole", 1, true) ~= nil,
-        "a reading: frames a second, work a second, the worst frame, the full frames (" .. line .. ")")
+    local line, each = RT.stressRead(m)
+    H.expect(string.find(line, "ms a frame", 1, true) ~= nil and string.find(line, "ms late", 1, true) ~= nil and string.find(line, "had no room left", 1, true) ~= nil and string.find(line, "frames a second", 1, true) == nil and each > 0,
+        "a reading: our work a frame, the worst frame, the full frames, how late, a whole frame; never frames a second (" .. line .. ")")
     -- a clean run
     H.clear()
     RT.stressTest(P)
-    H.expect(RT.testBusy() == true and people() == people0 and #zombieList == 0, "pressed: it counts as a running test, and nothing is made yet")
-    seconds(2.5)
-    H.expect(people() == people0 + 4 and #zombieList == 10 and H.logged("STRESS TEST: calm: ") and H.logged("Made 4 survivors and 6 zombies"), "after the calm measure: the crowd is made (" ..
+    H.expect(RT.testBusy() == true and people() == people0 and #zombieList == 0 and cap == true, "pressed: it counts as a running test, nothing is made yet, and the limit on the frame rate is lifted")
+    seconds(3.6)
+    H.expect(people() == people0 + 4 and #zombieList == 10 and H.logged("STRESS TEST: made 4 survivors and 6 zombies"), "after the first reading: the crowd is made (" ..
         (people() - people0) .. " people, " .. #zombieList .. " bodies made: a survivor's body is one too)")
     RT.stressTest(P)
     H.expect(H.logged("Stress test: a test is already running"), "a second press while it runs: refused")
-    seconds(5.5)
-    H.expect(H.logged("STRESS TEST PASS: calm: ") and H.logged("with 4 more survivors and 6 zombies for 5 s") and RT.testBusy() == false, "no errors and no job off: PASS, with both readings")
-    H.expect(people() == people0 and H.logged("STRESS TEST: removed "), "and the survivors it made are gone again (" .. (people() - people0) .. " left)")
+    seconds(6.6)
+    H.expect(people() == people0 and H.logged("STRESS TEST: removed ") and RT.testBusy() == true, "after the second: the survivors it made are gone again (" .. (people() - people0) .. " left), and it reads once more without them")
+    seconds(3.6)
+    H.expect(H.logged("STRESS TEST PASS: 4 more survivors and 6 zombies cost ") and H.logged("before: our work") and H.logged("with them: our work") and H.logged("after: our work") and RT.testBusy() == false and cap == false,
+        "no errors and no job off: PASS, with what they cost in ms and all three readings; the limit on the frame rate is back")
     -- an error meanwhile
     H.clear()
     RT.stressTest(P)
-    seconds(2.5)
+    seconds(3.6)
     errs = errs + 2
-    seconds(5.5)
-    H.expect(H.logged("STRESS TEST FAIL: 2 Lua error%(s%) meanwhile") and people() == people0, "Lua errors counted by the game meanwhile: FAIL, and it still clears up")
+    seconds(10.6)
+    H.expect(H.logged("STRESS TEST FAIL: 2 Lua error%(s%) meanwhile") and people() == people0 and cap == false, "Lua errors counted by the game meanwhile: FAIL, and it still clears up")
     -- a job switched off
     H.clear()
     local realReport = RT.schedReport
     RT.stressTest(P)
-    seconds(2.5)
+    seconds(3.6)
     RT.schedReport = function() return { "head", "walk: 4/s | 10 | 0.1 | 1 | OFF after 3 errors" } end
-    seconds(5.5)
+    seconds(10.6)
     RT.schedReport = realReport
     H.expect(H.logged("STRESS TEST FAIL: 1 background job%(s%) switched off"), "a background job switched off meanwhile: FAIL")
-    RT.STRESS_PEOPLE, RT.STRESS_ZOMBIES, RT.STRESS_CALM_S, RT.STRESS_S = keepP, keepZ, keepC, keepS
+    -- the zoom
+    H.clear()
+    RT.stressTest(P)
+    seconds(5)
+    zoom = 1.5
+    seconds(9.5)
+    H.expect(H.logged("STRESS TEST NOT RUN: the zoom changed") and not H.logged("STRESS TEST PASS"), "zoomed on the way: the readings can't be compared, and it says so")
+    getPerformance, getCore = realPerf, realCore
+    RT.STRESS_PEOPLE, RT.STRESS_ZOMBIES, RT.STRESS_CALM_S, RT.STRESS_S, RT.STRESS_WAIT_S = keepP, keepZ, keepC, keepS, keepW
     getLuaDebuggerErrorCount = realErrs
     HN.removeAll()
 end
