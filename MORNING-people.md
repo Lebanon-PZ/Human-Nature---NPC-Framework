@@ -44,6 +44,7 @@ For a self-run the names are `matterSelf missed faceBody bitten youbit radioScan
 
 ## Left for later
 
+- A row of shops under one roof is one building to the game: the most telling shop names it. The computer room in the test pictures was called "a place to eat" that way. The room somebody stands in should come first (HN_Where).
 - One who promises that you won't get up again does nothing about it yet if you die.
 - The scan runs on game time: on fast-forward it is quicker by the clock on your wall, not in the game.
 - After your bite it took 40 seconds until somebody came to sit down. It could be sooner.
