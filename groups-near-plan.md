@@ -126,9 +126,9 @@ Joe, 2026-12-25: "Yes, an NPC can lead a group. They just can't take you over un
 
 - `HN_Lead.lua`. `Lead.of(gid)`: you, when the group formed round you; the one who was left the lead (`g.lead`), in a house you moved into or after your death; nobody in particular among survivors only (whoever is listened to most, as before).
 - `Group.voice` and the new `Group.youLead` ask it through one hook (`Group.leadHook`). The daily thinking of a group (callers, trade, feuds, recruiting) stops only for a group you lead.
-- `Lead.second(gid)`: `g.lt = { id, how }`. Chosen in a talk (thread `second`; they weigh it), or settled by the group (most say). `Lead.waysHook` is the seam for group ethics, which the mod does not have yet: until it does, your choice holds, and if you made none the group's.
+- `Lead.second(gid)`: kept with you, not with a group (`Lead.mine(key).lt = { id, how }`), so it survives groups merging and parting. Chosen in a talk (thread `second`; they weigh it), or settled by the group (most say). Which of the two holds is the group's way (`HN_Ways.lua`, `ethics-plan.md`): where the one who leads decides, only the one you named; where everybody has a say, the one they settle on.
 - At the door: `Lead.door` from `Visit.absent` (on paper) and from the door talk between two bodies. What was given is a sign `owed`, taken out of the store when you stand at it.
-- The report: `Air.speak` from the second's own set. Reach, channel and battery are the set's own; nothing is added. `Lead.heard` asks whether your set is on, on that channel and in that reach.
+- The report: `Air.speak` from the second's own set. Reach, channel and battery are the set's own; nothing is added. Whether you heard it is the game's to say: only when your set really gave the words out, whole (the game's own event), is it counted as told.
 - Death: `Events.OnPlayerDeath` (in `HN_Others.lua`) calls `Lead.youDied`.
 
 ### Call rates
@@ -140,10 +140,10 @@ Joe, 2026-12-25: "Yes, an NPC can lead a group. They just can't take you over un
 
 ### Not in stage 2b
 
-- Group ethics (who may name the second). A seam only.
+- More of group ethics than "who decides" (`ethics-plan.md`, stages E2 to E4).
 - You answering over the radio ("give them nothing"). The second decides alone.
 - More of "running the base" than the door: jobs, building and stores belong to the base.
-- You rising to lead a house you moved into.
+- You rising to lead a house you moved into while any of those whose house it was is left. (When none is left, it is yours.)
 - Your next character is still known to everybody as the old one (the whole mod has no notion of a new character yet).
 
 ## Stage 3: real wars

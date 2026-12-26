@@ -330,6 +330,7 @@ local SECOND = {
     function(c)
         c.mine = housemate(c)
         if c.mine == nil then return "no room for somebody of yours" end
+        HN.Visit.testStore = { x = c.x, y = c.y, z = 0 } -- (a food store to give out of)
         c.mygid = Group.of(c.key)
         if c.mygid == nil or c.mine.grp ~= c.mygid then return "the one who lives with you is not of your group" end
         if HN.Lead.of(c.mygid, Group.now()) ~= c.key then return "your own house, and you do not lead it" end
@@ -339,7 +340,12 @@ local SECOND = {
         if since < 2 then return nil end
         local id = c.mine.id
         local why = UI.talkTo(id, "groups.second")
-        if why ~= nil then return "you cannot ask them to be your second (" .. tostring(why) .. ")" end
+        if why ~= nil then return "you cannot speak to them about who stands in for you (" .. tostring(why) .. ")" end
+        local at = nil
+        for i, pk in ipairs(Talk.view(id).picks) do if at == nil and pk.to == "you" then at = i end end
+        if at == nil then return "'you're in charge' is not offered: " .. tostring(Talk.view(id).line) end
+        Talk.choose(id, at)
+        if UI.refill ~= nil then UI.refill() end
         shot("second1")
         local t = RT.walkState(id).talk
         local who, how = HN.Lead.second(c.mygid, Group.now())

@@ -14,12 +14,14 @@
 --                 while they live and are of the group.
 --   your second   Somebody of yours who stands in for you. You name one (said to them; they weigh
 --                 it), or your people settle on one: whoever they listen to most. Which of the two
---                 holds is for the group's ways to say (Lead.waysHook: there is no such thing in
---                 the mod yet); until then, the one you named, and if you named nobody the one
---                 they settled on.
---   you die       The group is not yours any more. Your second leads it, your houses are theirs,
---                 and a base of yours is their household's. Your next character is nobody to that
---                 lead: they can ask to live there, as anybody.
+--                 holds is for the group's ways to say (Lead.waysHook: HN_Ways). Naming one is
+--                 itself saying that the one who leads decides. Without HN_Ways: the one you
+--                 named, and if you named nobody the one they settled on.
+--   you die       The group is not yours any more. Your second leads it. Your people live in
+--                 one house from then on (the second's); who only went along with you goes along
+--                 with the second; a base of yours is their household's. Truces, debts and
+--                 quarrels stay with the house. Your next character is nobody to them: they can
+--                 ask to live there, as anybody.
 --   while you     Somebody comes to your door and you are out: your second, if at home, answers
 --   are away      what one of the house can: gives or turns away somebody who asks, pays or
 --                 defies a demand, takes what is brought. What is yours to decide (a trade, a
@@ -31,8 +33,10 @@
 --                 game's own number). If yours is on, on that channel and in reach, you have
 --                 heard it. If not, they tell you when you are back, as anybody of yours would.
 --
--- Saved: on a group: g.lead = id (somebody who was left the lead), g.lt = { id, how = "chosen" |
--- "voted", at }, g.was = { key, at } (whose it was). Signs for you: HN_Parley.
+-- Saved: on a group: g.lead = id (somebody who was left the lead), g.was = { key, at } (whose it
+-- was). On a household you moved into: h.old = { [id] = true }, those whose house it was. With
+-- you (Lead.mine: Store.houses("grpLead")[key]): lt = { id, how = "chosen" | "voted", at }, your
+-- second; ways and askedAt (HN_Ways). Signs for you: HN_Parley.
 --
 -- All numbers are Joe's to change. Hooks: Lead.waysHook, fn(gid, key) -> "chosen" | "voted" | nil.
 -- Call rate: Lead.of whenever somebody asks who speaks for a group (a table read for a group with
@@ -47,6 +51,7 @@ local Traits = require "HumanNature/HN_Traits"
 local Bond = require "HumanNature/HN_Bond"
 local Carry = require "HumanNature/HN_Carry"
 local House = require "HumanNature/HN_House"
+local Party = require "HumanNature/HN_Party"
 local Group = require "HumanNature/HN_Group"
 local Commons = require "HumanNature/HN_Commons"
 local Envoy = require "HumanNature/HN_Envoy"
@@ -68,6 +73,7 @@ Lead.AIR = { given = "lead.air.given", no = "lead.air.sentoff", gave = "lead.air
     trade = "lead.air.trade", warn = "lead.air.warn", truce = "lead.air.truce", invite = "lead.air.invite", join = "lead.air.join",
     held = "lead.air.held", lost = "lead.air.lost" } -- what they say into the set
 Lead.waysHook = nil
+Lead.heirHook = nil           -- fn(gid, g) -> whom the one who led had in mind, or nil (HN_Ways)
 Lead.last = nil               -- for tests: { k, who, res, heard }
 
 local function pe(rec, k) return rec ~= nil and Traits.personality(rec, k) or 50 end
@@ -86,6 +92,29 @@ end
 -- Who leads
 ---------------------------------------------------------------------------
 
+-- What is yours as the one who leads, kept with you and not with a group (groups come and go as
+-- people pair up and part): { lt = { id, how, at }, ways = { [pair] = { v, at } }, askedAt }.
+function Lead.mine(key)
+    local t = Store.houses("grpLead")
+    if t[key] == nil then t[key] = {} end
+    return t[key]
+end
+function Lead.isYou(who) return type(who) == "string" and string.find(who, "^n%d+$") == nil end
+-- The player of a group (the first by name, where there are more), with no table made.
+local function yourKey(g)
+    local key = nil
+    for k in pairs(g.you or {}) do if key == nil or k < key then key = k end end
+    return key
+end
+-- Did this group form round you? People who only go with you, or whose house is one you live in
+-- and did not move into. Not: a house that was theirs first, whether you moved in or one of them
+-- goes along with you.
+local function yours(g, key)
+    local h = g.hh ~= nil and Store.houses("hh")[g.hh] or nil
+    if h == nil then return true end
+    if h.you == nil or not h.you[key] then return false end
+    return h.joined == nil or h.joined[key] == nil
+end
 -- Did you move into a house that was theirs?
 function Lead.movedIn(gid, key)
     local h = house(gid)
@@ -97,16 +126,42 @@ function Lead.of(gid, now)
     local g = Group.get(gid)
     if g == nil or not Lead.ON then return nil end
     if g.you == nil and g.lead == nil then return nil end -- (nearly every group, nearly every time)
-    local keys = Group.keys(gid)
-    if #keys > 0 and not Lead.movedIn(gid, keys[1]) then return keys[1] end
+    local key = yourKey(g)
+    if key ~= nil and yours(g, key) then return key end
     if g.lead ~= nil then
         if of(g.lead, gid) then return g.lead end
         g.lead = nil -- (dead, or gone their own way)
+        -- (whom they had in mind to follow them, where the one who leads decides that: HN_Ways)
+        local heir = Lead.heirHook ~= nil and Lead.heirHook(gid, g) or nil
+        if heir ~= nil then
+            g.lead = heir
+            HN.log(name(Store.get(heir)) .. " leads " .. Group.name(gid) .. " now")
+            return heir
+        end
     end
-    if #keys == 0 then return nil end
-    -- (a house you live in, and nobody was left the lead: whoever they listen to most, and that
-    -- one keeps it, so that the house you live in has one face from day to day)
-    local top = Group.says(gid, now or Group.now()).top
+    if key == nil then return nil end
+    -- (a house that was theirs first, with you in it, and nobody was left the lead: whoever of
+    -- those who were there before you is listened to most; and that one keeps it, so that the
+    -- house you live in has one face from day to day)
+    local h = house(gid)
+    local says = Group.says(gid, now or Group.now())
+    local top = nil
+    if h ~= nil and h.old ~= nil then
+        for id in pairs(h.old) do
+            if of(id, gid) then
+                local a, b = says.v[id] or 0, top ~= nil and (says.v[top] or 0) or nil
+                if top == nil or a > b or (a == b and id < top) then top = id end
+            end
+        end
+        if top == nil and h.you ~= nil and h.you[key] then
+            -- (none of them is left: the house is yours now)
+            if h.joined ~= nil then h.joined[key] = nil end
+            h.old = nil
+            HN.log("None of those whose house it was is left: it is yours to lead")
+            return key
+        end
+    end
+    top = top or says.top
     if top ~= nil then
         g.lead = top
         HN.log(name(Store.get(top)) .. " leads " .. Group.name(gid))
@@ -123,6 +178,30 @@ function Lead.theirs(key)
     return who ~= nil and who ~= key
 end
 
+-- You move into their house: those who live there now are the ones whose house it was.
+local youJoin = Recruit.youJoin
+Recruit.youJoin = function(key, gid, now)
+    local g = Group.get(gid)
+    local hid = g ~= nil and g.hh or nil
+    local h = hid ~= nil and Store.houses("hh")[hid] or nil
+    local old = nil
+    if h ~= nil and h.old == nil then
+        old = {}
+        for _, id in ipairs(House.members(hid)) do old[id] = true end
+    end
+    local ok = youJoin(key, gid, now)
+    if ok and old ~= nil and h.joined ~= nil and h.joined[key] ~= nil then h.old = old end
+    return ok
+end
+-- ... and when nobody who moved in is left there, it is simply their house again.
+local unyou = Recruit.unyou
+Recruit.unyou = function(o, key)
+    unyou(o, key)
+    local any = false
+    for _ in pairs(o.joined or {}) do any = true end
+    if not any then o.joined, o.old = nil, nil end
+end
+
 ---------------------------------------------------------------------------
 -- Your second
 ---------------------------------------------------------------------------
@@ -134,28 +213,42 @@ end
 -- The second of a group you lead: an id and how they came to it ("chosen", "voted"); or nil.
 function Lead.second(gid, now)
     local g = Group.get(gid)
-    if g == nil or not Lead.ON then return nil end
-    local keys = Group.keys(gid)
-    if #keys == 0 or Lead.movedIn(gid, keys[1]) then return nil end
-    local ways = Lead.ways(gid, keys[1])
-    local lt = g.lt
-    if lt ~= nil and (not of(lt.id, gid) or (lt.how == "chosen" and ways == "voted")) then
-        g.lt, lt = nil, nil
+    if g == nil or g.you == nil or not Lead.ON then return nil end
+    now = now or Group.now()
+    local key = yourKey(g)
+    if key == nil or Lead.of(gid, now) ~= key then return nil end
+    local me = Lead.mine(key)
+    local ways = Lead.ways(gid, key)
+    local lt = me.lt
+    if lt ~= nil then
+        local r = Store.get(lt.id)
+        -- (dead; no longer with you; or not how this house settles it)
+        if r == nil or not Party.kin(r, key) or (lt.how == "chosen" and ways == "voted") or (lt.how == "voted" and (ways == "chosen" or r.grp ~= gid)) then
+            me.lt, lt = nil, nil
+        end
     end
-    if lt ~= nil then return lt.id, lt.how end
+    if lt ~= nil then
+        -- (one you chose who is away with somebody of another house just now is still your
+        -- second: they stand in again when they are back)
+        if of(lt.id, gid) then return lt.id, lt.how end
+        return nil
+    end
     if ways == "chosen" then return nil end
-    local top = Group.says(gid, now or Group.now()).top
+    local top = Group.says(gid, now).top
     if top == nil then return nil end
-    g.lt = { id = top, how = "voted", at = now or Group.now() }
+    me.lt = { id = top, how = "voted", at = now }
     HN.log(name(Store.get(top)) .. " stands in for you: your people look to them")
     return top, "voted"
 end
+-- Is this one of yours, in a group you lead? (You can speak to them about who stands in for you.)
+function Lead.isMine(key, rec)
+    local gid = rec ~= nil and rec.grp or nil
+    return gid ~= nil and Group.get(gid) ~= nil and Lead.of(gid, Group.now()) == key
+end
 -- Can you ask this one to be your second?
 function Lead.canAsk(key, rec)
-    local gid = rec ~= nil and rec.grp or nil
-    if gid == nil or Group.get(gid) == nil or Lead.of(gid, Group.now()) ~= key then return false end
-    if Lead.ways(gid, key) == "voted" then return false end
-    local lt = Group.get(gid).lt
+    if not Lead.isMine(key, rec) then return false end
+    local lt = Lead.mine(key).lt
     return not (lt ~= nil and lt.id == rec.id and lt.how == "chosen")
 end
 -- You ask them. True: they are your second.
@@ -166,7 +259,9 @@ function Lead.choose(key, rec, now)
     local yes = Group.over(rec.grp, "lead.second", rec.id, v, now)
     Lead.last = { k = "choose", who = rec.id, res = yes }
     if not yes then return false end
-    Group.get(rec.grp).lt = { id = rec.id, how = "chosen", at = now }
+    -- (naming the one who stands in for you is saying that the one who leads decides: HN_Ways)
+    if HN.Ways ~= nil then HN.Ways.declare(key, rec.grp, "say", "strong", now) end
+    Lead.mine(key).lt = { id = rec.id, how = "chosen", at = now }
     HN.log(name(rec) .. " is your second now")
     return true
 end
@@ -175,23 +270,44 @@ end
 -- You die
 ---------------------------------------------------------------------------
 
--- Your group is theirs now. Returns who leads it, or nil.
+-- Your people are theirs now. Returns who leads them, or nil.
 function Lead.youDied(key)
+    local now = Group.now()
     local gid = Group.of(key)
     local g = Group.get(gid)
-    if g == nil then return nil end
-    local now = Group.now()
-    if Lead.of(gid, now) ~= key then
-        -- (you lived in a house somebody else leads: one of them is dead, no more)
-        Recruit.youLeave(key)
-        return nil
-    end
-    local heir = Lead.second(gid, now) or Group.says(gid, now).top
+    local led = g ~= nil and Lead.of(gid, now) == key
+    local heir = led and (Lead.second(gid, now) or Group.says(gid, now).top) or nil
     local hr = heir ~= nil and Store.get(heir) or nil
-    for hid, o in pairs(Store.houses("hh")) do
-        if o.you ~= nil and o.you[key] then
+    local all = Store.houses("hh")
+    local houses = {}
+    for hid, o in pairs(all) do if o.you ~= nil and o.you[key] then houses[#houses + 1] = hid end end
+    table.sort(houses)
+    if hr ~= nil then
+        -- (one house from now on: the one the new leader lives in; else the first of yours with
+        -- somebody in it. Who lived in another of yours moves there; who only went along with
+        -- you goes along with the one who leads now)
+        local keep = hr.hh
+        for i = 1, #houses do if keep == nil and #House.members(houses[i]) > 0 then keep = houses[i] end end
+        if keep ~= nil and hr.hh ~= keep then House.moveIn(hr, keep, "need", nil) end
+        for i = 1, #houses do
+            if keep ~= nil and houses[i] ~= keep then
+                local list = {}
+                for _, id in ipairs(House.members(houses[i])) do list[#list + 1] = Store.get(id) end
+                Recruit.moveAll(list, keep, heir, now)
+            end
+        end
+    end
+    for id, r in pairs(Store.records()) do
+        if r.party ~= nil and r.party.w == key then
+            if hr == nil or id == heir or (hr.hh ~= nil and r.hh == hr.hh) then Party.leave(r, "the one they went with is dead", true)
+            else r.party = { w = heir, at = r.party.at, why = r.party.why } end
+        end
+    end
+    for i = 1, #houses do
+        local o = all[houses[i]]
+        if o ~= nil then
             Recruit.unyou(o, key)
-            House.tidy(hid)
+            House.tidy(houses[i])
         end
     end
     if hr ~= nil then
@@ -199,13 +315,21 @@ function Lead.youDied(key)
             if b.who == key then b.who = hr.hh or hr.id end
         end
     end
-    g.lead, g.lt, g.was = heir, nil, { key = key, at = now }
+    -- (what was yours to say, and what was waiting to be told to you, went with you)
+    Store.houses("grpLead")[key] = nil
+    Store.houses("grpSign")[key] = nil
+    Party.touch()
     House.touch()
     Group.touch()
     Group.sync(now)
-    Parley.sideCheck(key)
+    -- (what stood between your house and others stays with the house: truces, debts, quarrels.
+    -- Whoever you are next is nobody's side but their own)
+    Store.houses("grpYou")[key] = Group.side(key)
+    local g2 = hr ~= nil and Group.get(hr.grp) or nil
+    if g ~= nil and g2 ~= g then g.lead = nil end
+    if g2 ~= nil then g2.lead, g2.was = heir, { key = key, at = now } end
     Lead.last = { k = "died", who = heir }
-    HN.log("You are dead: " .. (hr ~= nil and (name(hr) .. " leads your people now") or "nobody is left to lead your people"))
+    HN.log("You are dead: " .. (hr ~= nil and (name(hr) .. " leads your people now") or (led and "nobody is left to lead your people" or "nothing was yours to pass on")))
     return heir
 end
 
@@ -246,7 +370,9 @@ function Lead.answer(v, host, hosts, now)
     local short = Group.get(gid) ~= nil and Commons.short(gid, kind, now) or 0
     local word = Envoy.KIND_WORD[kind] or kind
     local res = nil
-    if v.k == "ask" and kind == "food" then -- (out of the food store; anything else asked for is yours to say)
+    -- (out of the food store of the house, where there is one; anything else is yours to say)
+    local store = kind == "food" and Visit.yourStore(key) ~= nil
+    if v.k == "ask" and store then
         local G = Lead.GIVE
         local like = Group.view(host, gid, now)
         if Group.over(side, "lead.give", gid, like * G.like + (pe(host, "kindness") - 50) * G.kind + G.base, now) then
@@ -257,7 +383,7 @@ function Lead.answer(v, host, hosts, now)
             note(v, host, { k = "refused", v = -(Envoy.REFUSED[1] + Envoy.REFUSED[2] * short), what = "turned them away when they asked for " .. word, own = true }, now)
             res = "no"
         end
-    elseif v.k == "demand" then
+    elseif v.k == "demand" and store then
         local P = Lead.PAY
         local ours, theirs = 0, 0
         for i = 1, #hosts do ours = ours + Group.might(hosts[i]) end
@@ -276,7 +402,7 @@ function Lead.answer(v, host, hosts, now)
     elseif v.k == "gift" or v.k == "pay" then
         local n, sum = 0, 0
         for _, q in ipairs(Visit.cargo(v)) do
-            local to = nil
+            local to = Carry.fits(host, q.e) and host or nil -- (the one who answers, if they can carry it)
             for i = 1, #hosts do if to == nil and Carry.fits(hosts[i], q.e) then to = hosts[i] end end
             if to ~= nil and Carry.drop(q.rec, q.e) then
                 q.e.cg = nil
@@ -302,37 +428,76 @@ function Lead.answer(v, host, hosts, now)
     return res
 end
 
--- Would you hear what was just said into a set? Yours is on, on that channel, in its reach.
-function Lead.heard(m)
+-- What your second has said into a set and you have not heard yet: [number of the message] =
+-- { key, sign }. For the session: after a load they tell you to your face.
+local waiting = {}
+-- Your set gave something out (HN_Air, from the game's own event: its reach, its static, the
+-- weather, the volume and the channel are the game's). Only words that came through whole count.
+function Lead.onHeard(id, text)
+    local w = waiting[id]
+    if w == nil then return end
+    waiting[id] = nil
+    local p = getSpecificPlayer(0)
+    local awake = true
+    if p ~= nil then
+        local ok, asleep = pcall(function() return p:isAsleep() end)
+        awake = not (ok and asleep == true)
+    end
+    local whole = type(text) == "string" and string.find(text, w.text, 1, true) ~= nil
+    if Lead.last ~= nil and Lead.last.k == "report" and Lead.last.id == id then Lead.last.heard = awake and whole end
+    if awake and whole and w.sign ~= nil then Parley.told(w.key, w.sign, "told") end
+end
+local function hookAir()
     local Air = HN.Air
-    if m == nil or Air == nil then return false end
-    local set = Air.yourSet()
-    return set ~= nil and set.ch == m.ch and HN.dist2(set.x, set.y, m.x, m.y) <= m.r * m.r
+    if Air == nil or Air.leadHooked then return Air end
+    Air.leadHooked = true
+    local heard = Air.heard
+    Air.heard = function(id, text)
+        local m = Air.sent[id]
+        if m ~= nil and m.got == nil then m.got = text or m.text end -- (what came out, whole or not)
+        heard(id, text)
+        HN.tryOnce("lead.heard", Lead.onHeard, id, text or (m ~= nil and m.text or nil))
+    end
+    return Air
 end
 -- Your second tells you, over the air. what: what came of it (Lead.answer), or what it was. sign:
--- what is kept for you until you have been told (HN_Parley). True: you have heard it.
+-- what is kept for you until you have been told (HN_Parley). True: it was said into a set.
 function Lead.report(host, key, what, sign)
-    local Air = HN.Air
+    local Air = hookAir()
     local thought = Lead.AIR[what]
     if Air == nil or thought == nil or not Lead.ON then return false end
     local gid = Group.of(key)
     if gid == nil or Lead.of(gid, Group.now()) ~= key or Lead.second(gid, Group.now()) ~= host.id then return false end
+    Lead.last = { k = "report", who = host.id, res = what, heard = false, sent = false }
     local m = Air.speak(host, thought, nil, { kind = "report" })
-    local heard = Lead.heard(m)
-    Lead.last = { k = "report", who = host.id, res = what, heard = heard, sent = m ~= nil }
-    if heard and sign ~= nil then Parley.told(key, sign, "told") end
-    return heard
+    if m == nil then return false end
+    Lead.last.sent, Lead.last.id = true, m.id
+    waiting[m.id] = { key = key, sign = sign, text = m.text }
+    if m.got ~= nil then Lead.onHeard(m.id, m.got) end -- (it came out of your set while it was being sent)
+    return true
 end
 
 -- Somebody stood at your door, and somebody of the house was in (HN_Visit, on paper and with
--- bodies). Returns what came of it, and the one who answered; nil: nobody who may answer.
+-- bodies). away: you were not there to see it. Returns what came of it, and the one who answered;
+-- nil: nobody who may answer.
 function Lead.door(v, hosts, now, away)
     local host, theirs = Lead.host(v.to, hosts, now)
     if host == nil then return nil end
     local res = Lead.answer(v, host, hosts, now)
+    if res ~= nil then
+        -- (they have had their answer: it is not in their minds to come with it again)
+        v.ans, v.res = "house", res
+        local g = Group.get(v.from)
+        if g ~= nil and g.intent ~= nil and g.intent.k == v.k then g.intent = nil end
+    end
+    if not away then
+        -- (you stood there: nobody needs to tell you)
+        Parley.mark(v.to, v.from, v.k, res or "told", "told", now)
+        return res or "heard", host
+    end
     local sign = { k = "told", from = v.from, by = host.id, what = v.k, res = res, d = v.d, at = now }
     Parley.sign(v.to, sign)
-    if not theirs and away then Lead.report(host, v.to, res or v.k, sign) end
+    if not theirs then Lead.report(host, v.to, res or v.k, sign) end
     return res or "heard", host
 end
 -- They came to take, and you were out.
@@ -346,14 +511,12 @@ end
 -- Said
 ---------------------------------------------------------------------------
 
+Thread.facts["lead.mine"] = function(c) return Lead.isMine(c.who, c.rec) end
 Thread.facts["lead.can"] = function(c) return Lead.canAsk(c.who, c.rec) end
 Thread.facts["lead.second"] = function(c) -- (this one is your second)
-    local gid = c.rec.grp
-    return gid ~= nil and Group.get(gid) ~= nil and Lead.of(gid, Group.now()) == c.who and Lead.second(gid, Group.now()) == c.rec.id
+    return Lead.isMine(c.who, c.rec) and Lead.second(c.rec.grp, Group.now()) == c.rec.id
 end
 Thread.facts["lead.yes"] = function(c) return c.st.talk ~= nil and c.st.talk.pres == "second" end
-Thread.facts["lead.theirs"] = function(c) return c.rec.grp ~= nil and Group.of(c.who) == c.rec.grp and Lead.theirs(c.who) end
-Thread.facts["lead.this"] = function(c) return c.rec.grp ~= nil and Lead.of(c.rec.grp, Group.now()) == c.rec.id end
 Thread.effects["lead"] = function(c, word)
     if word == "second" and c.st.talk ~= nil then
         c.st.talk.pres = Lead.choose(c.who, c.rec, Group.now()) and "second" or "no"

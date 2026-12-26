@@ -1000,14 +1000,93 @@ words moveoutok
 # --- Who leads, and your second (HN_Lead) ---
 
 thread second
-  ask   If anything happens to me, you're in charge.
-  when  lead.can
+  ask   About who's in charge when I'm gone.
+  when  lead.mine
   press 20
   again always
   step start
-    do   lead second
+    they leadis if lead.second
+    they leadhear
+    pick you if lead.can do lead second : If anything happens to me, you're in charge.
+    pick all if ways.cansettle do ways all : Settle among yourselves who stands in for me.
+  step you
     they leadyes if lead.yes
     they leadno
+  step all
+    they waysglad if ways.glad
+    they wayssour
+
+words leadhear
+  rough  Go on. I've wondered about that myself.
+  rough  About time somebody said it. Go on.
+  plain  All right. What did you have in mind?
+  plain  I'm listening. It's a fair thing to settle.
+  sweet  I'm glad you're bringing it up. Tell me.
+  sweet  Of course. What are you thinking?
+
+words leadis
+  rough  That's me, as things stand. You changing it?
+  rough  I stand in for you now. Something wrong with that?
+  plain  As things stand, that's me. Do you want to change it?
+  plain  I'm the one who stands in for you now. What about it?
+  sweet  That's me, for now. Did you want to change something?
+  sweet  I've been standing in for you. Is that still what you want?
+
+# --- The ways of your group: who decides who stands in for you (HN_Ways) ---
+
+# One of yours brings it up: your people wait for you to name somebody.
+
+thread whosecond
+  ask   Who stands in for me when I'm gone?
+  when  ways.waiting
+  raise ways.waiting
+  press 60
+  again always
+  step start
+    they waysask
+    pick you do lead second : You. If anything happens to me, you're in charge.
+    pick all do ways all : Settle that among yourselves.
+    pick later do ways later : I'll tell you when I've decided.
+  step you
+    they leadyes if lead.yes
+    they leadno
+  step all
+    they waysglad if ways.glad
+    they wayssour
+  step later
+    they wayslater
+
+words waysask
+  rough  Say you don't come back one day. Who do we listen to then?
+  rough  You've never said who's in charge when you're gone. Who is it?
+  plain  If you don't come back one day, who do we listen to?
+  plain  You haven't said who stands in for you. We'd like to know.
+  sweet  I hate to ask, but if something happens to you, who leads us?
+  sweet  We were wondering who we should turn to when you're away.
+
+words waysglad
+  rough  Good. That's how it ought to be done.
+  rough  Fine by me. I'd have said the same.
+  plain  Good. I think that's the right way to do it.
+  plain  That suits me. I'll tell the others.
+  sweet  I'm glad. That feels right to me.
+  sweet  Thank you. I hoped you'd see it that way.
+
+words wayssour
+  rough  Your call. I'd have done it the other way.
+  rough  If you say so. Don't expect me to like it.
+  plain  It's your decision. I don't think it's the right one.
+  plain  All right. I'd have wanted it the other way, though.
+  sweet  If that's what you want. I'd hoped for something else.
+  sweet  I'll go along with it. It isn't how I'd have done it.
+
+words wayslater
+  rough  Don't take too long. People get nervous.
+  rough  Fine. But decide. We need to know.
+  plain  All right. Don't leave it too long.
+  plain  We'll wait. But we do need an answer.
+  sweet  Of course. Take your time, but please do tell us.
+  sweet  All right. It would ease everybody's mind to know.
 
 words leadyes
   rough  Me? Fine. Somebody has to, and I won't run it into the ground.
@@ -1200,9 +1279,9 @@ words newsdefied
   sweet  They demanded food from us, and I refused. I hope that was right.
 
 words newstook
-  rough  People left something for us while you were out. I've got it.
-  rough  Somebody brought us goods. I took them in. They're in my pack.
-  plain  People brought us something while you were out. I have it here.
-  plain  Somebody came to hand over goods for us. I'm carrying them for you.
-  sweet  People brought us things while you were out. I've kept them for you.
-  sweet  Somebody brought us a few things. Wasn't that kind? I have them.
+  rough  People left something for us while you were out. We have it.
+  rough  Somebody brought us goods. We took them in.
+  plain  People brought us something while you were out. We took it in.
+  plain  Somebody came to hand over goods for us. We took them in.
+  sweet  People brought us things while you were out. We kept them for you.
+  sweet  Somebody brought us a few things. Wasn't that kind? We kept them.

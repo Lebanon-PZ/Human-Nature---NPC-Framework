@@ -127,6 +127,7 @@ local function groupsNear()
     S.houses("hh")[hh].you = { player = true }
     local mine = person(nil, false, 1000, 100)
     HN.House.moveIn(mine, hh, "love", YOU)
+    mine.home.box = { x = 1000, y = 100, z = 0 }
     G.sync()
     local gy = G.side(YOU)
     H.expect(G.isYours(gy) and V.yourHome(YOU) ~= nil and V.yourHome(YOU).x == 1000 and V.yourHome(YOU).b == "yours", "your home is the house you share")
@@ -612,7 +613,9 @@ local function groupsNearDoor()
     nearer.party = { w = "player", at = 1, why = "love" }
     HN.Party.touch()
     G.touch(); G.sync()
-    G.get(G.of("player")).lt = { id = mine.id, how = "chosen", at = G.now() }
+    HN.Lead.mine("player").lt = { id = mine.id, how = "chosen", at = G.now() }
+    HN.Lead.mine("player").ways = { say = { v = "strong", at = G.now() } }
+    V.yourStore = function() return { x = 100, y = 100, z = 0 } end
     for _ = 1, 6 do HN.Grudge.deed(mine, A[1].id, "saved") end
     m = inPerson(mine)
     inPerson(nearer)
@@ -650,7 +653,8 @@ local function groupsNearDoor()
     own(q)
     own(q, 4000)
     signs = P.signs("player")
-    H.expect(q.st.toYou == nil and string.find(lastSaid(), "doortell", 1, true) ~= nil and #signs == 1 and signs[1].by == lead, "the two of them speak; the one who leads has it to tell")
+    local kn = P.knowOf("player", B[1].grp)
+    H.expect(q.st.toYou == nil and string.find(lastSaid(), "doortell", 1, true) ~= nil and #signs == 0 and kn ~= nil and kn.log[1] ~= nil and kn.log[1].k == "warn", "the two of them speak, and you stood there: you know of it, and nobody has to tell you")
     HN.removeAll()
 
     -- you are out, and nobody comes: a note
@@ -827,6 +831,7 @@ local function groupsNearReview()
     S.houses("hh")[hh].you = { player = true }
     local mine = person(nil, false, 1000, 100)
     HN.House.moveIn(mine, hh, "love", YOU)
+    mine.home.box = { x = 1000, y = 100, z = 0 }
     G.sync()
     local gy = G.side(YOU)
     H.expect(G.isId(gy) and #E.pacts(gy, ga, "debt") == 1 and #E.pacts(YOU, ga, "debt") == 0 and E.truce(ga, gy, G.now()) ~= nil, "somebody moves in with you: your debt and your truce are your household's now")
