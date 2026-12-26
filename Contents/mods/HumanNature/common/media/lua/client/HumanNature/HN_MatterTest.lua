@@ -1,5 +1,5 @@
 -- HN_MatterTest.lua (people-plan.md): the one-press tests of people who matter to each other (test
--- window, page "People who matter"). Debug tool: a player never runs this. Stand in the open, by day.
+-- window, page "Bonds"). Debug tool: a player never runs this. Stand in the open, by day.
 --
 -- Matter self-test (matterSelf): the game's own calls, asked for real: the dead on a square, a line of
 --   sight to a square, a note on a corpse; every new line in the game's translation; nothing switched off.
@@ -429,7 +429,7 @@ function MT.page(rows, actions)
 end
 if Win.ACTIONS.matterSelf == nil then
     MT.page({
-        { tab = "People who matter", head = "Late, dead, bitten, turned, and the news: stand in the open, by day" },
+        { tab = "Bonds", head = "Late, dead, bitten, turned, and the news: stand in the open, by day" },
         { "Matter self-test: the game's own calls", "matterSelf", sp = true },
         { "Missed test: somebody asks you about a friend who is late", "missed", sp = true },
         { "Face test: somebody comes upon a friend's body", "face", sp = true },
