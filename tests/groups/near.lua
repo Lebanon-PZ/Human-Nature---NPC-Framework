@@ -633,6 +633,33 @@ local function groupsNearDoor()
     H.expect(v.leg == "out" and v.res == "given", "they go home with that answer")
     HN.removeAll()
 
+    -- the one who stands in for you is in the middle of a talk: whoever else is in hears them out
+    world()
+    q = inPerson(A[1])
+    mine = person(nil, false, 112, 100)
+    mine.party = { w = "player", at = 1, why = "love" }
+    local free = person(nil, false, 108, 100)
+    free.party = { w = "player", at = 1, why = "love" }
+    HN.Party.touch()
+    G.touch(); G.sync()
+    HN.Lead.mine("player").lt = { id = mine.id, how = "chosen", at = G.now() }
+    HN.Lead.mine("player").ways = { say = { v = "strong", at = G.now() } }
+    V.yourStore = function() return { x = 100, y = 100, z = 0 } end
+    m = inPerson(mine)
+    m.st.talk = { with = "somebody" }
+    local fq = inPerson(free)
+    px = 190.5
+    v = V.start(ga, "ask", "player", { A[1] }, { kind = "food" }, G.now())
+    at(q, 102, 100); own(q)
+    own(q)
+    H.expect(V.live[v.id].host == free.id, "your second is busy: they call, and another of yours comes to the door")
+    at(fq, 103, 100)
+    own(q)
+    own(q, 4000)
+    signs = P.signs("player")
+    H.expect(string.find(lastSaid(), "doortell", 1, true) ~= nil and #signs == 1 and signs[1].k == "told" and signs[1].res == nil and signs[1].by == free.id, "that one decides nothing, and has it to tell you")
+    HN.removeAll()
+
     -- a house somebody else leads, and you are in: it is not you they speak to
     world()
     local B = { person(nil, true, 150, 100), person(nil, false, 150, 100) }
