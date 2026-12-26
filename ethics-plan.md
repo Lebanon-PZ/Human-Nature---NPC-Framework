@@ -43,3 +43,4 @@ Call rate: a group's way is worked out when somebody asks for it and kept until 
    - Your people vote on it, as residents voted on laws in the Overhaul.
 2. **Which pairs come first** after "who decides": stores, recruiting, mercy, trade?
 3. **Overruling.** Your people settled on a second you do not want. May you overrule them, at a cost in trust?
+   - **Answered, 2026-12-25:** "Yes to both, overruling costs you something, but it depends on the person and situation". So: you can overrule what your people settled. What it costs is weighed for each of them (how they lean, what they make of you) and by what is at stake. Never one flat cost. **Not built yet**: today the only way is to name a second yourself, which costs by how far each one leans.

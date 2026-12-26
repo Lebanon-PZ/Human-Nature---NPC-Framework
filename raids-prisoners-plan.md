@@ -256,3 +256,7 @@ Each stage ends with: its desk checks green in `tests/test_groups.lua` (a new fi
 3. When you are held: may your people pay, demand or raid for you by themselves?
 4. Does it take one rope for each prisoner, and is the game's own rope the right item?
 5. How dark may it show? Killing people who gave up is in the plan as a thing people can do and others remember. Say if that should be left out.
+
+## To do: cars (Joe, 2026-12-25: yes)
+
+Asked "should it add cars to the raid and prisoner plan?", Joe said yes. Nothing is written yet. When work starts again: its own section here, with no stage of this plan renumbered, taken from his own words about cars (ask him, or read them in the driving chat's notes; do not work from a summary).

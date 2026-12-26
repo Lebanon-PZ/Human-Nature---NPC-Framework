@@ -27,7 +27,7 @@ Branch `night/groups-near`. Local commits only. Plans: `groups-near-plan.md` (st
 ## Assumed for you (yours to change)
 
 1. Your group's ways are set by what you do (naming a second, or telling them to settle it), and it costs a little with those who disagree.
-2. You cannot overrule your people's pick except by naming somebody yourself, which makes yours a house where the leader decides.
+2. ~~You cannot overrule your people's pick.~~ **Answered, 2026-12-25:** you can overrule what your people settled; "overruling costs you something, but it depends on the person and situation". To build: a cost weighed for each person and by what is at stake, not one flat cost. Today the only way is naming a second yourself.
 3. Only one question of ethics is built: who decides. The others are in `ethics-plan.md`.
 
 ## Not done
@@ -37,4 +37,6 @@ Branch `night/groups-near`. Local commits only. Plans: `groups-near-plan.md` (st
 - A second who is asleep is not woken for callers.
 - With a handheld on the wrong channel and a ham radio beside you on the right one, you hear the report but are told again at home.
 - You cannot answer over the radio.
-- Cars in the raid plan: waiting for your word.
+- Cars in the raid and prisoner plan: you said yes (2026-12-25). To be written as its own section, from your own words about cars, when the chats start again.
+- Overruling (see above): to be built.
+- The game test of all this: the game was busy until the 7:00 pause. The steps are ready: Second test, then Caller test.
