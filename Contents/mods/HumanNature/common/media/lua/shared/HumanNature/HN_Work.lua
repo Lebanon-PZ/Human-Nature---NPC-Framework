@@ -54,6 +54,7 @@ Work.SQUARES = 250           -- looked through a second
 Work.UNIT_MS = 20            -- the game's own: a wall is 200 of them
 Work.NOISE = { 20, 15 }      -- how far it is heard: with a hammer, without
 Work.SOUND_MS = 6000
+Work.WAIT_MS = 30000         -- somebody stands where it goes: they wait so long for them to step aside
 Work.ROOM = 160              -- a closed space bigger than this is no trap
 Work.REST_MIN = 30           -- game minutes: nothing they could do, looked at again after
 Work.supply = {}
@@ -562,6 +563,43 @@ end
 
 Work.site = site
 
+-- (v0.3.49, seen in game: a staircase went up where somebody stood, and they could not get out of it any more)
+-- Is anybody where this is to stand? True: nobody. One of ours who only stands there is sent a step or two away.
+-- What stands on an edge, and a floor, is in nobody's way.
+function Work.clear(p, thing, id, now)
+    if Build.EDGE[thing.kind] or thing.kind == "floor" or thing.board ~= nil then return true end
+    local free, taken = true, {}
+    local f = thing.faces[p.f]
+    for i = 1, #f.tiles do taken[(p.x + f.tiles[i].x) .. " " .. (p.y + f.tiles[i].y)] = true end
+    for i = 1, #f.tiles do
+        local q = f.tiles[i]
+        local sq = q.z == 0 and getCell():getGridSquare(p.x + q.x, p.y + q.y, p.z) or nil
+        local m = sq ~= nil and sq:getMovingObjects() or nil
+        for k = 0, m ~= nil and m:size() - 1 or -1 do
+            local o = m:get(k)
+            free = false
+            for other, b in pairs(HN.RT.bodies) do
+                local r = b == o and other ~= id and Store.get(other) or nil
+                if r ~= nil and r.goalX == nil then
+                    local st = HN.RT.walkState(other)
+                    if st.asideAt == nil or now - st.asideAt > 4000 then
+                        st.asideAt = now
+                        local bx, by, bd = nil, nil, nil
+                        for dx = -3, 3 do for dy = -3, 3 do
+                            local x, y = p.x + q.x + dx, p.y + q.y + dy
+                            local s = not taken[x .. " " .. y] and getCell():getGridSquare(x, y, p.z) or nil
+                            local d = dx * dx + dy * dy
+                            if s ~= nil and (bd == nil or d < bd) and Body.isStandable(s) and s:getMovingObjects():size() == 0 and not sq:isBlockedTo(s) then bx, by, bd = x, y, d end
+                        end end
+                        if bx ~= nil then Walk.go(b, r, st, bx, by, p.z, nil, nil, "aside") HN.log(name(r) .. " steps out of the way") end
+                    end
+                end
+            end
+        end
+    end
+    return free
+end
+
 function Work.own(body, rec, st, g, now)
     local text = Work.doing(body, rec, st, g, now)
     if text ~= nil then
@@ -679,6 +717,10 @@ function Work.doing(body, rec, st, g, now)
             end)
         end
         if now < g.till then return nil end
+        if not Work.clear(p, thing, rec.id, now) then
+            if now - g.till < Work.WAIT_MS then return nil end
+            return pass(rec, g, g.plan, "somebody is in the way")
+        end
         Meal.stop(st)
         if #Work.missing(rec, thing, pile) > 0 then free(g) g.stage = "pick" return nil end
         local pid, lv = g.plan, 0

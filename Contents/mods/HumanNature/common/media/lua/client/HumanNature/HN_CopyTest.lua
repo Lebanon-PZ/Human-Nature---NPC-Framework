@@ -195,7 +195,17 @@ local function step()
         local left, last = 0, nil
         for id, q in pairs(Ghost.all()) do if not c.before[id] then left = left + 1 last = q.e .. " " .. q.f .. " " .. (q.x - c.x) .. "," .. (q.y - c.y) .. "," .. q.z .. " " .. tostring(Work.why[id]) end end
         if left ~= c.leftWas then c.leftWas, c.leftAt = left, now end
-        if left > 0 and now - c.leftAt > 150000 then tell(c) return fail("nobody goes on, " .. left .. " of " .. c.plans .. " are left (the log says why)") end
+        if left > 0 and now - c.leftAt > 150000 then 
+            -- (it is said, and the rest is put up all the same: what comes after it is to be seen too)
+            tell(c)
+            c.byHand = left
+            local l = {}
+            for id, q in pairs(Ghost.all()) do if not c.before[id] then l[#l + 1] = { id = id, q = q } end end
+            table.sort(l, function(a, b) if a.q.o ~= b.q.o then return a.q.o < b.q.o end local s, t = #Build.get(a.q.e).prev, #Build.get(b.q.e).prev if s ~= t then return s < t end return a.id < b.id end)
+            for i = 1, #l do local q = l[i].q Build.put(q.e, q.f, q.x, q.y, q.z, 7, p) Ghost.drop(l[i].id) end
+            left = 0
+            shot("copy6b")
+        end
         if left < c.plans / 2 and not c.pic then c.pic = true shot("copy6") end
         for _, id in ipairs(c.made) do for _, k in ipairs({ "hunger", "thirst", "fatigue" }) do HN.Needs.set(Store.get(id), k, 0) end end -- (nobody walks off to look for water)
         if left > 0 then
@@ -242,6 +252,7 @@ local function step()
         else c.n = 10 end
     elseif c.n == 12 then shot("copy9")
     else
+        if c.byHand ~= nil then return fail("everything else is right (the same building, its places, the join, somebody at one of them), but nobody went on when " .. c.byHand .. " of " .. c.plans .. " were left (the log says why)") end
         return done(c, "COPY TEST PASS (" .. c.count .. " things copied, kept in a file, built again turned by three people in " .. c.took .. " s, the same building; its places are marked, a second one joins it at the door, somebody went there to " .. tostring(c.spot) .. ")")
     end
     c.n = c.n + 1

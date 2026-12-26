@@ -40213,6 +40213,17 @@ CARS.s172 = function()
 
     local tiny = { steps = { { thing = things.Crate, f = "s", x = 0, y = 0, z = 0 } } }; Mo.n = 700; local _, g1 = Mo.plan("me", tiny, 41700, 41700, 0); Mo.n = 700; local _, g2 = Mo.plan("me", tiny, 41710, 41700, 0); H.expect(g1 ~= g2, "another session counts from the beginning: no two pieces under one name (" .. tostring(g1) .. ", " .. tostring(g2) .. ")"); for i9 in pairs(Gh.all()) do Gh.drop(i9) end
 
+    do -- (somebody stands where it goes)
+        local gc9, go9 = getCell, HN.Walk.go; local sent, on = nil, {}; local b7 = {}
+        S.add({ id = "n7", x = 41720, y = 41720 }); HN.RT.bodies.n7 = b7; HN.Walk.go = function(b8, r8, _, x8, y8) sent = { b8, x8, y8 } end
+        getCell = function() return { getGridSquare = function(_, x, y, z) local q = sq(x, y, z) if q ~= nil then q.getMovingObjects = function() return arr(on[x .. " " .. y] or {}) end end return q end } end
+        local st8 = { x = 41720, y = 41720, z = 0, f = "s" }; H.expect(Wo.clear(st8, things.Stairs, "n9", 1000), "nobody there: up it goes")
+        on["41721 41720"] = { b7 }; H.expect(not Wo.clear(st8, things.Stairs, "n9", 1000) and sent ~= nil and sent[1] == b7 and not (sent[3] == 41720 and sent[2] >= 41720 and sent[2] <= 41722), "somebody stands in the middle of it: they are sent out of the way, not along it (" .. tostring(sent and sent[2]) .. "," .. tostring(sent and sent[3]) .. ")")
+        sent = nil; H.expect(not Wo.clear(st8, things.Stairs, "n9", 2000) and sent == nil, "asked once, not every second"); S.get("n7").goalX = 1; H.expect(not Wo.clear(st8, things.Stairs, "n9", 9000) and sent == nil, "one who is on the way out is left to it")
+        H.expect(Wo.clear({ x = 41721, y = 41720, z = 0, f = "n" }, things.Wall, "n9", 1000) and Wo.clear({ x = 41721, y = 41720, z = 0, f = "s" }, things.Floor, "n9", 1000), "a wall and a floor are in nobody's way")
+        on["41721 41720"] = { {} }; S.get("n7").goalX = nil; H.expect(not Wo.clear(st8, things.Stairs, "n9", 20000) and sent == nil, "you, or one of the dead: they wait"); getCell, HN.Walk.go = gc9, go9; HN.RT.bodies.n7 = nil; S.remove("n7")
+    end
+
     -- what joins what
     local hall = { id = "hall", name = "Hall", w = 3, h = 2, steps = { { e = "Fence", f = "n", x = 0, y = 0, z = 0 } }, stand = {}, sockets = { { side = "N", from = 1, to = 1, kind = "path" }, { side = "W", from = 0, to = 1, kind = "wall" }, { side = "S", from = 0, to = 2, kind = "clear" } }, bring = {}, left = 0 }
     Co.save(hall); local hm = Mo.find("hall")
