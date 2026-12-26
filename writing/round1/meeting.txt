@@ -277,7 +277,8 @@ thread bitten
   step you
     they askback
     pick clean if not you.hurt : No. Not a mark on me.
-    pick scratch if you.hurt : I'm hurt, but it's only a scratch.
+    pick scratch if you.hurt do youbit lie : I'm hurt, but it's only a scratch.
+    lead youbit.tell if you.bitten and not youbit.knows : I am. I've been bitten.
   step clean
     they clearyou
   step scratch
@@ -285,7 +286,7 @@ thread bitten
 
 thread check
   ask   I'm not bitten. You can look.
-  when  they.wary and not they.trust
+  when  they.wary and not they.trust and not you.bitten
   press 21
   again once
   lead meeting.bitten : What about you? You're not bitten, are you?

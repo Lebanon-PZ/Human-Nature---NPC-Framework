@@ -10,6 +10,9 @@
 --   beside you. PASS: they go over, say a word, know from then on, and mourn. FAIL: which was not so.
 -- Bitten test (bitten): one of two of yours is bitten. PASS: they come and tell you, and the other, who
 --   is fond of them, goes over and sits with them. FAIL: which was not so.
+-- You-bitten test (youbit): two of yours stand near, one fond of you, one careful. You get a bite that
+--   can't make you ill, and it is taken away again at the end. PASS: they see it and say so, the one comes
+--   and sits with you, the other steps back; cured, somebody is glad. FAIL: which was not so.
 -- Turned test (turned): somebody dies bitten and gets up at once; a friend of theirs is near. PASS: the
 --   friend knows who that is, says so, and cannot strike for a moment. Turn Invisible on first.
 -- News test (news): somebody beside you knows of a place full of the dead, and who told them. PASS: asked
@@ -97,7 +100,7 @@ MT.begin = begin
 -- The game's own calls
 ---------------------------------------------------------------------------
 
-MT.FAMILIES = { "missed.", "bitten.", "turned.", "heard." }
+MT.FAMILIES = { "missed.", "bitten.", "youbit.", "turned.", "heard." }
 MT.more = {} -- { what, fn(player) -> true or what is wrong }: a later part adds its own
 function MT.self(player)
     local ok, n = 0, 0
@@ -113,6 +116,11 @@ function MT.self(player)
     step("can you see your own square", function() return getCell():getGridSquare(x, y, z):isCanSee(0) == true end)
     step("the trips of people far away are listened to", function() return HN.Travel ~= nil and HN.Travel.__missed == true and HN.Trace.__missed == true end)
     step("where you are, in words", function() local t = HN.Air.spot(x, y) return string.find(t, "IGUI", 1, true) == nil or t, t end)
+    step("your own bites can be counted, and how ill you look", function()
+        local bd = player:getBodyDamage()
+        local a, b, c = bd:getNumPartsBitten(), bd:isInfected(), bd:getApparentInfectionLevel()
+        return type(a) == "number" and type(b) == "boolean" and type(c) == "number", tostring(a) .. ", " .. tostring(b) .. ", " .. tostring(c) .. ", " .. HN.YouBit.first()
+    end)
     step("every new line is there", function()
         local c = 0
         for thought, voices in pairs(HN.Thread.data.count) do
@@ -303,6 +311,77 @@ function MT.bitten(player)
 end
 
 ---------------------------------------------------------------------------
+-- You are bitten
+---------------------------------------------------------------------------
+
+local ARM = 2 -- (the part of you: the game's own number, from 0)
+local function heal(c)
+    HN.tryOnce("matter.heal", function()
+        local b = c.player:getBodyDamage():getBodyParts():get(ARM)
+        b:SetBitten(false, false) b:setBiteTime(0) b:setBleeding(false) b:setBleedingTime(0)
+    end)
+end
+local function youbitStep()
+    local c = RT.talkTesting
+    if c == nil or c.kind0 ~= "youbit" then return end
+    local a, b, You = c.l[1], c.l[2], HN.YouBit
+    local ab, bb = RT.bodies[a.id], RT.bodies[b.id]
+    if ab == nil or bb == nil then return done(c, "YOU-BITTEN TEST NOT RUN: one of them went away") end
+    local since, D = (HN.now() - c.at) / 1000, You.of()
+    local function off() return math.sqrt(HN.dist2(bb:getX(), bb:getY(), c.player:getX(), c.player:getY())) end
+    if c.well then
+        if D ~= nil and since < 12 then return RT.after(0.25, youbitStep) end
+        return done(c, "YOU-BITTEN TEST " .. (D == nil and "PASS" or "FAIL: the bite is gone, and they still count you as bitten") .. ": they saw it; one sat with you after " .. c.sat .. " s, the other went from " .. c.from .. " to " .. c.far .. " tiles off")
+    end
+    if D ~= nil and c.seen == nil and D.told[a.id] ~= nil and D.told[b.id] ~= nil then
+        c.seen, c.from, c.far = true, HN.round(off() * 10) / 10, 0
+        shot("youbit_seen")
+        if D.told[a.id].v ~= "stay" or D.told[b.id].v ~= "apart" then return done(c, "YOU-BITTEN TEST NOT RUN: they think otherwise of it (" .. D.told[a.id].v .. ", " .. D.told[b.id].v .. ")") end
+    end
+    if c.seen then
+        c.far = math.max(c.far, HN.round(off() * 10) / 10)
+        local g = RT.walkState(a.id).goal
+        if g ~= nil and g.name == "sitwith" and g.there ~= nil and c.sat == nil then c.sat = HN.round(since) shot("youbit_sit") end
+        if c.sat ~= nil and c.far >= c.from + 1 then
+            heal(c)
+            c.well, c.at = true, HN.now()
+            return RT.after(0.25, youbitStep)
+        end
+    end
+    if since > 90 then
+        return done(c, "YOU-BITTEN TEST FAIL: in 90 s " .. (D == nil and "nobody noticed that you are bitten" or c.seen == nil and "they did not both see it" or (c.sat == nil and "nobody sat with you" or "one sat with you") .. ", and the careful one is " .. c.far .. " tiles off"))
+    end
+    RT.after(0.25, youbitStep)
+end
+function MT.youbit(player)
+    if HN.Health.infectChance({ id = "probe" }, "bi") <= 0 then return RT.say(player, "You-bitten test NOT RUN: this world has no infection") end
+    if player ~= nil and HN.YouBit.of() ~= nil then return RT.say(player, "You-bitten test NOT RUN: you are bitten already") end
+    local c = begin(player, "youbit", "You-bitten test", { 4, 1 })
+    if c == nil then return end
+    local a, b, key = c.l[1], c.l[2], Grudge.key(c.player)
+    for _ = 1, 4 do Grudge.deed(a, key, "saved") end
+    for k, v in pairs({ kindness = 95, loyalty = 95 }) do a.pe[k] = v end
+    for k, v in pairs({ caution = 95, nerve = 25, loyalty = 20, trust = 50, kindness = 50 }) do b.pe[k] = v end
+    local h = Store.houses("hh")
+    h.matterTest = { b = "matterTest", x = a.x, y = a.y, z = 0, at = HN.Places.now(), you = { [key] = true } }
+    a.hh, b.hh = "matterTest", "matterTest"
+    HN.House.touch()
+    local may, god = HN.WalkUp.mayHook, c.player:isGodMod() == true
+    HN.WalkUp.mayHook = function() return false end -- (they would come and talk about it: not in this test)
+    if god then c.player:setGodMod(false) end -- (it would heal you at once)
+    c.after = function()
+        heal(c)
+        if god then c.player:setGodMod(true) end
+        c.player:getModData().HumanNatureBit = nil
+        Store.houses("hh").matterTest = nil HN.House.touch() HN.WalkUp.mayHook = may
+    end
+    local p = c.player:getBodyDamage():getBodyParts():get(ARM)
+    p:SetBitten(true, false) p:setBiteTime(50) p:setBleeding(false) p:setBleedingTime(0)
+    RT.say(c.player, "You-bitten test: stand still; about a minute")
+    RT.after(0.5, youbitStep)
+end
+
+---------------------------------------------------------------------------
 -- Somebody gets up again
 ---------------------------------------------------------------------------
 
@@ -434,12 +513,14 @@ if Win.ACTIONS.matterSelf == nil then
         { "Missed test: somebody asks you about a friend who is late", "missed", sp = true },
         { "Face test: somebody comes upon a friend's body", "face", sp = true },
         { "Bitten test: one tells you, another sits with them", "bitten", sp = true },
+        { "You-bitten test: what yours make of a bite of your own", "youbit", sp = true },
         { "Turned test: a friend gets up again (Invisible on)", "turned", sp = true },
         { "News test: ask somebody for the news", "news", sp = true },
     }, {
         matterSelf = function(_, p) MT.self(p) return "Matter self-test: the answer shows over your head; the steps are in the console" end,
         missed = function(_, p) MT.missed(p) return "Missed test: stand still; the answer shows over your head in under a minute" end,
         bitten = function(_, p) MT.bitten(p) return "Bitten test: stand still; the answer shows over your head in about a minute" end,
+        youbit = function(_, p) MT.youbit(p) return "You-bitten test: stand still; the answer shows over your head in about a minute" end,
         news = function(_, p) MT.news(p) return "News test: stand still; the answer shows over your head in a few seconds" end,
         turned = function(_, p) MT.turned(p) return "Turned test: stand back; the answer shows over your head in under a minute" end,
         face = function(_, p) MT.face(p) return "Face test: stand still; the answer shows over your head in under a minute" end,

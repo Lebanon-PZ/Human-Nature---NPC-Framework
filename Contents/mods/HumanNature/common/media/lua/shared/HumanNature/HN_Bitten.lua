@@ -25,7 +25,7 @@
 -- (writing/people.txt, family bitten); what the others think of it is theirs.
 --
 -- Where the world has no infection (Transmission none, Mortality never) nobody dies of it: nothing here
--- happens. Hooks: Bitten.viewHook, fn(o, rec, scores). All numbers are Joe's to change.
+-- happens. Hooks: Bitten.viewHook, fn(o, rec, scores); rec is nil when it is you who is bitten (HN_YouBit). All numbers are Joe's to change.
 --
 -- Call rate: at a bite, one pass over the bodies near. Once a game hour each (queued by HN_Sched): one
 -- read for everybody who is not bitten; for one who is, a dozen sums for each they live or travel with.
@@ -144,8 +144,10 @@ function Bitten.tells(rec, who)
 end
 
 -- What o makes of it: "stay", "apart", "gone" or "over", and how much more than the next.
-function Bitten.view(o, rec)
-    local love, trust, sick = Bond.love(o, rec.id), Bond.trust(o, rec.id), Health.sick(rec) or 0
+function Bitten.view(o, rec) return Bitten.weigh(o, rec.id, Health.sick(rec) or 0, rec) end
+-- (id: whose bite it is, theirs or your key; rec: nil for you)
+function Bitten.weigh(o, id, sick, rec)
+    local love, trust = Bond.love(o, id), Bond.trust(o, id)
     local s = {
         stay = 6 + love * 0.9 + (pe(o, "kindness") - 50) * 0.35 + (pe(o, "loyalty") - 50) * 0.35,
         apart = 6 + (pe(o, "caution") - 50) * 0.4 - (pe(o, "nerve") - 50) * 0.2,
@@ -447,8 +449,10 @@ Goals.add({
                 Bitten.count.sat = Bitten.count.sat + 1
                 HN.tryOnce("bitten.face", function() body:faceLocationF(ox, oy) end)
                 Missed.say(rec, "bitten.sit", { bitten = tostring(x.first) })
-                Grudge.deed(x, rec.id, "time")
-                Mood.spoke(x)
+                if not x.you then
+                    Grudge.deed(x, rec.id, "time")
+                    Mood.spoke(x)
+                end
                 did(rec, "sits", x.id, "sits with " .. name(x))
             elseif now - g.there > Bitten.SIT_MS then return "has sat with " .. name(x) end
             return nil

@@ -738,6 +738,196 @@ TESTS.biteyou = function()
 end
 
 ---------------------------------------------------------------------------
+-- you are bitten
+---------------------------------------------------------------------------
+local you9 = nil
+local function yourBody() -- the player's wounds, as far as a bite goes; and what is kept with the character
+    you9 = { n = 0, inf = false, ill = 0, md = {} }
+    local own = W.player.__methods.getBodyDamage
+    W.player.__methods.getBodyDamage = function(...)
+        local bd = own(...)
+        bd.__methods.getNumPartsBitten = function() return you9.n end
+        bd.__methods.isInfected = function() return you9.inf end
+        bd.__methods.getApparentInfectionLevel = function() return you9.ill * 100 end
+        return bd
+    end
+    W.player.__methods.getModData = function() return you9.md end
+    W.player.__methods.getDescriptor = function() return H.java("SurvivorDesc", { getForename = function() return "Rita" end }) end
+    W.player.__methods.getVehicle = function() return nil end
+end
+TESTS.youbit = function()
+    fresh(40)
+    yourBody()
+    local Y = HN.YouBit
+    HN.Chat.ON = false
+    local kind = W.person{ x = 1003.5, y = 1000.5, with = W.you, old = true, pe = { kindness = 95, loyalty = 95, nerve = 70 } }
+    local shy = W.person{ x = 1001.8, y = 1000.5, with = W.you, old = true, pe = { caution = 95, nerve = 25, loyalty = 20 } }
+    local off = W.person{ x = 1000.5, y = 1012.5, with = W.you, old = true, pe = { kindness = 5, caution = 80, loyalty = 10, trust = 60 } }
+    HN.Order.busy = function() return false end
+    W.run(4)
+    expect(Y.of() == nil and you9.md.HumanNatureBit == nil, "not bitten: nothing is kept")
+    shy.rec.gr, off.rec.gr = nil, nil -- (no great friends of yours)
+    off.s.x, off.s.y = 1000.5, 1012.5
+    -- a world without the infection
+    SandboxVars = SandboxVars or {}
+    local lore = SandboxVars.ZombieLore
+    SandboxVars.ZombieLore = { Transmission = 4 }
+    you9.n = 1
+    Y.look(HN.now())
+    expect(Y.of() == nil, "where nobody dies of a bite, nobody makes anything of it")
+    SandboxVars.ZombieLore = lore
+    -- it happens
+    Y.look(HN.now())
+    local D = Y.of()
+    expect(D ~= nil and D.told[kind.id] ~= nil and D.told[kind.id].how == "saw" and D.told[shy.id] ~= nil and D.told[off.id] == nil, "those beside you saw it; the one a dozen steps off did not")
+    expect(W.heard("youbit_saw") ~= nil, "and it is said there and then")
+    expect(D.told[kind.id].v == "stay" and D.told[shy.id].v == "apart", "(" .. D.told[kind.id].v .. ", " .. D.told[shy.id].v .. ")")
+    serialize(you9.md, "ModData")
+    local n0 = Y.count.told
+    Y.look(HN.now()) Y.look(HN.now())
+    expect(Y.count.told == n0 and Y.count.bites == 1, "one bite is one bite")
+    -- what you can watch
+    HN.WalkUp.ON = false
+    local d0, sat, clear = W.away(shy, W.you), false, 0
+    W.run(40, function() if kind.st.goal ~= nil and kind.st.goal.name == "sitwith" and kind.st.goal.there ~= nil then sat = true end clear = math.max(clear, W.away(shy, W.you)) end)
+    expect(sat and W.heard("bitten_sit", kind.id) ~= nil, "you stand still, and the one who stands by you comes and sits with you")
+    expect(clear > d0 + 1.5, "the careful one steps back (" .. d0 .. " to " .. clear .. " tiles)")
+    local k0, k1 = HN.Bitten.beside(kind.rec, kind.st)
+    expect(k0 == W.player and k1.you == true, "(it is you they are with)")
+    local px = W.you.x
+    W.you.x = px + 3
+    Y.look(HN.now())
+    expect(HN.Bitten.beside(kind.rec, kind.st) == nil, "on the move, nobody comes to sit with you")
+    W.you.x = px
+    -- they come to you with it
+    worldHours = worldHours + 0.2
+    local function ctx(p) return HN.Thread.context(p.id, p.rec, p.st, p.body, W.player) end
+    local function raised(p) return (HN.Thread.raise(ctx(p))) end
+    expect(raised(kind) == "youbit.brings", "somebody who saw it comes to you with it (" .. tostring(raised(kind)) .. ")")
+    local t = talk(kind)
+    expect(t.why == nil and D.told[kind.id].said ~= nil, "\"" .. tostring(t.line()) .. "\"")
+    local a = t.say("get up again")
+    expect(a ~= nil and D.told[kind.id].yes == true, "you ask for a promise: \"" .. tostring(a) .. "\"")
+    t.bye()
+    expect(raised(kind) ~= "youbit.brings", "once is enough")
+    -- told
+    expect(HN.Thread.fact(ctx(off), "you.bitten") and not HN.Thread.fact(ctx(off), "youbit.knows"), "one does not know")
+    D.lied[off.id] = nil
+    t = talk(off)
+    HN.Talk.bring(off.id, "youbit.tell")
+    a = t.line()
+    expect(D.told[off.id] ~= nil and D.told[off.id].how == "told" and D.told[off.id].v == "gone" and D.told[off.id].said ~= nil, "you tell the third: \"" .. tostring(a) .. "\"")
+    a = t.say("Keep it to yourself")
+    expect(a ~= nil and D.told[off.id].keep == nil, "asked to keep quiet, one like that won't: \"" .. tostring(a) .. "\"")
+    t.bye()
+    -- and goes, when it is time: not at once, and not where you can't see it
+    off.s.x, off.s.y = 1004.5, 1000.5
+    Y.hour(off.id)
+    expect(off.rec.party ~= nil, "not at once")
+    D.told[off.id].til = HN.Places.now() + 1440
+    worldHours = worldHours + 8
+    Y.hour(off.id)
+    expect(off.rec.party ~= nil, "a day you asked for is a day")
+    D.told[off.id].til = nil
+    off.s.x = 1040
+    Y.hour(off.id)
+    expect(off.rec.party ~= nil, "nobody slips off where you do not see it")
+    off.s.x = 1004.5
+    Y.hour(off.id)
+    expect(off.rec.party == nil and D.told[off.id].left and W.heard("youbit_igo", off.id) ~= nil, "then they go, and say so")
+    expect(kind.rec.party ~= nil and shy.rec.party ~= nil, "the others stay")
+    Y.hour(kind.id) Y.hour(shy.id)
+    expect(kind.rec.party ~= nil and shy.rec.party ~= nil, "whatever the hour")
+    sound()
+    -- a lie, and what comes of it
+    fresh(41)
+    yourBody()
+    Y = HN.YouBit
+    HN.Chat.ON = false
+    local x = W.person{ x = 1010.5, y = 1000.5, with = W.you, old = true, pe = { honesty = 80 } }
+    local y = W.person{ x = 1010.5, y = 1003.5, with = W.you, old = true }
+    you9.n, you9.inf = 1, true
+    UNSEEN9 = true
+    Y.look(HN.now())
+    D = Y.of()
+    expect(D.told[x.id] == nil, "nobody was near")
+    HN.Thread.effects["youbit"](ctx(x), "lie")
+    local row = { does = { { "youbit", "lie" } } }
+    expect(D.lied[x.id] ~= nil and HN.Thread.lieHook(ctx(x), row) == true, "\"only a scratch\" is a lie, and marked as one")
+    you9.ill = 0.3
+    x.s.x, x.s.y = 1002.5, 1000.5
+    Y.hour(x.id)
+    expect(D.told[x.id] == nil, "a little pale: nothing to see")
+    you9.ill = 0.65
+    x.s.x = 1030
+    Y.hour(x.id)
+    expect(D.told[x.id] == nil, "far off, they can't see how you look")
+    x.s.x = 1002.5
+    local g0 = Gr.level(x.rec, W.key)
+    Y.hour(x.id)
+    expect(D.told[x.id] ~= nil and D.told[x.id].how == "ill" and D.told[x.id].lied and Gr.level(x.rec, W.key) > g0 and W.heard("youbit_ill", x.id) ~= nil, "beside you they see it, and that you lied")
+    worldHours = worldHours + 0.2
+    t = talk(x)
+    expect(string.find(string.lower(tostring(t.line())), "scratch", 1, true) ~= nil or string.find(tostring(t.line()), "lied", 1, true) ~= nil or string.find(tostring(t.line()), "truth", 1, true) ~= nil, "\"" .. tostring(t.line()) .. "\"")
+    a = t.say("I should have told you")
+    expect(a ~= nil, "\"" .. tostring(a) .. "\"")
+    t.bye()
+    -- from one to the other: your name, not "you"
+    for _, tp in ipairs(HN.Chat.topics) do
+        if tp.name == "youbitten" then
+            local pr = { a = x.id, b = y.id, ra = x.rec, rb = y.rec, sa = x.st, sb = y.st }
+            D.told[x.id].keep = true
+            expect(tp.find(pr) == nil, "asked to keep it to themselves, they do")
+            D.told[x.id].keep, x.rec.pe.loyalty = nil, 30
+            local v, it = tp.find(pr)
+            local l = HN.Chat.compose(pr, tp, it)
+            local q = HN.Talk.text(l[#l - 1].l.key, l[#l - 1].l.args)
+            expect(v ~= nil and string.find(q, "Rita", 1, true) ~= nil and D.told[y.id] ~= nil and D.told[y.id].how == "heard", "\"" .. q .. "\"")
+            expect(tp.find(pr) == nil, "told once")
+        end
+    end
+    -- far from you, at home, it goes round by itself
+    local far1, far2 = far(FX, FY, nil, "h9"), far(FX + 2, FY, nil, "h9")
+    S.houses("hh").h9.you = { [W.key] = true }
+    HN.House.touch()
+    Y.learn(far1, "told")
+    far1.pe.loyalty, far1.pe.honesty = 40, 60
+    Y.hour(far1.id)
+    expect(D.told[far2.id] == nil, "not in the same breath")
+    clock(2)
+    Y.hour(far1.id)
+    expect(D.told[far2.id] ~= nil and D.told[far2.id].how == "heard", "within the hour the house knows")
+    -- the one who dresses it
+    local z = W.person{ x = 1009.5, y = 1009.5 }
+    HN.Tend.doneHook(z.id, 1)
+    expect(D.told[z.id] == nil, "a bandage on another wound tells them nothing")
+    local part = H.java("BodyPart", { bitten = function() return true end, getBandageType = function() return nil end, getBandageLife = function() return 0 end, getIndex = function() return 2 end })
+    local own = W.player.__methods.getBodyDamage
+    W.player.__methods.getBodyDamage = function() local bd = own() bd.__methods.SetBandaged = function() end return bd end
+    HN.Tend.ON_YOU.unbandage(W.player, part, {}, {})
+    HN.Tend.doneHook(z.id, 1)
+    expect(D.told[z.id] ~= nil and D.told[z.id].how == "tended", "whoever sees to the bite sees what it is")
+    -- well again
+    x.s.x, x.s.y = 1002.5, 1000.5
+    you9.n = 0
+    Y.look(HN.now())
+    expect(Y.of() ~= nil, "the bite heals over, and it is still in you")
+    you9.inf, you9.ill = false, 0
+    x.st.talk = nil
+    Y.look(HN.now())
+    expect(Y.of() == nil and W.heard("youbit_well", x.id) ~= nil, "cured: forgotten, and somebody is glad of it")
+    expect(HN.Thread.fact(ctx(x), "you.bitten") == false and HN.Thread.fact(ctx(x), "youbit.stay") == false and Y.hour(x.id) == nil, "and nothing is left to talk about")
+    -- another character
+    you9.n = 1
+    Y.look(HN.now())
+    you9.md = {}
+    you9.n = 0
+    Y.look(HN.now())
+    expect(Y.of() == nil, "a new character is not the bitten one")
+    sound()
+end
+
+---------------------------------------------------------------------------
 -- a friend gets up again
 ---------------------------------------------------------------------------
 TESTS.turned = function()
@@ -1200,6 +1390,29 @@ TESTS.played = function()
     HN.Bitten.beside = function() return nil end
     t = play("bitten", 90)
     expect(string.find(t, "FAIL", 1, true) ~= nil and string.find(t, "did not go to them", 1, true) ~= nil, "nobody sits with them: " .. t)
+    -- your own bite
+    fresh(42)
+    client()
+    yourBody()
+    HN.WalkUp.ON = true
+    local own = W.player.__methods.getBodyDamage
+    W.player.__methods.getBodyDamage = function(...)
+        local bd = own(...)
+        bd.__methods.getBodyParts = function() return H.java("ArrayList", { get = function() return H.java("BodyPart", { SetBitten = function(_, v) if STUCK ~= true then you9.n = v and 1 or 0 end if v then you9.n = 1 end end, setBiteTime = function() end, setBleeding = function() end, setBleedingTime = function() end }) end }) end
+        return bd
+    end
+    W.player.__methods.isGodMod = function() return you9.god ~= false end
+    W.player.__methods.setGodMod = function(_, v) you9.god = v end
+    t = play("youbit", 100)
+    expect(string.find(t, "YOU-BITTEN TEST PASS", 1, true) ~= nil and you9.n == 0 and you9.god == true and you9.md.HumanNatureBit == nil and S.houses("hh").matterTest == nil, "the You-bitten test, played: " .. t)
+    STUCK = true
+    t = play("youbit", 120)
+    STUCK = nil
+    you9.n = 0
+    expect(string.find(t, "FAIL", 1, true) ~= nil and string.find(t, "still count you", 1, true) ~= nil, "the bite does not go away: " .. t)
+    HN.YouBit.witnesses = function() end
+    t = play("youbit", 100)
+    expect(string.find(t, "FAIL", 1, true) ~= nil and string.find(t, "did not both see it", 1, true) ~= nil, "nobody saw it: " .. t)
     -- somebody gets up again
     fresh(15)
     client()
@@ -1252,7 +1465,7 @@ TESTS.played = function()
     sound()
 end
 
-for _, k in ipairs({ "missed", "look", "asked", "you", "face", "bitten", "beside", "biteyou", "turned", "news", "readers", "played" }) do
+for _, k in ipairs({ "missed", "look", "asked", "you", "face", "bitten", "beside", "biteyou", "youbit", "turned", "news", "readers", "played" }) do
     if #arg == 0 or only[k] then
         io.write("---- " .. k .. "\n")
         TESTS[k]()

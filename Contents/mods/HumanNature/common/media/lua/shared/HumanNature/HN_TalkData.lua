@@ -2754,6 +2754,32 @@ return {
     watchpeople = { plain = 2, rough = 2, sweet = 2 },
     whereleft = { blunt = 2, careful = 2, cold = 2, dry = 2, nervous = 2, talkative = 2, terse = 2, warm = 2 },
     wont = { blunt = 2, careful = 2, cold = 2, dry = 2, nervous = 2, talkative = 2, terse = 3, warm = 2 },
+    ["youbit.caught"] = { plain = 2, rough = 2, sweet = 2 },
+    ["youbit.day"] = { plain = 2, rough = 2, sweet = 2 },
+    ["youbit.fine"] = { plain = 2, rough = 2, sweet = 2 },
+    ["youbit.go"] = { plain = 2, rough = 2, sweet = 2 },
+    ["youbit.heardapart"] = { plain = 2, rough = 2, sweet = 2 },
+    ["youbit.heardgone"] = { plain = 2, rough = 2, sweet = 2 },
+    ["youbit.heardover"] = { plain = 2, rough = 2, sweet = 2 },
+    ["youbit.heardstay"] = { plain = 2, rough = 2, sweet = 2 },
+    ["youbit.igo"] = { plain = 2, rough = 2, sweet = 2 },
+    ["youbit.ill"] = { plain = 2, rough = 2, sweet = 2 },
+    ["youbit.knowapart"] = { plain = 2, rough = 2, sweet = 2 },
+    ["youbit.knowgone"] = { plain = 2, rough = 2, sweet = 2 },
+    ["youbit.knowover"] = { plain = 2, rough = 2, sweet = 2 },
+    ["youbit.knowstay"] = { plain = 2, rough = 2, sweet = 2 },
+    ["youbit.others"] = { plain = 2, rough = 2, sweet = 2 },
+    ["youbit.quietno"] = { plain = 2, rough = 2, sweet = 2 },
+    ["youbit.quietyes"] = { plain = 2, rough = 2, sweet = 2 },
+    ["youbit.saw"] = { plain = 2, rough = 2, sweet = 2 },
+    ["youbit.sorry"] = { plain = 2, rough = 2, sweet = 2 },
+    ["youbit.upno"] = { plain = 2, rough = 2, sweet = 2 },
+    ["youbit.upyes"] = { plain = 2, rough = 2, sweet = 2 },
+    ["youbit.well"] = { plain = 2, rough = 2, sweet = 2 },
+    ["youbit.whatapart"] = { plain = 2, rough = 2, sweet = 2 },
+    ["youbit.whatgone"] = { plain = 2, rough = 2, sweet = 2 },
+    ["youbit.whatover"] = { plain = 2, rough = 2, sweet = 2 },
+    ["youbit.whatstay"] = { plain = 2, rough = 2, sweet = 2 },
     yousaid = { blunt = 2, careful = 2, cold = 2, dry = 2, nervous = 2, talkative = 2, terse = 2, warm = 2 },
     ["youthem.asked"] = { blunt = 2, careful = 2, cold = 2, dry = 2, nervous = 2, talkative = 2, terse = 2, warm = 2 },
     ["youthem.askedbad"] = { blunt = 2, careful = 2, cold = 2, dry = 2, nervous = 2, talkative = 2, terse = 2, warm = 2 },
@@ -16665,7 +16691,7 @@ return {
       again = 4320,
       ask = "IGUI_HNT_you_meeting_bitten",
       id = "meeting.bitten",
-      leadN = 5,
+      leadN = 6,
       leads = {
         { key = "IGUI_HNT_you_meeting_bitten_lead_1", to = "now.holding" },
         { cond = { { "-they.bitten" } }, key = "IGUI_HNT_you_meeting_bitten_lead_2", to = "meeting.name" },
@@ -16703,9 +16729,12 @@ return {
           }
         },
         you = {
+          leads = {
+            { cond = { { "you.bitten", "-youbit.knows" } }, key = "IGUI_HNT_you_meeting_bitten_lead_6", to = "youbit.tell" }
+          },
           picks = {
             { cond = { { "-you.hurt" } }, key = "IGUI_HNT_you_meeting_bitten_you_1", to = "clean" },
-            { cond = { { "you.hurt" } }, key = "IGUI_HNT_you_meeting_bitten_you_2", to = "scratch" }
+            { cond = { { "you.hurt" } }, does = { { "youbit" } }, key = "IGUI_HNT_you_meeting_bitten_you_2", lie = true, to = "scratch" }
           },
           they = { { t = "meeting.askback" } }
         }
@@ -16737,7 +16766,7 @@ return {
         }
       },
       turns = { { to = "meeting.lookingfor" }, { to = "meeting.wherefrom" } },
-      when = { { "they.wary", "-they.trust" } }
+      when = { { "they.wary", "-they.trust", "-you.bitten" } }
     },
     ["meeting.headed"] = {
       again = 600,
@@ -23026,6 +23055,102 @@ return {
         }
       },
       when = { { "in.reach", "would.trade" } }
+    },
+    ["youbit.brings"] = {
+      again = 0,
+      id = "youbit.brings",
+      press = { { v = 60 } },
+      raise = { { "youbit.brings" } },
+      start = "start",
+      steps = {
+        day = { they = { { t = "youbit.day" } } },
+        fine = { they = { { t = "youbit.fine" } } },
+        go = { quiet = true, they = { { t = "youbit.go" } } },
+        quiet = { does = { { "youbit", "keep" } }, they = { { cond = { { "youbit.quiet" } }, t = "youbit.quietyes" }, { t = "youbit.quietno" } } },
+        sorry = { they = { { t = "youbit.sorry" } } },
+        start = {
+          does = { { "youbit", "said" } },
+          picks = {
+            { cond = { { "youbit.gone" } }, does = { { "youbit", "go" } }, key = "IGUI_HNT_you_youbit_brings_start_1", to = "go" },
+            { cond = { { "youbit.gone" } }, does = { { "youbit", "day" } }, key = "IGUI_HNT_you_youbit_brings_start_2", to = "day" },
+            { cond = { { "-youbit.gone", "-youbit.promised" } }, key = "IGUI_HNT_you_youbit_brings_start_3", to = "up" },
+            { cond = { { "-youbit.gone", "-youbit.kept" } }, key = "IGUI_HNT_you_youbit_brings_start_4", to = "quiet" },
+            { cond = { { "youbit.lied" } }, does = { { "kind" } }, key = "IGUI_HNT_you_youbit_brings_start_5", to = "sorry" },
+            { key = "IGUI_HNT_you_youbit_brings_start_6", to = "fine" }
+          },
+          they = {
+            { cond = { { "youbit.lied" } }, t = "youbit.caught" },
+            { cond = { { "youbit.stay" } }, t = "youbit.knowstay" },
+            { cond = { { "youbit.apart" } }, t = "youbit.knowapart" },
+            { cond = { { "youbit.gone" } }, t = "youbit.knowgone" },
+            { t = "youbit.knowover" }
+          }
+        },
+        up = { does = { { "youbit", "yes" } }, they = { { cond = { { "youbit.helps" } }, t = "youbit.upyes" }, { t = "youbit.upno" } } }
+      }
+    },
+    ["youbit.later"] = {
+      again = 720,
+      ask = "IGUI_HNT_you_youbit_later",
+      id = "youbit.later",
+      press = { { v = 12 } },
+      start = "start",
+      steps = {
+        fine = { they = { { t = "youbit.fine" } } },
+        others = { they = { { t = "youbit.others" } } },
+        start = {
+          picks = {
+            { cond = { { "-youbit.promised" } }, key = "IGUI_HNT_you_youbit_later_start_1", to = "up" },
+            { cond = { { "together" }, { "housemate" } }, does = { { "kind" } }, key = "IGUI_HNT_you_youbit_later_start_2", to = "others" },
+            { key = "IGUI_HNT_you_youbit_later_start_3", to = "fine" }
+          },
+          they = {
+            { cond = { { "youbit.stay" } }, t = "youbit.whatstay" },
+            { cond = { { "youbit.apart" } }, t = "youbit.whatapart" },
+            { cond = { { "youbit.gone" } }, t = "youbit.whatgone" },
+            { t = "youbit.whatover" }
+          }
+        },
+        up = { does = { { "youbit", "yes" } }, they = { { cond = { { "youbit.helps" } }, t = "youbit.upyes" }, { t = "youbit.upno" } } }
+      },
+      when = { { "youbit.knows" } }
+    },
+    ["youbit.tell"] = {
+      again = 0,
+      ask = "IGUI_HNT_you_youbit_tell",
+      id = "youbit.tell",
+      press = { { v = 20 }, { cond = { { "together" }, { "housemate" } }, v = 30 } },
+      start = "start",
+      steps = {
+        others = { they = { { t = "youbit.others" } } },
+        quiet = { does = { { "youbit", "keep" } }, they = { { cond = { { "youbit.quiet" } }, t = "youbit.quietyes" }, { t = "youbit.quietno" } } },
+        start = {
+          does = { { "youbit", "told" } },
+          picks = {
+            { key = "IGUI_HNT_you_youbit_tell_start_1", to = "what" },
+            { key = "IGUI_HNT_you_youbit_tell_start_2", to = "up" },
+            { key = "IGUI_HNT_you_youbit_tell_start_3", to = "quiet" },
+            { cond = { { "together" }, { "housemate" } }, does = { { "kind" } }, key = "IGUI_HNT_you_youbit_tell_start_4", to = "others" }
+          },
+          they = {
+            { cond = { { "youbit.stay" } }, t = "youbit.heardstay" },
+            { cond = { { "youbit.apart" } }, t = "youbit.heardapart" },
+            { cond = { { "youbit.gone" } }, t = "youbit.heardgone" },
+            { t = "youbit.heardover" }
+          }
+        },
+        up = { does = { { "youbit", "yes" } }, they = { { cond = { { "youbit.helps" } }, t = "youbit.upyes" }, { t = "youbit.upno" } } },
+        what = {
+          picks = { { key = "IGUI_HNT_you_youbit_tell_what_1", to = "up" }, { key = "IGUI_HNT_you_youbit_tell_what_2", to = "quiet" } },
+          they = {
+            { cond = { { "youbit.stay" } }, t = "youbit.whatstay" },
+            { cond = { { "youbit.apart" } }, t = "youbit.whatapart" },
+            { cond = { { "youbit.gone" } }, t = "youbit.whatgone" },
+            { t = "youbit.whatover" }
+          }
+        }
+      },
+      when = { { "you.bitten", "-youbit.knows" } }
     },
     ["youthem.away"] = {
       again = 11520,
