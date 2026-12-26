@@ -49,6 +49,7 @@ local function done(c, text)
         BU.close()
         for id in pairs(Ghost.all()) do if not c.before[id] then Ghost.drop(id) end end
         if c.id2 ~= nil then Copy.drop(c.id2) end
+        HN.Stock.ON, HN.Forage.ON = c.stock, c.forage
         Party.testing, HN.WalkUp.ON, HN.Chat.ON, HN.Stance.ON, Work.DAY, Work.UNIT_MS = false, c.walkUp, c.chatOn, c.stanceOn, c.day, c.unit
         RT.dropPeople(c.made)
         c.player:teleportTo(c.x0, c.y0, c.z0)
@@ -174,7 +175,6 @@ local function step()
         for id, q in pairs(Ghost.all()) do if not c.before[id] then left = left + 1 last = q.e .. " " .. q.f .. " " .. (q.x - c.x) .. "," .. (q.y - c.y) .. "," .. q.z .. " " .. tostring(Work.why[id]) end end
         if left < c.plans / 2 and not c.pic then c.pic = true shot("copy6") end
         for _, id in ipairs(c.made) do for _, k in ipairs({ "hunger", "thirst", "fatigue" }) do HN.Needs.set(Store.get(id), k, 0) end end -- (nobody walks off to look for water)
-        for _, id in ipairs(c.made) do local r = Store.get(id) r.gNo = r.gNo or {} r.gNo.stock = HN.Places.now() + 100000 end
         if left > 0 then
             if now - c.at > CT.MOST_S * 1000 then
                 local who = {}
@@ -272,6 +272,7 @@ function CT.go(player)
     HN.Defend.testHostile, Party.testing, HN.WalkUp.ON, HN.Chat.ON, HN.Stance.ON, Work.DAY, Work.UNIT_MS = false, true, false, false, false, { 0, 24 }, 5
     player:teleportTo(best.x + 0.5, best.y + 0.5, 0)
     for id in pairs(Ghost.all()) do c.before[id] = true end
+    c.stock, c.forage, HN.Stock.ON, HN.Forage.ON = HN.Stock.ON, HN.Forage.ON, false, false -- (they have no food with them, and would all be off to find some)
     RT.talkTesting = c
     RT.say(player, "Copy test: hands off; a cabin is copied and built again. Up to twenty minutes")
     RT.after(1.5, function()
