@@ -2,7 +2,8 @@
 --
 -- Two columns, yours and theirs. Click a thing and one of it goes into the swap; click again for
 -- one more, and past the last of them none; the right button takes one back. What they think of
--- it so far stands at the top, in their own way of talking (HN_Trade weighs it on every click).
+-- it so far stands at the top, in their own way of talking (HN_Trade weighs it on every click); under
+-- it, dimmer, what makes a thing in it dear or cheap to them, when there is something to tell (HN_Price).
 -- When they would take it, the Swap button lights up; click it and it changes hands. They say
 -- something about it in the talk window, and the panel stays for the next one.
 --
@@ -88,6 +89,12 @@ local function think(s)
         else s.mind = "\"" .. Talk.text(Talk.wording("swap" .. v, Talk.manner(s.rec, st))) .. "\"" end
     end
     s.ready, s.need = v == "fair" or v == "rich", r.need
+    -- (prices-plan.md) why: Hammer: "We need that to build with."
+    local why = v ~= "full" and r.why or nil
+    if why ~= s.whyKey or r.what ~= s.whyOf then
+        s.whyKey, s.whyOf = why, r.what
+        s.why = why ~= nil and tostring(r.what) .. ": \"" .. Talk.text(Talk.wording("why_" .. why, Talk.manner(s.rec, st))) .. "\"" or nil
+    end
 end
 
 ---------------------------------------------------------------------------
@@ -130,9 +137,10 @@ function Win:fill()
     think(s)
     local sw, sh = core:getScreenWidth(), core:getScreenHeight()
     local n = math.max(#s.left, #s.right)
-    local L = TP.layout(sw, sh, f, S, n, 2)
+    local L = TP.layout(sw, sh, f, S, n, 4)
     self.L = L
     self.mind = Side.wrap(s.mind, L.w - L.pad * 2, 2)
+    self.why = s.why ~= nil and Side.wrap(s.why, L.w - L.pad * 2, 2) or {}
     self.cols = {}
     for c, list in ipairs({ s.left, s.right }) do
         local inn, out = c == 1 and s.inn.yours or s.inn.theirs, {}
@@ -187,6 +195,7 @@ function Win.paint(self)
         self:drawTextCentre("x", L.w - L.pad, L.headY - 1, S.dim[1], S.dim[2], S.dim[3], 1, FONT)
     end
     for i = 1, #self.mind do Style.text(self, S, S.line, self.mind[i], L.pad, L.mindY + (i - 1) * (f + 2), FONT) end
+    for i = 1, #self.why do Style.text(self, S, S.dim, self.why[i], L.pad, L.mindY + (#self.mind + i - 1) * (f + 2), FONT) end
     column(self, S, L, f, 1, L.leftX, s.topL, self.headL)
     column(self, S, L, f, 2, L.rightX, s.topR, self.headR)
     -- the button: the one thing in the third colour

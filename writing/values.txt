@@ -1,0 +1,285 @@
+family trade
+
+# What they would give the most for (prices-plan.md; HN_Price.likes weighs it).
+
+thread payswell
+  ask   What would you give the most for?
+  when  would.trade
+  press 5
+  again 12 hours
+  step start
+    they paysfood if pays.food
+    they payswater if pays.water
+    they payscare if pays.care
+    they paysrounds if pays.rounds
+    they paysmedicine if pays.medicine
+    they paysseeds if pays.seeds
+    they paystools if pays.tools
+    they payscoats if pays.coats
+    they payslight if pays.light
+    they paysweapons if pays.weapons
+    they paysparts if pays.parts
+    they paysnothing
+
+thread knownfor
+  ask   What are you known for around here?
+  when  would.trade
+  press 4
+  again 2 days
+  step start
+    they knownheal if known.heal
+    they knownhunt if known.hunt
+    they knownshoot if known.shoot
+    they knowngrow if known.grow
+    they knownbuild if known.build
+    they knownmech if known.mech
+    they knownwire if known.wire
+    they knownsew if known.sew
+    they knownfight if known.fight
+    they knownnothing
+
+thread whatsscarce
+  ask   What's getting hard to find?
+  when  would.trade
+  press 3
+  again 2 days
+  step start
+    they scarcewarm if scarce.warm
+    they scarcelight if scarce.light
+    they scarcewater if scarce.water
+    they scarcerounds if scarce.rounds
+    they scarcemedicine if scarce.medicine
+    they scarcetins if scarce.tins
+    they scarcenothing
+
+words paysfood
+  rough  Food. What else? Look at me.
+  rough  Anything I can chew.
+  plain  Food. It's running low.
+  plain  Something to eat. That's worth the most.
+  sweet  Food, please. There isn't much left.
+  sweet  Something to eat would mean a lot.
+
+words payswater
+  rough  Water. I'm sick of being thirsty.
+  rough  Anything wet that won't kill me.
+  plain  Water. Clean water.
+  plain  Something to drink, right now.
+  sweet  Water, if you have any to spare.
+  sweet  Clean water. There's so little of it.
+
+words payscare
+  rough  Bandages. Everything's got an edge these days.
+  rough  Something to stop bleeding with.
+  plain  Bandages. There's hardly any left.
+  plain  Clean bandages. I'd give a fair bit.
+  sweet  Bandages. I worry about running out.
+  sweet  Anything clean to wrap a wound with.
+
+words paysrounds
+  rough  Rounds. A gun's just a club without them.
+  rough  Bullets. The kind that fit.
+  plain  Rounds for the gun. There aren't enough.
+  plain  Ammunition. I'd pay well for it.
+  sweet  Bullets, I'm afraid. They keep a person safe.
+  sweet  Rounds for the gun. I count every one.
+
+words paysmedicine
+  rough  Real medicine. Pills, the strong kind.
+  rough  Antibiotics. Got any? Didn't think so.
+  plain  Medicine. Antibiotics most of all.
+  plain  Antibiotics. I know what they're worth.
+  sweet  Medicine. It could save a life.
+  sweet  Antibiotics. I'd be so grateful.
+
+words paysseeds
+  rough  Seeds. Laugh all you want, I eat.
+  rough  Seeds. Tins run out.
+  plain  Seeds. There's ground to sow.
+  plain  Anything that grows.
+  sweet  Seeds! I'd love more to plant.
+  sweet  Seeds, for the garden. Any kind.
+
+words paystools
+  rough  Tools. Decent ones, not junk.
+  rough  A good hammer beats a good story.
+  plain  Tools. There's always something to fix.
+  plain  Good tools. They'd get used every day.
+  sweet  Tools. There's so much to build here.
+  sweet  Good tools. They'd help so much.
+
+words payscoats
+  rough  Warm clothes. You feel that wind?
+  rough  A real coat. Winter doesn't care.
+  plain  Warm clothes. It's the cold I worry about.
+  plain  A good coat. The cold's not over.
+  sweet  Something warm to wear. The nights are awful.
+  sweet  Warm coats. I hate to see people shiver.
+
+words payslight
+  rough  Batteries. I'm sick of the dark.
+  rough  Light. Ever stepped on one in the dark?
+  plain  Batteries. The power isn't coming back.
+  plain  Anything that gives light.
+  sweet  Batteries. The nights feel so long.
+  sweet  A bit of light. It gets so dark now.
+
+words paysweapons
+  rough  Something to hit them with.
+  rough  A weapon. A proper one.
+  plain  A decent weapon. I could use one.
+  plain  A weapon. Something with some weight.
+  sweet  Something to keep safe with.
+  sweet  A weapon, I suppose. I wish it wasn't.
+
+words paysparts
+  rough  Car parts. The good stuff.
+  rough  Engine parts. I can make them run.
+  plain  Car parts. I know what to do with them.
+  plain  Engine parts, if you find any.
+  sweet  Car parts. I miss working on engines.
+  sweet  Spare parts. I could get something going.
+
+words paysnothing
+  rough  Nothing special. Show me and I'll tell you.
+  rough  Depends. I'm not desperate.
+  plain  Nothing in particular. I get by.
+  plain  Hard to say. Show me what you have.
+  sweet  Oh, I manage. Anything useful, really.
+  sweet  Nothing I can't do without, thankfully.
+
+words knownheal
+  rough  Patching holes. Bring medicine, I'll pay.
+  rough  Keeping people alive. Not for free.
+  plain  Treating wounds. It's done right here.
+  plain  Medicine. Bring some, it's worth a lot here.
+  sweet  Looking after the sick. Bring medicine, please.
+  sweet  Healing people. Really healing them.
+
+words knownhunt
+  rough  Hunting. Got meat, need bullets.
+  rough  Killing dinner. You want some?
+  plain  Hunting. Meat's cheap here, rounds aren't.
+  plain  Hunting and trapping, mostly.
+  sweet  Hunting. There's usually meat to spare.
+  sweet  Hunting. More rounds would be a blessing.
+
+words knownshoot
+  rough  Shooting. So don't get ideas.
+  rough  Not missing.
+  plain  Shooting straight.
+  plain  Good shooting. It takes a lot of rounds.
+  sweet  Shooting, I'm afraid. It keeps the bad ones away.
+  sweet  Good aim. I wish it didn't matter.
+
+words knowngrow
+  rough  Dirt. What I eat, I grow.
+  rough  Farming. Laugh, then look at your tins.
+  plain  Growing food. Seeds are always welcome.
+  plain  Farming. There's food here, tools are short.
+  sweet  The garden. I'm rather proud of it.
+  sweet  Growing things. Bring seeds if you find any.
+
+words knownbuild
+  rough  Building. See any holes in these walls?
+  rough  Hammer and nails. Bring more of both.
+  plain  Building things. Tools are worth a lot here.
+  plain  Carpentry, that sort of thing.
+  sweet  Building. It turns a house into a home.
+  sweet  Making things out of wood. It's a comfort.
+
+words knownmech
+  rough  Engines. If it's got wheels, it gets fixed.
+  rough  Cars. Bring parts, not stories.
+  plain  Fixing cars. Parts are worth a lot here.
+  plain  Engines. I like the work.
+  sweet  Getting old cars to run again.
+  sweet  Engines. I love them. Bring parts!
+
+words knownwire
+  rough  Wires. Touch nothing.
+  rough  Electrics. Dead things hum here.
+  plain  Electrics. Most of that stuff's useful here.
+  plain  Wires and radios, that sort of thing.
+  sweet  Fixing radios, and lamps. Small things.
+  sweet  Anything electric, really.
+
+words knownsew
+  rough  Sewing. Your coat's a disgrace, by the way.
+  rough  Needle and thread. Don't laugh.
+  plain  Mending clothes. It matters more than you'd think.
+  plain  Sewing. Nothing goes to waste here.
+  sweet  Sewing. I could mend that sleeve for you.
+  sweet  Mending things. It feels good.
+
+words knownfight
+  rough  Hitting things until they stop.
+  rough  Fighting. Remember that.
+  plain  Fighting, if it comes to it.
+  plain  Holding my own out there.
+  sweet  Fighting, sadly. Everybody had to learn.
+  sweet  Standing firm when it gets bad.
+
+words knownnothing
+  rough  Not dying. So far.
+  rough  Nothing much. I get by.
+  plain  Nothing special. I manage.
+  plain  A bit of everything, not much of anything.
+  sweet  Oh, nothing much. I try my best.
+  sweet  Nothing, really. I'm quite ordinary.
+
+words scarcewarm
+  rough  Warm coats. Everybody wants one now.
+  rough  Anything warm. You feel that cold?
+  plain  Warm clothes. The cold's driving that up.
+  plain  A decent coat, this time of year.
+  sweet  Warm things. Everybody's feeling the cold.
+  sweet  A good coat. I wish there were more.
+
+words scarcelight
+  rough  Batteries. No power, no light.
+  rough  Anything that glows. The grid's dead.
+  plain  Batteries, since the power went out.
+  plain  Anything that gives light. The power's gone.
+  sweet  Batteries. It's so dark since the power went.
+  sweet  Lights. Everybody took the power for granted.
+
+words scarcewater
+  rough  Clean water. The taps are done.
+  rough  Water. Try the taps, see what comes out.
+  plain  Clean water, now the taps are dry.
+  plain  Water. You can't count on the pipes anymore.
+  sweet  Clean water. I miss just turning on a tap.
+  sweet  Water, since the taps stopped running.
+
+words scarcerounds
+  rough  Rounds. Everybody shot theirs off already.
+  rough  Bullets. Nobody's making more.
+  plain  Ammunition. There's less every week.
+  plain  Rounds. Nobody makes them anymore.
+  sweet  Bullets. I suppose that's a good thing, partly.
+  sweet  Rounds are so hard to find now.
+
+words scarcemedicine
+  rough  Real medicine. The drugstores are picked clean.
+  rough  Pills. Somebody always got there first.
+  plain  Medicine. The drugstores are empty.
+  plain  Good medicine. There's hardly any left.
+  sweet  Medicine. It worries me every day.
+  sweet  Anything from a drugstore. It's all gone.
+
+words scarcetins
+  rough  Canned food. The easy shelves are bare.
+  rough  Cans. The easy ones got eaten.
+  plain  Canned food. The stores are about empty.
+  plain  Cans. You have to go further every time.
+  sweet  Canned food. There used to be so much.
+  sweet  Cans. The shelves are nearly bare now.
+
+words scarcenothing
+  rough  Nothing yet. Give it time.
+  rough  Good company.
+  plain  Nothing much yet. It won't last.
+  plain  You can still find most things, if you look.
+  sweet  Not much yet, thankfully.
+  sweet  You still find what you need, mostly.
