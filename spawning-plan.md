@@ -52,7 +52,7 @@ All in `HN_Spawn.lua` (rules), `HN_SpawnTest.lua` (tests).
 - Once a game day: the fewer people there are compared with that number, the likelier somebody arrives. Full: nobody comes. Half empty: about half the chosen rate.
 - So a death is not replaced at once. The world thins, and fills slowly.
 - **Sandbox options**, with plain explanations (Joe, 2026-12-25: "25 is low. Probably gonna want to have presets for the players"):
-  - How full the world is: nobody, desolate (40), sparse (100), lived in (200, the default), busy (400), crowded (800), or a number of your own up to 1,500.
+  - How full the world is: nobody, desolate (40), sparse (100), lived in (200, the default), busy (300), crowded (450), or a number of your own up to 450. (450 is the most there can be since 2026-12-25, Joe's call for the release; it was 400, 800 and 1,500.)
   - Newcomers: off, rarely, now and then, often. A share of the number above each day, times how empty the world is.
 
 ### S5. A big world

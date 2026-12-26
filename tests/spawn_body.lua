@@ -86,7 +86,8 @@ do
     local opt = io.open("Contents/mods/HumanNature/common/media/sandbox-options.txt", "r"):read("*a")
     local tr = io.open("Contents/mods/HumanNature/common/media/lua/shared/Translate/EN/Sandbox.json", "r"):read("*a")
     H.expect(string.find(opt, "option HumanNature.StartPeople", 1, true) ~= nil and string.find(opt, "option HumanNature.Newcomers", 1, true) ~= nil, "the sandbox options are there")
-    H.expect(string.find(opt, "option HumanNature.StartCustom", 1, true) ~= nil and string.find(opt, "max = 1500", 1, true) ~= nil, "with a number of your own, up to 1500")
+    H.expect(string.find(opt, "option HumanNature.StartCustom", 1, true) ~= nil and string.find(opt, "max = 450", 1, true) ~= nil, "with a number of your own, up to 450")
+    H.expect(string.find(opt, "1500", 1, true) == nil and string.find(tr, "1500", 1, true) == nil and string.find(tr, "800", 1, true) == nil, "and no word anywhere of more than that")
     local missing = {}
     for _, k in ipairs({ "StartPeople", "StartPeople_tooltip", "StartPeople_option1", "StartPeople_option2", "StartPeople_option3", "StartPeople_option4", "StartPeople_option5", "StartPeople_option6", "StartPeople_option7", "StartCustom", "StartCustom_tooltip",
             "Newcomers", "Newcomers_tooltip", "Newcomers_option1", "Newcomers_option2", "Newcomers_option3", "Newcomers_option4" }) do
@@ -129,13 +130,18 @@ do
         setPeople(nil, k)
         sizes[k] = Sp.want()
     end
-    H.expect(table.concat(sizes, " ") == "0 40 100 200 400 800", "the six presets, from nobody to crowded (" .. table.concat(sizes, " ") .. ")")
+    H.expect(table.concat(sizes, " ") == "0 40 100 200 300 450", "the six presets, from nobody to crowded (" .. table.concat(sizes, " ") .. ")")
     setPeople(nil, 1)
     H.expect(Sp.want() == 0 and Sp.target() == Sp.LEAST, "nobody at the start: the world still leans toward a few, for newcomers to make up")
-    setPeople(1337)
-    H.expect(Sp.want() == 1337 and Sp.target() == 1337, "a number of your own")
+    setPeople(337)
+    H.expect(Sp.want() == 337 and Sp.target() == 337, "a number of your own")
     setPeople(99999)
-    H.expect(Sp.want() == Sp.MOST and Sp.MOST == 1500, "never more than 1500")
+    H.expect(Sp.want() == Sp.MOST and Sp.MOST == 450, "never more than 450")
+    local was = Sp.PRESETS[6]
+    Sp.PRESETS[6] = 800
+    setPeople(nil, 6)
+    H.expect(Sp.want() == 450 and Sp.target() == 450, "nor by a preset, whatever it says")
+    Sp.PRESETS[6] = was
     setPeople(-5)
     H.expect(Sp.want() == 0, "nor fewer than nobody")
     SandboxVars.HumanNature.StartPeople, SandboxVars.HumanNature.StartCustom = 7, nil
@@ -835,8 +841,44 @@ do
     H.expect(not Sp.state().done and Sp.state().want == 60, "asked for a world of 60: the start is made afresh")
     local passes = runStart(HN)
     H.expect(Sp.state().done and S.count() == 60 and passes <= 60 / Sp.SLICE_MOST + 8, "and they are there, " .. Sp.SLICE_MOST .. " households a pass at most (" .. S.count() .. " people in " .. passes .. " passes)")
+    local dbg = isDebugEnabled
+    isDebugEnabled = function() return false end
     Sp.fill(99999)
-    H.expect(Sp.state().want == Sp.MOST, "never more than " .. Sp.MOST)
+    H.expect(Sp.state().want == 450, "never more than 450, by a test button either")
+    isDebugEnabled = function() return true end
+    Sp.fill(99999)
+    H.expect(Sp.state().want == 1500, "but for a stress test, in the game's own debug mode")
+    isDebugEnabled = dbg
+    -- a world that filled up under the old limit, and one that was still filling
+    Sp.state().asked = nil
+    Sp.state().want, Sp.state().made = 800, 449
+    for _, r in pairs(S.records()) do S.remove(r.id) end
+    for _ = 1, 449 do Sp.person(60000, 60000, 0, "start") end
+    runStart(HN)
+    H.expect(Sp.state().done and S.count() == 450, "a world still being filled toward 800: it stops at 450 (" .. S.count() .. ")")
+    local come, edge = SandboxVars.HumanNature.Newcomers, Sp.edge
+    SandboxVars.HumanNature.Newcomers = 4
+    setPeople(450)
+    Sp.edge = function() return 100, 100, -500, 100, nil, nil end
+    local bounds = HN.Roads.bounds
+    HN.Roads.bounds = function() return 0, 0, 70000, 70000 end
+    local pair = Sp.PAIR
+    Sp.PAIR = 1
+    H.expect(Sp.arrive(HN.Places.now()) == 0 and S.count() == 450, "full: nobody comes")
+    local one = nil
+    for id in pairs(S.records()) do one = id break end
+    S.remove(one)
+    H.expect(Sp.arrive(HN.Places.now()) == 1 and S.count() == 450, "room for one: one comes, not the two who would have come together (" .. S.count() .. ")")
+    for _ = 1, 150 do Sp.person(60000, 60000, 0, "start") end
+    H.expect(S.count() == 600, "a world of 600, from before there was a limit")
+    Sp.state().due = { 0, 0, 0 }
+    for _ = 1, 72 do worldHours = worldHours + 1 Sp.hour() end
+    H.expect(S.count() == 600 and Sp.state().due == nil, "three days on: nobody was taken away, and nobody came (" .. S.count() .. ")")
+    Sp.reset()
+    for _ = 1, 50 do nowMs = nowMs + 1000 Sp.startStep() end
+    H.expect(S.count() == 600, "nor when it is loaded again")
+    Sp.PAIR, Sp.edge, SandboxVars.HumanNature.Newcomers, HN.Roads.bounds = pair, edge, come, bounds
+    for _, r in pairs(S.records()) do S.remove(r.id) end
     Sp.state().done = true
     settle(HN)
     setPeople(nil)

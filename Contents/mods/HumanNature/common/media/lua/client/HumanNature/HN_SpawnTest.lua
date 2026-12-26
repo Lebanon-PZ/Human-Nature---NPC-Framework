@@ -19,7 +19,7 @@
 --                   ahead. Everything it made is taken away again. PASS: nothing failed and
 --                   somebody went somewhere. What happened is said (the numbers are Joe's to judge).
 --
--- World of N        Makes a world of N people (300, or 1,500: the most there can be) by the very job
+-- World of N        Makes a world of N people (300, or 1,500: far more than a world may have, so only in the game's debug mode) by the very job
 --                   that fills a new world, in its slices, and says when they are all there: how
 --                   long it took and the longest slice. They stay, and live as anybody does: this
 --                   is the way to a big world for a stress test. Remove all survivors takes them away.

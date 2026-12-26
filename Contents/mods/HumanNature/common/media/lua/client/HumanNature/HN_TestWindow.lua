@@ -246,7 +246,7 @@ Win.ROWS = {
     { "Journey test: somebody walks the road past you (by day)", "journey", sp = true },
     { "Month test: eight people far away live a month, with travel and newcomers", "month", sp = true },
     { "World of 300: fill the world as a new one is filled, and say how long it took", "world300", sp = true },
-    { "World of 1500: the same, with the most there can be (for a stress test)", "world1500", sp = true },
+    { "World of 1500: the same, for a stress test (the game's debug mode only; else 450, the most there can be)", "world1500", sp = true },
     { tab = "Routes", head = "Nearest survivor: routes; and walking together" },
     { "Walk-together test: three in file, a door, a hurt leg (near a building)", "pair", sp = true },
     { "Shape test: five walk in eight shapes (near a wide open place)", "shape", sp = true },

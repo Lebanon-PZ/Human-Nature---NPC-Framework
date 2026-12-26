@@ -30,7 +30,7 @@ option HumanNature.StartCustom
 {
 	type = integer,
 	min = 0,
-	max = 1500,
+	max = 450,
 	default = 200,
 	page = HumanNature,
 	translation = HumanNature_StartCustom,

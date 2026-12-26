@@ -80,9 +80,11 @@ local Spawn = {}
 HN.Spawn = Spawn
 
 Spawn.ON = true
-Spawn.PRESETS = { 0, 40, 100, 200, 400, 800 } -- people at the start: nobody, desolate, sparse, lived in, busy, crowded
+Spawn.PRESETS = { 0, 40, 100, 200, 300, 450 } -- people at the start: nobody, desolate, sparse, lived in, busy, crowded
 Spawn.CUSTOM = 7            -- the option's last choice: a number of your own (HumanNature.StartCustom)
-Spawn.MOST = 1500           -- the most that number may be
+Spawn.MOST = 450            -- the most people there may be in a world, however they come to be in it (Joe, 2026-12-25: "Mod releases
+                            -- with 450 NPC max cap"). A world that holds more already keeps them all: nobody new comes.
+Spawn.TEST_MOST = 1500      -- ... but for the stress tests, and only in the game's own debug mode (-debug): Spawn.fill
 Spawn.LEAST = 12            -- a world started with nobody still fills to this, if newcomers are on
 Spawn.COME = { 0, 0.01, 0.025, 0.06 } -- households arriving a game day into an empty world, as a share of the number it leans toward
 Spawn.DAY_BASE, Spawn.DAY_PER = 2, 40 -- households in one day at most: this many, and one more for every so many people the world leans toward
@@ -146,7 +148,7 @@ function Spawn.comeSetting() return Spawn.setting("Newcomers", 3, #Spawn.COME) e
 -- How many people the world starts with.
 function Spawn.want()
     local k = Spawn.startSetting()
-    if k ~= Spawn.CUSTOM then return Spawn.PRESETS[k] end
+    if k ~= Spawn.CUSTOM then return min(Spawn.MOST, Spawn.PRESETS[k]) end
     local sv = SandboxVars ~= nil and SandboxVars.HumanNature or nil
     local n = sv ~= nil and sv.StartCustom or nil
     if type(n) ~= "number" then return Spawn.PRESETS[4] end
@@ -379,6 +381,8 @@ function Spawn.startStep()
     if s.want == nil then
         s.want, s.made, s.houses, s.near, s.sx, s.sy = Spawn.want(), 0, 0, 0, px, py
     end
+    -- (a world whose people were still being made under a higher limit: no more of them than this one)
+    if not s.asked and s.want > Spawn.MOST then s.want = Spawn.MOST end
     local now = Places.now()
     readHomes()
     for _ = 1, Spawn.SLICE_MOST do
@@ -407,7 +411,8 @@ function Spawn.fill(n)
     local s = Spawn.state()
     for k in pairs(s) do s[k] = nil end
     local px, py = you()
-    s.want, s.made, s.houses, s.near, s.sx, s.sy, s.asked = max(0, min(Spawn.MOST, floor(n))), 0, 0, 0, px, py, true
+    local most = isDebugEnabled ~= nil and isDebugEnabled() == true and Spawn.TEST_MOST or Spawn.MOST
+    s.want, s.made, s.houses, s.near, s.sx, s.sy, s.asked = max(0, min(most, floor(n))), 0, 0, 0, px, py, true
     seenAt, broken, nearList, homes = HN.now() - Spawn.WAIT_MS, false, nil, nil
 end
 
@@ -458,6 +463,8 @@ end
 
 -- Somebody arrives: alone, or two together. Returns how many (0: no way in found this time).
 function Spawn.arrive(now)
+    local room = Spawn.MOST - Store.count()
+    if room <= 0 then return 0 end
     local px, py = you()
     local x, y, ox, oy, rx, ry = Spawn.edge(px, py)
     if x == nil then return 0 end
@@ -465,7 +472,7 @@ function Spawn.arrive(now)
     a.from = oneOf(Spawn.OUTSIDE)
     Spawn.kit(a)
     local n = 1
-    if roll() < Spawn.PAIR and HN.Party ~= nil then
+    if room >= 2 and roll() < Spawn.PAIR and HN.Party ~= nil then
         local b = Spawn.person(x, y, 0, "came")
         local kind = draw(Spawn.BANDS)
         b.from = (kind == "family" or kind == "neighbors" or roll() < 0.6) and a.from or oneOf(Spawn.OUTSIDE)
@@ -541,6 +548,7 @@ function Spawn.hour()
             end
         end
     end
+    if s.due ~= nil and Store.count() >= Spawn.MOST then s.due = nil end -- (the world is full)
     local due = s.due
     for i = 1, due ~= nil and #due or 0 do
         if now >= due[i] then

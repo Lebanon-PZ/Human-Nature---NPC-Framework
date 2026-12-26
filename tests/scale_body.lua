@@ -21,6 +21,7 @@ end
 local S, Sp, P = HN.Store, HN.Spawn, HN.Paper
 local N, HOURS = SCALE_N, SCALE_HOURS
 SandboxVars.Zombies = 4
+Sp.MOST = math.max(Sp.MOST, N) -- (a world may have 450 at most; this asks what more would cost)
 SandboxVars.HumanNature.StartPeople, SandboxVars.HumanNature.StartCustom, SandboxVars.HumanNature.Newcomers = 7, N, 3
 -- (dice of our own: the made-up game's count up one by one. 16807 keeps every product exact in a
 -- Lua number; a bigger multiplier loses its low digits and the dice settle into a short loop)
