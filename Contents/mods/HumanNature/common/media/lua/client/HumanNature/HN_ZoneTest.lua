@@ -11,6 +11,11 @@
 --  * PASS: all of it. FAIL: which. NOT RUN: no house or no room. Without a tree: said, and no failure.
 -- Everything is as it was afterwards.
 --
+-- Work test (v0.3.43). The same house, crates and people, and their work by numbers.
+--   1. never      one of them never puts things away, one does it first of all: only that one goes to the drop box
+--   2. swapped    the numbers the other way round: now it is the other one
+--   3. seen       the Work tab, the stores as a list by type, and the whole pieces by kind (pictures work1 to work4)
+--
 -- Call rate: on command only; twice a second for six minutes at most.
 
 require "HumanNature/HN_Core"
@@ -154,15 +159,70 @@ function PHASE.alarm(c)
         return "the alarm: " .. a.k
     end
 end
+-- Who goes to the drop box, by the numbers: a does it first of all, b never.
+local function ranked(c, a, b)
+    local rec1, rec2 = Store.get(c.made[a]), Store.get(c.made[b])
+    if c.phaseAt == nil then
+        c.phaseAt = HN.now()
+        if BU.on then BU.close() end
+        local box = Zone.open(Base.parts(Base.get(c.id), "store", "drop")[1])
+        for _, t in ipairs(ZT.PUT) do local it = instanceItem(t) if it ~= nil then box:AddItem(it) end end
+        for i = 1, 3 do local st = RT.walkState(c.made[i]) if st.goal ~= nil and st.goal.name == "sort" then c.old = c.old or {} c.old[c.made[i]] = true end end
+        for _, k in ipairs(Zone.JOBS) do Zone.setRank(rec2, k, 3) end
+        Zone.setRank(rec1, "sort", 1) Zone.setRank(rec2, "sort", 0)
+        c.did = nil
+    end
+    for i = 1, 3 do
+        local st = RT.walkState(c.made[i])
+        local on = st.goal ~= nil and st.goal.name == "sort"
+        if not on and c.old ~= nil then c.old[c.made[i]] = nil end -- (what was begun before the numbers changed is brought to its end)
+        if on and i ~= a and (c.old == nil or not c.old[c.made[i]]) then c.wrong = Store.fullName(Store.get(c.made[i])) .. (i == b and ", who never does it," or "") .. " goes to the drop box" end
+        if on and i == a and rec1.haul ~= nil then c.did = true end
+    end
+    if c.did and HN.now() - c.phaseAt > 12000 then return Store.fullName(rec1) .. " alone goes to the drop box" end
+end
+function PHASE.never(c) return ranked(c, 2, 1) end
+function PHASE.swapped(c) return ranked(c, 1, 2) end
+function PHASE.seen(c)
+    local at = c.phaseAt ~= nil and HN.now() - c.phaseAt or 0
+    if c.phaseAt == nil then
+        c.phaseAt, c.view = HN.now(), 0
+        local l = { { "build", 1, "chop", 4, "watch", 2 }, { "watch", 1, "out", 0, "farm", 2 }, { "out", 1, "clear", 2, "build", 4 } }
+        for i = 1, 3 do for k = 1, 5, 2 do Zone.setRank(Store.get(c.made[i]), l[i][k], l[i][k + 1]) end end
+        BU.tab = "work" BU.open()
+    elseif c.view == 0 and at > 1500 then shot("work1") c.view = 1
+    elseif c.view == 1 and at > 3000 then
+        BU.go("stores")
+        if BU.by.k ~= "type" then BU.sortBy("type") end
+        BU.fill()
+        if BU.list == nil or #BU.tiles == 0 then c.wrong = "the stores have no list" end
+        c.view = 2
+    elseif c.view == 2 and at > 4500 then shot("work2") c.view = 3
+    elseif c.view == 3 and at > 6000 then
+        BU.sortBy("n")
+        BU.kind = "whole" BU.piece = "all" BU.go("build")
+        local n = 0
+        for _, q in ipairs(BU.tiles) do if q.head ~= nil then n = n + 1 end end
+        if n < 5 then c.wrong = "only " .. n .. " kinds of whole pieces" end
+        c.kinds, c.view = n, 4
+    elseif c.view == 4 and at > 7500 then shot("work3") BU.piece = "food" BU.fill() c.view = 5
+    elseif c.view == 5 and at > 9000 then
+        shot("work4")
+        BU.kind = "wall"
+        return c.kinds .. " kinds of whole pieces"
+    end
+end
+ZT.WORK = { { "never", 60 }, { "swapped", 70 }, { "seen", 20 } }
 ZT.ORDER = { { "sorted", 100 }, { "dead", 100 }, { "wood", 160 }, { "alarm", 30 } }
 
 local function step()
     local c = RT.talkTesting
     if c == nil or c.kind0 ~= "zones" then return end
-    local q = ZT.ORDER[c.n]
+    local q = c.list[c.n]
     local k = failed()
-    if k ~= nil then shot("zone_fail") return done(c, "ZONES TEST FAIL: something failed: " .. k) end
-    if q == nil then return done(c, "ZONES TEST PASS (" .. table.concat(c.words, "; ") .. ")") end
+    if k ~= nil then shot("zone_fail") return done(c, c.title .. " TEST FAIL: something failed: " .. k) end
+    if q == nil then return done(c, c.title .. " TEST PASS (" .. table.concat(c.words, "; ") .. ")") end
+    if c.wrong ~= nil then shot("zone_fail") return done(c, c.title .. " TEST FAIL: " .. c.wrong .. " (before it: " .. table.concat(c.words, "; ") .. ")") end
     c.t0 = c.t0 or HN.now()
     local text = PHASE[q[1]](c)
     if text ~= nil then
@@ -171,26 +231,26 @@ local function step()
         c.n, c.t0, c.phaseAt = c.n + 1, nil, nil
     elseif HN.now() - c.t0 > q[2] * 1000 then
         shot("zone_fail")
-        return done(c, "ZONES TEST FAIL: " .. q[1] .. " (they do: " .. doing(c) .. "; the drop box: " .. inStore(c, "drop", "Base.Plank") .. " planks; dead: " .. tostring(Work.supply[c.id] ~= nil and Work.supply[c.id].dead ~= nil and #Work.supply[c.id].dead) .. "; before it: " .. table.concat(c.words, "; ") .. ")")
+        return done(c, c.title .. " TEST FAIL: " .. q[1] .. " (they do: " .. doing(c) .. "; the drop box: " .. inStore(c, "drop", "Base.Plank") .. " planks; dead: " .. tostring(Work.supply[c.id] ~= nil and Work.supply[c.id].dead ~= nil and #Work.supply[c.id].dead) .. "; before it: " .. table.concat(c.words, "; ") .. ")")
     end
     RT.after(0.5, step)
 end
 
-function ZT.go(player)
+function ZT.go(player, what)
     player = player or getSpecificPlayer(0)
     if player == nil or not RT.active then return end
     if RT.testBusy() then return RT.say(player, "Zones test: a test is already running") end
     local best = HN.BaseTest.house(player)
     if best == nil then return RT.say(player, "Zones test NOT RUN: no house near you that could be one") end
-    local c = { kind0 = "zones", player = player, n = 1, made = {}, crates = {}, words = {}, walkUp = HN.WalkUp.ON, chatOn = HN.Chat.ON, stanceOn = HN.Stance.ON, day = Zone.DAY, x0 = player:getX(), y0 = player:getY(), z0 = player:getZ(), hx = best.x + 0.5, hy = best.y + 0.5 }
+    local c = { kind0 = "zones", title = what == "work" and "WORK" or "ZONES", list = what == "work" and ZT.WORK or ZT.ORDER, player = player, n = 1, made = {}, crates = {}, words = {}, walkUp = HN.WalkUp.ON, chatOn = HN.Chat.ON, stanceOn = HN.Stance.ON, day = Zone.DAY, x0 = player:getX(), y0 = player:getY(), z0 = player:getZ(), hx = best.x + 0.5, hy = best.y + 0.5 }
     RT.talkTesting = c
     HN.Defend.testHostile, Party.testing, HN.WalkUp.ON, HN.Chat.ON, HN.Stance.ON, Zone.DAY = false, true, false, false, false, { 0, 24 }
     player:teleportTo(c.hx, c.hy, 0)
-    RT.say(player, "Zones test: hands off for up to six minutes")
+    RT.say(player, what == "work" and "Work test: hands off for up to three minutes" or "Zones test: hands off for up to six minutes")
     RT.after(2, function()
         local id, why = Base.here(player)
         c.id = id
-        if id == nil then return done(c, "ZONES TEST NOT RUN: this house can't be it (" .. tostring(why) .. ")") end
+        if id == nil then return done(c, c.title .. " TEST NOT RUN: this house can't be it (" .. tostring(why) .. ")") end
         local base = Base.get(id)
         local a = base.areas[1]
         Base.add(id, Base.rect(math.max(a[1] - 5, a[3] - 58), math.max(a[2] - 5, a[4] - 58), math.min(a[3] + 5, a[1] + 58), math.min(a[4] + 5, a[2] + 58)), "yard")
@@ -206,13 +266,13 @@ function ZT.go(player)
                 c.crates[#c.crates + 1] = { x = x, y = y }
             end
         end
-        if #c.crates < #ZT.STORES then return done(c, "ZONES TEST NOT RUN: no room for the crates (" .. #c.crates .. ")") end
+        if #c.crates < #ZT.STORES then return done(c, c.title .. " TEST NOT RUN: no room for the crates (" .. #c.crates .. ")") end
         for i, s in ipairs(ZT.STORES) do
             local set, no = Base.set(id, "store", c.crates[i].x, c.crates[i].y, 0, s)
-            if set ~= true then return done(c, "ZONES TEST FAIL: the crate can't be the store for " .. s .. " (" .. tostring(no) .. ")") end
+            if set ~= true then return done(c, c.title .. " TEST FAIL: the crate can't be the store for " .. s .. " (" .. tostring(no) .. ")") end
         end
         local box = Zone.open(Base.parts(base, "store", "drop")[1])
-        for _, t in ipairs(ZT.PUT) do local it = instanceItem(t) if it ~= nil then box:AddItem(it) end end
+        if what ~= "work" then for _, t in ipairs(ZT.PUT) do local it = instanceItem(t) if it ~= nil then box:AddItem(it) end end end
         BU.tab = "zones"
         BU.open()
         RT.after(1.5, function()
@@ -222,9 +282,9 @@ function ZT.go(player)
                 local sq = Body.findFreeSquare(best.x, best.y, 0, 1, 5)
                 local rec, body = nil, nil
                 if sq ~= nil then rec, body = RT.newPerson(sq) end
-                if body == nil then return done(c, "ZONES TEST NOT RUN: no room for three people") end
+                if body == nil then return done(c, c.title .. " TEST NOT RUN: no room for three people") end
                 c.made[i] = rec.id
-                rec.hp, rec.home, rec.gr, rec.met, rec.party, rec.tr, rec.job, rec.hours = nil, nil, nil, nil, nil, {}, nil, nil
+                rec.hp, rec.home, rec.gr, rec.met, rec.party, rec.tr, rec.job, rec.hours, rec.ranks = nil, nil, nil, nil, nil, {}, nil, nil, nil
                 rec.inv = nil
                 HN.Carry.touch(rec)
                 for _, k in ipairs({ "hunger", "thirst", "fatigue" }) do HN.Needs.set(rec, k, 0) end

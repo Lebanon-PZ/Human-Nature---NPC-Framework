@@ -58,9 +58,10 @@ end
 Watch.free = nil            -- (v0.3.33) fn(rec) -> false: not at this hour (HN_Zone)
 -- Everybody who lives there and could stand watch, always in the same order.
 function Watch.people(base)
-    local out = {}
+    local out, own = {}, {}
+    for _, p in ipairs(Watch.posts(base)) do if p.by ~= nil then own[p.by] = true end end
     for id, r in pairs(Store.records()) do
-        if r.home ~= nil and base.b[r.home.b] ~= nil and r.party == nil and not r.dead and Base.theirs(r, base) and Health.overall(r) >= Watch.HP and (Watch.free == nil or Watch.free(r)) then out[#out + 1] = id end
+        if r.home ~= nil and base.b[r.home.b] ~= nil and r.party == nil and not r.dead and Base.theirs(r, base) and Health.overall(r) >= Watch.HP and (Watch.free == nil or Watch.free(r)) and (own[id] or Watch.rank(r) ~= 0) then out[#out + 1] = id end
     end
     table.sort(out)
     return out
@@ -69,6 +70,20 @@ end
 function Watch.posts(base)
     local out = Base.parts(base, "post")
     for _, p in ipairs(Base.parts(base, "patrol")) do if #p.pts > 1 then out[#out + 1] = p end end
+    return out
+end
+-- (v0.3.43) What place watching has in somebody's list (HN_Zone sets it): 0 never, to 4 last.
+function Watch.rank(rec) return HN.Zone ~= nil and HN.Zone.rank(rec, "watch") or 3 end
+-- Whose turn it can be: who does it often has two turns to everybody else's one; who does it last only when
+-- there are not enough of the others to relieve each other.
+local function rota(people, many)
+    local out, last, n = {}, {}, 0
+    for i = 1, #people do
+        local r = Store.get(people[i])
+        local k = r ~= nil and Watch.rank(r) or 3
+        if k == 4 then last[#last + 1] = people[i] else n = n + 1 out[#out + 1] = people[i] if k == 2 then out[#out + 1] = people[i] end end
+    end
+    if n <= many then for i = 1, #last do out[#out + 1] = last[i] end end
     return out
 end
 -- Who has which post at this hour: { [id] = post }. day: a number that goes up by one a day.
@@ -96,8 +111,12 @@ function Watch.turn(posts, people, hour, day)
     if n < Watch.SHARE and not (hour >= Watch.FEW[1] or hour < Watch.FEW[2]) then return out end
     local many = math.min(#posts, math.max(1, math.floor(n / Watch.SHARE)))
     local turn = math.floor(hour / Watch.TURN_H)
+    local list = rota(people, many)
     for i = 1, many do
-        out[people[HN.mod(turn * many + i - 1 + day, n) + 1]] = posts[i]
+        for k = 0, #list - 1 do
+            local id = list[HN.mod(turn * many + i - 1 + day + k, #list) + 1]
+            if out[id] == nil then out[id] = posts[i] break end
+        end
     end
     return out
 end

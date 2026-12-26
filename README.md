@@ -1,4 +1,4 @@
-# Human Nature (v0.3.42)
+# Human Nature (v0.3.43)
 
 Stage 1 (Walkers), first two pieces. Bootstrap 1: spawn, look, walk, doors, save and reload. Bootstrap 2: windows, low fences, stairs, keeping away from zombies. Single player only. Fresh saves only. Built and checked against game 42.23.0.
 
@@ -305,7 +305,9 @@ Dealing with other groups (v0.3.40; `HN_Deal.lua`, `HN_BaseTrade.lua`): the base
 
 A base in one press (v0.3.42; `HN_Setup.lua`): when you take a house, or under Zones, the screen shows what could go where by what is really there, and marks it when you say yes. Your people then plan what the place lacks, one thing at a time (a switch under Plans). `HN_BaseHome.lua`: what happened while you were out, and why somebody does what they do. `HN_First.lua`: a short line the first time something new comes up, with a switch in the options. For testing, with the Debug tools setting on: a page of what happened that nobody can see by looking (`HN_Proof.lua`; its header says how any file reports to it in one line). Cost: the look over the house on a press; a compare a second; one look every ten game minutes. Test: "Set-up test" on the Routes page.
 
-Loaded line: `[HumanNature] loaded v0.3.42`.
+Work by numbers (v0.3.43; `HN_BaseWork.lua`, `HN_Zone.lua`): the Work tab, a row for everybody and a column for every work. 1 first of all, 2 often, 3 when there is time, 4 last, or never (`rec.ranks`, `Zone.setRank`, `Zone.RANK`). The number is weighed with everything else: real hunger, thirst and danger still come before all of it. The stores are a list now, sorted by a click on the head of a column (`tab.list` in `HN_BaseMode.lua`: any tab can be one), and the whole pieces are sorted by what they are for (`Module.TYPES`). Cost: the number is looked up where the work was weighed already; the list is put in order when something changed, or every five seconds while it is open. Test: "Work test" on the Routes page.
+
+Loaded line: `[HumanNature] loaded v0.3.43`.
 
 Everything below this line was written for the 0.1 builds (walking, doors, sight, sound) and is kept as it was.
 

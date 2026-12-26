@@ -27,6 +27,16 @@ Module.FACES = { "n", "e", "s", "w" }
 Module.CAT = "player"        -- the workshop's category of pieces for your own base
 Module.SORT = { { "wall", "wall" }, { "corner", "wall" }, { "window", "wall" }, { "door", "door" }, { "gate", "door" }, { "fence", "fence" } }
 
+-- (v0.3.43) What a piece is for, by its key: the longest beginning that fits. An add-on puts its own in, or
+-- gives a piece a type of its own (type = ...). Anything else goes with "work".
+Module.TYPES = { wall = "wall", corner = "wall", wall_door = "open", wall_window = "open", fence = "fence", gate = "fence", sleep = "sleep", medical = "sleep",
+    kitchen = "food", cook = "food", rain = "food", storage = "store", workshop = "work", watch = "work" }
+function Module.typeOf(key)
+    local best, n = "work", 0
+    for k, t in pairs(Module.TYPES) do if string.len(k) > n and string.sub(key, 1, string.len(k)) == k then best, n = t, string.len(k) end end
+    return best
+end
+
 function Module.data()
     if Module.d == nil then Module.d = HN.tryOnce("module.data", require, "HumanNature/HN_Pieces") or { pieces = {} } end
     return Module.d
@@ -83,7 +93,7 @@ function Module.all()
         if p.cat == Module.CAT then
             local key, f = string.match(p.id, "^hn_%a+_(.+)_%d+x%d+_([nesw])$")
             if key ~= nil then
-                if by[key] == nil then by[key] = { key = key, name = p.name, faces = {}, raw = {} } list[#list + 1] = by[key] end
+                if by[key] == nil then by[key] = { key = key, name = p.name, type = p.type or Module.typeOf(key), faces = {}, raw = {} } list[#list + 1] = by[key] end
                 by[key].raw[f] = p
             end
         end

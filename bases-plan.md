@@ -42,6 +42,7 @@ Joe: "I want it more like jeems, but don't remove features. Needs to be pretty a
 | B9 | **The hub** (v0.3.32) | An overview with news, and hours of the day for each of your people |
 | B10 | **Dealing with others** (v0.3.40) | A tab for trade: swap with whoever is near, send people to a group you know (trade, gift, ask, peace, warn, demand, raid); a trade stall; a garden |
 | B11 | **One press** (v0.3.42) | The house looked over and everything suggested, shown before anything is marked; your people plan the rest; what happened while you were out; why they do what they do |
+| B12 | **Work by numbers** (v0.3.43) | Who does what first, 1 to 4 or never; the stores as a list that can be sorted; whole pieces by what they are for |
 
 Joe, the same day: "keep making it a little more like Jeems, needs more functionality. This ui is the hub of your entire base, trading, etc". Trading with other groups needs the groups work of the night (`night/all`): its engine is done and has no screen. That tab is built where the two are joined.
 

@@ -179,6 +179,7 @@ require "HumanNature/HN_Dress" -- (weather-food-plan.md W2: clothes for the weat
 require "HumanNature/HN_Fire" -- (weather-food-plan.md W3: a fire to sit by)
 require "HumanNature/HN_Cook" -- (weather-food-plan.md F1: cooking)
 require "HumanNature/HN_Forage" -- (weather-food-plan.md F2: food from outside)
+require("HumanNature/HN_Zone").lead("forage") -- (v0.3.43: who goes out for supplies, and who never)
 require "HumanNature/HN_Farm" -- (weather-food-plan.md F3: beds by the house)
 HumanNature.Thread.load() -- (v0.2.118: every module has said what it knows)
 require "HumanNature/HN_Talk" -- (v0.2.105: being talked to; no local, this file is at the limit)
