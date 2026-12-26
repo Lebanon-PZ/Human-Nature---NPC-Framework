@@ -126,7 +126,8 @@ function Ride.takenBy(v, seat, but)
     return nil
 end
 
--- Can this seat be sat in: fitted, nobody and nothing on it, not the wheel.
+-- Can this seat be sat in: fitted, nobody and nothing on it, not the wheel (the wheel is taken by
+-- HN_Drive.take, for somebody who drives).
 function Ride.seatFree(v, seat, but)
     if seat < 1 or seat >= v:getMaxPassengers() then return false end
     if not v:isSeatInstalled(seat) or v:isSeatOccupied(seat) then return false end
@@ -437,6 +438,11 @@ function Ride.watch(now)
             -- anybody: they wait on paper, where they are.)
             why = nil
         elseif v:isRemovedFromWorld() then why = "the car is gone"
+        elseif rec.ride.drv then
+            -- (v0.3.43: at the wheel, HN_Drive: out when the drive is over)
+            if HN.RT.bodies[id] == nil then Store.setPos(rec, v:getX(), v:getY(), v:getZ()) end
+            if HN.Drive == nil or HN.Drive.driving(id) == nil then why = "the drive is over" end
+            if why ~= nil and not Ride.stands(v) then why = nil end
         else
             local seat = rec.ride.seat
             if HN.RT.bodies[id] == nil then Store.setPos(rec, v:getX(), v:getY(), v:getZ()) end

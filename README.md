@@ -309,6 +309,8 @@ Riding along (v0.3.42; `HN_Ride.lua`, the plan is `driving-plan.md`): whoever is
 
 Work by numbers (v0.3.43; `HN_BaseWork.lua`, `HN_Zone.lua`): the Work tab, a row for everybody and a column for every work. 1 first of all, 2 often, 3 when there is time, 4 last, or never (`rec.ranks`, `Zone.setRank`, `Zone.RANK`). The number is weighed with everything else: real hunger, thirst and danger still come before all of it. The stores are a list now, sorted by a click on the head of a column (`tab.list` in `HN_BaseMode.lua`: any tab can be one), and the whole pieces are sorted by what they are for (`Module.TYPES`). Cost: the number is looked up where the work was weighed already; the list is put in order when something changed, or every five seconds while it is open. Test: "Work test" on the Routes page.
 
+Driving (v0.3.43; `HN_Drive.lua`): one of ours can drive a car that really stands in the world. They get in at the wheel, the engine starts, and the car goes along its way on its own wheels: slower through a corner, slower toward the end, stopping short of a wall, another car, you, or one of ours on foot, and standing at the end. Stuck, they stop pushing; blocked for good, they give up. If you get in at the wheel the car is yours. Who drives when, and where to, comes next. One-press tests: Drive test and Road test (K, Routes page).
+
 Loaded line: `[HumanNature] loaded v0.3.43`.
 
 Everything below this line was written for the 0.1 builds (walking, doors, sight, sound) and is kept as it was.

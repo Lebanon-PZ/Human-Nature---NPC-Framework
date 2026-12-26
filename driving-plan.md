@@ -10,7 +10,7 @@ Joe, 2026-12-25: "Also, driving. We need driving." "I don't want to spawn cars. 
 - **A car has to be got going**, as for a player: a key or a hotwire, fuel, a live battery, an engine that works, and somebody at the wheel.
 - **A car is a risk.** The engine is heard a long way off by the dead and by other people. A crash hurts whoever is in it. A car can break down, run dry, be taken.
 - **Whether to drive is weighed.** How much the trip matters, how far it is, how much fuel there is to spare. A poor group walks and keeps its last can. Nothing is decided by a fixed number.
-- **Three stages.** D1: people who are with you ride in your car. D2: one survivor drives one real car down a road (the proof). D3: they choose when to drive, and far-away groups use cars too.
+- **Three stages.** D1: people who are with you ride in your car (built). D2: one of ours drives a real car along a way (built). D3: they choose when to drive, and far-away groups use cars too.
 
 ## 2. What the study found
 
@@ -63,15 +63,24 @@ Two studies, both read only (2026-12-25). The full notes are private and are not
 
 **Not in D1:** talking to them while you both sit in the car (the talk window and the wheel are closed in a car today); the game's seat picture showing them; them eating or drinking in the seat; the dead going for people in a car; more players.
 
-## 4. D2, one survivor drives one car (next: the proof)
+## 4. D2, one of ours drives a real car (built, v0.3.43)
 
-The question is only this: can a car be made to go down a road, turn a corner and stop, smoothly, with one of ours at the wheel.
+`HN_Drive.lua`. The question was: can a car be made to go down a way, round a corner and stop, smoothly, with one of ours at the wheel. It can, the real way.
 
-- **First try: push the real car** along with a force each moment, with the engine really running. The car stays a real car: it rolls on its wheels, bumps, crashes, makes its noise, burns fuel by our own sum. The brake the game puts on an empty wheel-seat has to be let off.
-- **If that cannot be made smooth: set the car down a little further on** each moment, along the road. It glides; a crash has to be worked out by us.
-- **Test:** a "Drive test" button: the nearest car that can run, a survivor walked to its wheel, 40 tiles of road, a stop. It measures how far it got, how far off the line, how fast, and counts the game's errors.
-- **Hard parts, named:** the brake on an empty seat; steering by pushing at nose and tail; not hitting things (a look ahead along the road, a few squares, a few times a second); stopping where meant; the game's own fast-forward.
-- **Cost:** a driven car needs something every frame, there is no way round that: a push that comes four times a second is a car that hops. About ten calls a frame for each car driven near a player, and none at all otherwise. Few cars are ever driven at once, and none far away (section 5).
+- **How the car moves:** it is pushed, every frame, along its own nose: a real car on its own wheels, engine running, brake off. It rolls, bumps and crashes as any car does. Turning is a sideways push at the nose, which is what front wheels do. Slowing is a push against the roll. The game's own brake is only put on when the car stands: on at speed, it stops a car dead.
+- **What was measured in the game first** (a car of 1,110 kg, the test's own): from rest to 28 km/h in nine tiles; a quarter turn in four seconds at 22 km/h; straight as a ruler until it met a shop wall, which is how we learned that the game sets a parked car down some degrees off the line it was asked for.
+- **How it steers:** for the point four and a half tiles on along its way. The more the nose is off that point, the harder the sideways push and the slower it goes. It slows toward the end of the way and toward whatever is in it, and never backs up.
+- **What is in the way:** four times a second it looks along the next tiles of its way, three abreast: a wall or fence, a thing, a tree, another car, you, one of ours on foot. It slows and stops short of it (`Drive.GAP`, 3.6 tiles from its middle), waits (`Drive.WAIT_S`, 25 s), and then gives up. The dead are not waited for.
+- **Stuck:** pushing and not moving for four seconds: it stops pushing. Nothing is ground along a wall.
+- **The driver** is a rider in the driver's seat (`rec.ride.drv`). `Drive.take(body, rec, st, car, path)`: in at the wheel and off. When the drive is over they get out, once the car stands. If you get in at the wheel, the car is yours and they are a passenger.
+- **Ends:** there, blocked, stuck, taken (you took the wheel), gone (the car is gone), stopped. `Drive.over(c, why)` is the hook; D3 decides what they do next.
+- **Tests:** "Drive test" (K, Routes page): somebody walks to the wheel of a car the test made, drives 22 tiles, stops for somebody standing in the way, goes on when they are gone, takes the corner, stands at the end, gets out. "Road test": you ride beside them for a hundred tiles down a real road, by the mod's own map of the roads (`HN_Roads`).
+- **Cost:** every frame, for each car that is driven: about ten calls to the game and some sums. There is no way round every frame: a push that comes four times a second is a car that hops. With no car driven nothing runs every frame at all (the hook is put on with the first car and taken off with the last). Looking ahead: four times a second a car, up to 36 squares.
+- **Hooks:** `Drive.over`, `Drive.speed(c, kmh)`.
+
+**How the player sees it:** the world shows it: somebody gets in at the wheel, the engine starts, the car drives off, slows for the corner, stops for a person, stands, and the driver gets out.
+
+**Not in D2:** going round what is in the way, or backing up; fuel (a push burns none: our own sum, D3); a crash with no player in the car hurts nobody of ours yet; the engine's sound does not rise with the speed; lights only at night; more players.
 
 ## 5. D3, when they drive (after D2)
 
@@ -83,6 +92,8 @@ The question is only this: can a car be made to go down a road, turn a corner an
 
 ## 6. Joe's calls
 
+0. How driving looks is yours to judge: the car is pushed, so its wheels roll but do not steer, the engine sounds idle, and the driver cannot be seen (nobody in a car is drawn by the game). If that is not smooth enough, the other way is to set the car down a little further on each moment: it glides, and loses bumps and crashes.
+
 1. A locked door is opened from inside for a friend (assumed: yes).
-2. A survivor never takes the wheel in D1, even with you in the back (assumed: yes, until D2 works).
+2. Who drives when you and they both want to go somewhere: asked by the wheel of orders ("drive me there"), or their own choice? (D3; nothing assumed yet.)
 3. People with no seat stay behind and lose you, as before (assumed). Other ways: they run after the car for a while; you are told before you drive off.

@@ -8585,3 +8585,39 @@ end
 **What went wrong.** Lines came out as "my sister Anna. Family." with a small m. The name is filled into a written sentence, and the filled-in part cannot know it stands first. Fixed by making it always start with a capital and writing every line so that it does stand first. And the main test said "nothing says whether band.has is true": it starts its own pretend game, and nothing there had asked for the new file. One `require` line in the runtime, next to the other talk files.
 
 **Try it.** In `HN_Band.lua` swap the numbers for `coworker` and `sibling` in `Band.TRUST`. Run `lua5.1 tests/test_spawn.lua` and read which check says family should trust each other more than workmates.
+
+## 291. A driver made of sums, tried on a car made of sums (v0.3.43)
+
+**What we built.** One of ours drives a real car: in at the wheel, along a way, slower through a corner, stopping short of somebody in the way, standing at the end, out again.
+
+**The idea: keep the thinking apart from the game.** The game will not drive a car for anybody but a player, so the car is pushed along, every frame. What to push is decided in one function that makes no call to the game at all. It gets numbers and gives numbers:
+
+```lua
+-- where the car is, where its nose points, how fast it goes, how long since the last frame
+local a, side = Drive.think(c, x, y, fx, fy, v, dt)   -- the push along the nose, and to one side
+```
+
+Around it sits the little that touches the game: read the car, call `think`, push.
+
+**Why that is worth it.** A function of numbers can be tried on the desk with a car that is nothing but sums: it speeds up by what it is pushed, it turns as hard as its nose is pushed sideways (the rate the real car showed in the first run in the game), and it rolls. Twelve lines:
+
+```lua
+q.v = q.v + (a - 0.12 * q.v) * dt
+q.w = q.w + (0.058 * side * D.NOSE - q.w) * dt / 0.25
+q.h = q.h + q.w * dt
+q.x, q.y = q.x + math.cos(q.h) * q.v * dt, q.y + math.sin(q.h) * q.v * dt
+```
+
+**What it found before the game ever saw it.** Two faults. The car ran up to 31 km/h when it meant 25, and it stopped *on* the thing in its way instead of short of it. One cause: on the way up to its speed it had "learned" a big push to hold that speed, and carried it along. Now it only learns near the speed it means:
+
+```lua
+if math.abs(err) < Drive.NEAR_MS then c.i = c.i + err * Drive.HOLD * dt else c.i = c.i * (1 - 2 * dt) end
+```
+
+Then the first run in the game passed at the first try: 0.8 tiles off its line at the worst, 2.9 tiles short of the person, 0.4 tiles from the end.
+
+**What only the game could tell.** That a car can be pushed at all, and how hard; that the game's brake stops a car dead, so slowing is a push against the roll and the brake is only for standing; that the game sets a parked car down up to twelve degrees off the line you ask for. The first experiment drove straight into a shop wall because of that last one. Measure first, then build.
+
+**A limit to know.** Lua will not load a function with more than 200 local names. The big test file's main function hit it with this section; two names that were only needed for a moment went into a `do ... end` block, and a name inside a block is free again after it.
+
+**Try it.** In `HN_Drive.lua`, set `Drive.TURN_SLOW` to 0 and run the desk checks: the car takes the corner at full speed and leaves its line.

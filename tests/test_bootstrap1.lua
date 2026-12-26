@@ -1138,6 +1138,7 @@ local function startSession()
     for _, m in ipairs({ "Back", "Rally", "Lure", "Cover", "Skirmish", "Read", "Band" }) do package.loaded["HumanNature/HN_" .. m] = nil end -- (tactics-plan.md T6 on: tests/test_squads.lua)
     package.loaded["HumanNature/HN_Zone"] = nil package.loaded["HumanNature/HN_Setup"] = nil package.loaded["HumanNature/HN_Proof"] = nil
     package.loaded["HumanNature/HN_Ride"] = nil -- (v0.3.42: riding along in a car)
+    package.loaded["HumanNature/HN_Drive"] = nil -- (v0.3.43: one of ours drives a car)
     package.loaded["HumanNature/HN_Feud"] = nil -- (v0.2.114: falling out)
     package.loaded["HumanNature/HN_House"] = nil -- (v0.2.115: sharing a home)
     package.loaded["HumanNature/HN_Chat"] = nil -- (v0.2.116: talking to each other)
@@ -13624,7 +13625,7 @@ local function section60()
     for _, f in ipairs({ "HN_Core", "HN_Store", "HN_Health", "HN_Bump", "HN_Block", "HN_Voice", "HN_Body", "HN_Runtime", "HN_Goals",
             "HN_Places", "HN_Needs", "HN_Breath", "HN_Panic", "HN_Sense", "HN_Sound", "HN_Flee", "HN_Walk", "HN_Know", "HN_Paper",
             "HN_RouteMap", "HN_Move", "HN_Chase", "HN_Sched", "HN_Skills", "HN_Traits", "HN_Learn", "HN_Look", "HN_Moods",
-            "HN_Checks", "HN_Dice", "HN_Outside", "HN_Tests", "HN_Fight", "HN_Carry", "HN_Ride" }) do
+            "HN_Checks", "HN_Dice", "HN_Outside", "HN_Tests", "HN_Fight", "HN_Carry", "HN_Ride", "HN_Drive" }) do
         local h = io.open(LUA .. "/shared/HumanNature/" .. f .. ".lua", "r")
         if h then
             for line in h:lines() do
@@ -39075,6 +39076,249 @@ local function section166()
     timeOfDay = nil
     HN.removeAll()
 end
+---------------------------------------------------------------------------
+-- 167. v0.3.43: one of ours drives a car (HN_Drive, driving-plan.md D2)
+---------------------------------------------------------------------------
+local function section167()
+    live = {}
+    for i = #zombieList, 1, -1 do zombieList[i] = nil end
+    playerInvisible, playerGod, playerDown = false, false, nil
+    worldHours, timeOfDay = 12, 12
+    placePlayer(39000.5, 39000.5)
+    HN = startSession()
+    local RT, S, B, R, D, Go = HN.RT, HN.Store, HN.Body, HN.Ride, HN.Drive, HN.Goals
+    local clock = HN.now() + 1000
+    local keep = { HN.now, getCell, B.isStandable, getSpecificPlayer, B.isAlive, RT.after, getTimestampMs, Vector3f, instanceof, B.isNpcBody, Go.isNight }
+    HN.now = function() return clock end
+    B.isAlive = function() return true end
+    RT.after = function(_, fn) fn() end
+    local stamp = 100000
+    getTimestampMs = function() return stamp end
+    Vector3f = { new = function() local q = { 0, 0, 0 } return { set = function(_, a, b, c2) q[1], q[2], q[3] = a, b, c2 end, x = function() return q[1] end, y = function() return q[2] end, z = function() return q[3] end } end }
+    Go.isNight = function() return false end
+
+    -- A. the driver's mind alone, on a car made of sums: it rolls, it turns as hard as it is pushed
+    -- at the nose (what the game's car did: a quarter turn in four seconds at 22 km/h)
+    local function car(x, y, deg) return { x = x, y = y, h = math.rad(deg), v = 0, w = 0, t = 0, off = 0, top = 0, slowest = 99, nearest = 99 } end
+    local function drive(q, c, secs, each)
+        local dt = 1 / 60
+        for _ = 1, secs * 60 do
+            local a, side = D.think(c, q.x, q.y, math.cos(q.h), math.sin(q.h), q.v, dt)
+            q.v = q.v + (a - 0.12 * q.v) * dt
+            if q.v < 0 then q.v = 0 end
+            if c.want < 0.3 and q.v * 3.6 < 1.5 then q.v = 0 end -- (it means to stand and has all but stopped: the game's brake, Drive.look)
+            q.w = q.w + (0.058 * side * D.NOSE - q.w) * dt / 0.25
+            q.h = q.h + q.w * dt
+            q.x, q.y = q.x + math.cos(q.h) * q.v * dt, q.y + math.sin(q.h) * q.v * dt
+            q.t = q.t + dt
+            local _, _, d2 = D.onPath(c, q.x, q.y)
+            q.off = math.max(q.off, math.sqrt(d2))
+            q.top = math.max(q.top, q.v * 3.6)
+            if each ~= nil and each(q, c, a, side) == true then return end
+        end
+    end
+    local function new(path, kmh) return { path = path, legs = #path / 2 - 1, leg = 1, i = 0, kmh = kmh or D.KMH } end
+    local L = { 100, 100, 118, 100, 126, 108, 126, 120 } -- (22 tiles east, the corner cut, 12 south)
+    local q, c = car(100, 100, 0), new(L)
+    local atCorner = 99
+    drive(q, c, 60, function(q1, c1) if c1.leg == 2 then atCorner = math.min(atCorner, q1.v * 3.6) end return c1.left <= D.THERE and q1.v < 0.4 end)
+    local e = math.sqrt(HN.dist2(q.x, q.y, 126, 120))
+    H.expect(e <= D.THERE + 0.3 and q.v < 0.4, "a way of 22 tiles, a corner and 12 more: the car stands at its end (" .. HN.round(e * 10) / 10 .. " tiles off, after " .. HN.round(q.t) .. " s)")
+    H.expect(q.off <= 1.5, "... never more than a tile and a half off its line (" .. HN.round(q.off * 100) / 100 .. ")")
+    H.expect(q.top <= D.KMH * 1.1 and q.top >= D.KMH * 0.8, "... as fast as it is meant to go on the straight, and no faster (" .. HN.round(q.top) .. " km/h)")
+    H.expect(atCorner < D.KMH * 0.75, "... slower through the corner (" .. HN.round(atCorner) .. " km/h)")
+    H.expect(q.t < 45, "... and it does not dawdle (" .. HN.round(q.t) .. " s)")
+    -- a car that does not stand quite straight (the game sets a parked car down a few degrees off)
+    q, c = car(100, 100, 12), new(L)
+    drive(q, c, 60, function(q1, c1) return c1.left <= D.THERE and q1.v < 0.4 end)
+    H.expect(q.off <= 1.5 and math.sqrt(HN.dist2(q.x, q.y, 126, 120)) <= D.THERE + 0.3, "set down twelve degrees off its line: it finds the line, and the end (" .. HN.round(q.off * 100) / 100 .. " off at the worst)")
+    -- the other way round the corner: the turn has no favourite side
+    local L2 = { 100, 100, 118, 100, 126, 92, 126, 80 }
+    q, c = car(100, 100, 0), new(L2)
+    drive(q, c, 60, function(q1, c1) return c1.left <= D.THERE and q1.v < 0.4 end)
+    H.expect(q.off <= 1.5 and math.sqrt(HN.dist2(q.x, q.y, 126, 80)) <= D.THERE + 0.3, "the corner the other way: the same (" .. HN.round(q.off * 100) / 100 .. " off at the worst)")
+    -- something in the way, 12 tiles on: it stops short, and goes on when the way is clear
+    q, c = car(100, 100, 0), new(L)
+    drive(q, c, 30, function(q1, c1)
+        c1.gap = 112 - q1.x
+        q1.nearest = math.min(q1.nearest, c1.gap)
+    end)
+    H.expect(q.v < 0.3 and q.nearest >= 2.7 and q.nearest <= D.GAP + 1.5, "something in the way twelve tiles on: it stops short of it, not on it and not half a street away (" .. HN.round(q.nearest * 10) / 10 .. " tiles from its middle)")
+    c.gap = nil
+    drive(q, c, 60, function(q1, c1) return c1.left <= D.THERE and q1.v < 0.4 end)
+    H.expect(math.sqrt(HN.dist2(q.x, q.y, 126, 120)) <= D.THERE + 0.3, "the way is clear again: it goes on to the end")
+    -- told to halt
+    q, c = car(100, 100, 0), new({ 100, 100, 400, 100 })
+    drive(q, c, 4)
+    c.halt = true
+    local x4, v4 = q.x, q.v
+    drive(q, c, 8)
+    H.expect(v4 > 5 and q.v < 0.3 and q.x - x4 < 6, "told to halt at speed, on a long straight: it stands within a few lengths (" .. HN.round((q.x - x4) * 10) / 10 .. " tiles)")
+    local aCreep = D.think(c, q.x, q.y, 1, 0, 0.1, 0.016)
+    H.expect(aCreep >= 0, "all but standing, and meant to stand: it is not pushed backwards (" .. aCreep .. ")")
+    -- the signs of it
+    c = new({ 0, 0, 30, 0 })
+    local _, sLeft = D.think(c, 5, -2, 1, 0, 5, 0.016)
+    c = new({ 0, 0, 30, 0 })
+    local _, sRight = D.think(c, 5, 2, 1, 0, 5, 0.016)
+    H.expect(sLeft > 0 and sRight < 0, "the line lies to one side: the nose is pushed toward it, either side (" .. HN.round(sLeft * 10) / 10 .. ", " .. HN.round(sRight * 10) / 10 .. ")")
+    c = new({ 0, 0, 30, 0 })
+    local aFast = D.think(c, 5, 0, 1, 0, 20, 0.016)
+    local aStood = D.think(new({ 0, 0, 30, 0 }), 29.9, 0, 1, 0, 0, 0.016)
+    H.expect(aFast < 0 and aStood >= 0, "too fast: it is slowed; standing at the end: it is not pushed backwards (" .. HN.round(aFast * 10) / 10 .. ", " .. HN.round(aStood * 10) / 10 .. ")")
+    local _, sStill = D.think(new({ 0, 0, 30, 0 }), 5, -2, 1, 0, 0, 0.016)
+    H.expect(sStill == 0, "a car that stands is not turned on the spot")
+
+    -- B. what is in the way
+    local own, otherCar = { "own" }, { "other" }
+    local function sq(x, y, t)
+        t = t or {}
+        return { x = x, y = y, getX = function() return x end, getY = function() return y end, HasTree = function() return t.tree == true end,
+            getVehicleContainer = function() return t.car end, isBlockedTo = function(_, o) return t.wallTo ~= nil and o.x == t.wallTo end, isVehicleIntersecting = function() return false end,
+            getMovingObjects = function() local l = t.who or {} return { size = function() return #l end, get = function(_, i) return l[i + 1] end, isEmpty = function() return #l == 0 end } end, solid = t.solid }
+    end
+    B.isStandable = function(s) return s ~= nil and not s.solid end
+    local kinds = {}
+    instanceof = function(o, k) return kinds[o] == k end
+    B.isNpcBody = function(o) return o.ours == true end
+    local you, ours, rider, zed = {}, { ours = true }, { ours = true }, {}
+    kinds[you], kinds[ours], kinds[rider], kinds[zed] = "IsoPlayer", "IsoZombie", "IsoZombie", "IsoZombie"
+    R.hidden[rider] = "x"
+    H.expect(D.inWay(sq(1, 1), own) == nil, "open ground is not in the way")
+    H.expect(D.inWay(nil, own) == "wall" and D.inWay(sq(1, 1, { solid = true }), own) == "wall" and D.inWay(sq(1, 1, { tree = true }), own) == "wall", "ground that is not there, a thing, a tree: in the way")
+    H.expect(D.inWay(sq(1, 1, { car = otherCar }), own) == "car" and D.inWay(sq(1, 1, { car = own }), own) == nil, "another car is in the way; the car itself is not")
+    H.expect(D.inWay(sq(1, 1, { who = { you } }), own) == "person" and D.inWay(sq(1, 1, { who = { ours } }), own) == "person", "you, and one of ours on foot: never over them")
+    H.expect(D.inWay(sq(1, 1, { who = { rider } }), own) == nil and D.inWay(sq(1, 1, { who = { zed } }), own) == nil, "somebody riding in a car is not on the road; the dead are not waited for")
+    H.expect(D.inWay(sq(2, 1), own, sq(1, 1, { wallTo = 2 })) == "wall", "a fence or a wall between two squares is in the way")
+    R.hidden[rider] = nil
+
+    -- C. the whole of it, with a car and a driver of the test's making
+    local car1 = { x = 200.5, y = 200.5, fx = 1, fy = 0, kmh = 0, gone = false, brake = 90, set = {}, did = {}, pushes = 0, chars = {}, active = true, reads = 0 }
+    local function carObj(k)
+        return H.java("BaseVehicle", {
+            getX = function() k.reads = k.reads + 1 return k.x end, getY = function() return k.y end, getZ = function() return 0 end,
+            getCurrentSpeedKmHour = function() return k.kmh end, isRemovedFromWorld = function() return k.gone end, isBurntOrSmashed = function() return false end,
+            getMaxPassengers = function() return 4 end, isSeatInstalled = function() return true end, isSeatOccupied = function(_, s) return k.chars[s] ~= nil end,
+            getCharacter = function(_, s) return k.chars[s] end, getPassengerArea = function() return nil end, getPassengerDoor = function() return nil end,
+            isExitBlocked = function() return false end, getSqlId = function() return 9 end,
+            getMass = function() return 1000 end, getBrakingForce = function() return k.brake end, setBrakingForce = function(_, f) k.brake = f end,
+            engineDoStartingSuccess = function() k.did[#k.did + 1] = "start" end, engineDoRunning = function() k.did[#k.did + 1] = "run" end, engineDoShuttingDown = function() k.did[#k.did + 1] = "off" end,
+            setPhysicsActive = function(_, on) k.active = on end, isPhysicsActive = function() return k.active end, setHeadlightsOn = function(_, on) k.lit = on end,
+            getForwardVector = function(_, vec) vec:set(k.fx, 0, k.fy) return vec end,
+            addImpulse = function(_, p, at) k.pushes = k.pushes + 1 k.push = { p:x(), p:y(), p:z() } k.at = { at:x(), at:y(), at:z() } end })
+    end
+    local v = carObj(car1)
+    local inTheWay = {}
+    getCell = function() return H.java("IsoCell", { getGridSquare = function(_, x, y) return sq(x, y, inTheWay[x .. "," .. y]) end,
+        getVehicles = function() return { iterator = function() return { hasNext = function() return false end } end } end }) end
+    local player = H.java("IsoPlayer", { getX = function() return 150 end, getY = function() return 150 end, getZ = function() return 0 end, isDead = function() return false end, getUsername = function() return "" end })
+    getSpecificPlayer = function() return player end
+    local function driver()
+        local rec = { id = S.newId() }
+        HN.Look.newLook(rec); HN.Look.newName(rec)
+        rec.x, rec.y, rec.z, rec.born, rec.prof, rec.tr = 199, 200, 0, 7, "none", {}
+        S.add(rec)
+        local s = { x = 199.5, y = 200.5 }
+        local b = H.java("IsoZombie", { getX = function() return s.x end, getY = function() return s.y end, getZ = function() return 0 end, isDead = function() return false end,
+            setX = function(_, x) s.x = x end, setY = function(_, y) s.y = y end, setZ = function() end, setLastX = function() end, setLastY = function() end,
+            setDoRender = function(_, on) s.drawn = on end, getDoRender = function() return s.drawn ~= false end, setVehicle = function(_, k) s.car = k end, getVehicle = function() return s.car end,
+            getCurrentSquare = function() return sq(math.floor(s.x), math.floor(s.y)) end, setVariable = function() end })
+        RT.bodies[rec.id] = b
+        return rec, b, s
+    end
+    local function ticks(n) for _ = 1, n do stamp = stamp + 16 D.onTick() end end
+    local function hooks() local n = 0 for _, fn in ipairs(handlers.OnTick or {}) do if fn == D.onTick then n = n + 1 end end return n end
+    R.reset() D.reset()
+    car1.reads = 0
+    D.tick() D.look(clock)
+    H.expect(car1.reads == 0 and hooks() == 0, "with no car driven: nothing is read, and nothing runs every frame")
+    local way = { 200.5, 200.5, 240.5, 200.5 }
+    local rec, body, s = driver()
+    local c1, why = D.take(body, rec, RT.walkState(rec.id), v, way, nil)
+    H.expect(c1 ~= nil and rec.ride ~= nil and rec.ride.seat == 0 and rec.ride.drv == true and s.drawn == false, "at the driver's door: they get in at the wheel and drive off (" .. tostring(why) .. ")")
+    H.expect(car1.did[1] == "start" and car1.did[2] == "run" and hooks() == 1, "the engine runs, and the driving is looked to every frame from now on")
+    H.expect(D.can(v) == false, "a car that is driven has no free wheel")
+    ticks(3)
+    H.expect(car1.pushes == 3 and car1.brake == 0, "each frame: one push, with the brake off (" .. car1.pushes .. ")")
+    H.expect(car1.push[1] > 0 and math.abs(car1.push[3]) < 1 and car1.push[2] == 0 and car1.at[1] == D.NOSE, "... along the nose, at the nose, and never up or down")
+    -- a player gets in at the wheel: theirs
+    local r2, b2 = driver()
+    r2.party = { w = HN.Grudge.key(player), at = 0, why = "love" }
+    HN.Party.touch()
+    car1.chars[0] = player
+    clock = clock + 250 D.look(clock)
+    H.expect(D.driving(rec.id) == nil and D.last.why == "taken" and rec.ride ~= nil and rec.ride.drv == nil, "a player gets in at the wheel: the car is theirs, and ours is a passenger")
+    H.expect(car1.brake == 90 and car1.did[#car1.did] == "off" and hooks() == 0, "the drive over: the brake is as it was, the engine off, and nothing runs every frame any more")
+    car1.chars[0] = nil
+    R.alight(rec.id, "test") car1.did = {}
+    -- arriving
+    rec, body, s = driver()
+    c1 = D.take(body, rec, RT.walkState(rec.id), v, way, nil)
+    ticks(2)
+    car1.x, car1.kmh = 239.6, 0.5
+    ticks(2)
+    clock = clock + 250 D.look(clock)
+    H.expect(D.driving(rec.id) == nil and D.last.why == "there" and D.count.there >= 1, "at the end of the way, all but standing: there")
+    clock = clock + 1000 R.watch(clock)
+    H.expect(rec.ride == nil and s.drawn == true, "the drive is over and the car stands: the driver gets out")
+    -- something in the way: waits, then gives up; meanwhile it stands on the game's brake and is not pushed
+    car1.x, car1.kmh, car1.did = 200.5, 0, {}
+    rec, body, s = driver()
+    c1 = D.take(body, rec, RT.walkState(rec.id), v, way, nil)
+    inTheWay["203,200"] = { solid = true }
+    clock = clock + 250 D.look(clock)
+    ticks(2)
+    clock = clock + 250 D.look(clock)
+    local n0 = car1.pushes
+    ticks(3)
+    H.expect(c1.gap ~= nil and c1.gap <= 3.5 and car1.pushes == n0 and car1.brake == 90, "a thing in the way right ahead: the car stands on its brake and is not pushed against it (" .. tostring(c1.what) .. " " .. tostring(c1.gap) .. " ahead)")
+    clock = clock + (D.WAIT_S - 2) * 1000 D.look(clock)
+    H.expect(D.driving(rec.id) ~= nil, "... they wait")
+    inTheWay = {}
+    clock = clock + 250 D.look(clock)
+    ticks(2)
+    clock = clock + 250 D.look(clock)
+    n0 = car1.pushes
+    ticks(2)
+    H.expect(c1.gap == nil and car1.pushes == n0 + 2 and car1.brake == 0, "the way is clear: the brake comes off and it is pushed again")
+    inTheWay["203,200"] = { solid = true }
+    clock = clock + 250 D.look(clock)
+    clock = clock + (D.WAIT_S + 1) * 1000 D.look(clock)
+    H.expect(D.driving(rec.id) == nil and D.last.why == "blocked", "in the way for good: they give up")
+    inTheWay = {}
+    R.alight(rec.id, "test")
+    -- pushing and not moving: stuck, and it stops pushing
+    rec, body, s = driver()
+    c1 = D.take(body, rec, RT.walkState(rec.id), v, way, nil)
+    ticks(5)
+    clock = clock + 250 D.look(clock)
+    H.expect(D.driving(rec.id) ~= nil, "(pushing, not yet moving: a moment is no trouble)")
+    clock = clock + (D.STUCK_S + 1) * 1000
+    ticks(5)
+    D.look(clock)
+    H.expect(D.driving(rec.id) == nil and D.last.why == "stuck", "pushing and getting nowhere for seconds: stuck, and the pushing stops (nothing is ground along a wall)")
+    R.alight(rec.id, "test")
+    -- the driver is gone from the car: the drive is over
+    rec, body, s = driver()
+    c1 = D.take(body, rec, RT.walkState(rec.id), v, way, nil)
+    R.alight(rec.id, "test")
+    clock = clock + 250 D.look(clock)
+    H.expect(D.driving(rec.id) == nil and hooks() == 0, "the driver is out of the car: nobody drives it")
+    -- no way, no wheel
+    rec, body, s = driver()
+    local n1, w1 = D.take(body, rec, RT.walkState(rec.id), v, { 1, 1 }, nil)
+    H.expect(n1 == nil and rec.ride == nil, "no way to drive: they do not get in at all (" .. tostring(w1) .. ")")
+    car1.chars[0] = player
+    local n2 = D.take(body, rec, RT.walkState(rec.id), v, way, nil)
+    H.expect(n2 == nil and rec.ride == nil, "somebody sits at the wheel: it is not theirs to take")
+    car1.chars[0] = nil
+
+    HN.now, getCell, B.isStandable, getSpecificPlayer, B.isAlive, RT.after, getTimestampMs, Vector3f, instanceof, B.isNpcBody, Go.isNight = unpack(keep)
+    R.reset() D.reset()
+    for id in pairs(RT.bodies) do RT.bodies[id] = nil end
+    timeOfDay = nil
+    HN.removeAll()
+end
 do local ok154, err154 = pcall(section154)
 if HN.Defend ~= nil then HN.Defend.testHostile = nil end
 H.expect(ok154, "section 154 ran to the end (" .. tostring(err154) .. ")") end
@@ -39108,6 +39352,11 @@ H.expect(ok165, "section 165 ran to the end (" .. tostring(err165) .. ")") end
 do local ok166, err166 = pcall(section166)
 if HN.Defend ~= nil then HN.Defend.testHostile = nil end
 H.expect(ok166, "section 166 ran to the end (" .. tostring(err166) .. ")") end
+do -- (in a block: the function these stand in may have 200 locals and no more)
+    local ok, err = pcall(section167)
+    if HN.Defend ~= nil then HN.Defend.testHostile = nil end
+    H.expect(ok, "section 167 ran to the end (" .. tostring(err) .. ")")
+end
 end)()
 
 H.done()
