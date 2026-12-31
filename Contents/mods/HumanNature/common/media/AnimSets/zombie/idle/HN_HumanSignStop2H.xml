@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<animNode>
+	<m_Name>HN_HumanSignStop2H</m_Name>
+	<m_AnimName>Bob_EmoteStop02_2H</m_AnimName>
+	<m_Looped>false</m_Looped>
+	<m_SyncTrackingEnabled>false</m_SyncTrackingEnabled>
+	<m_BlendTime>0.30</m_BlendTime>
+	<m_ConditionPriority>28</m_ConditionPriority>
+	<m_Conditions x_name="76caa326-4584-56d0-88d5-ed606c33b94f">
+		<m_Name>HumanNature</m_Name>
+		<m_Type>BOOL</m_Type>
+		<m_Value>true</m_Value>
+	</m_Conditions>
+	<m_Conditions x_name="72667393-2726-5983-9a62-dcfaec0688fc">
+		<m_Name>HNSign</m_Name>
+		<m_Type>STRING</m_Type>
+		<m_Value>stop2h</m_Value>
+	</m_Conditions>
+	<m_Events x_name="0e84a35c-eb08-5d0b-a9c6-da9387657cf3">
+		<m_EventName>SetVariable</m_EventName>
+		<m_TimePc>0.25</m_TimePc>
+		<m_ParameterValue>HNSignPlayed=true</m_ParameterValue>
+	</m_Events>
+</animNode>

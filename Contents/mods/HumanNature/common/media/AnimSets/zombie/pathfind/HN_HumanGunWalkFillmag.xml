@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<animNode>
+	<m_Name>HN_HumanGunWalkFillmag</m_Name>
+	<m_AnimName>HN_Upper_IdleLoadMagazine</m_AnimName>
+	<m_Priority>10</m_Priority>
+	<m_Looped>true</m_Looped>
+	<m_SpeedScale>HNGunSpeed</m_SpeedScale>
+	<m_BlendTime>0.15</m_BlendTime>
+	<m_ConditionPriority>21</m_ConditionPriority>
+	<m_Conditions x_name="280fff32-308e-42c9-93d6-8bb71db92aca">
+		<m_Name>HumanNature</m_Name>
+		<m_Type>BOOL</m_Type>
+		<m_Value>true</m_Value>
+	</m_Conditions>
+	<m_Conditions x_name="be99b48f-d736-4734-bc75-f010db684fb8">
+		<m_Name>HNGunWalk</m_Name>
+		<m_Type>STRING</m_Type>
+		<m_Value>fillmag</m_Value>
+	</m_Conditions>
+</animNode>

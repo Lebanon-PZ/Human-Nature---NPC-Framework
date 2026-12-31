@@ -1,0 +1,7 @@
+name=Human Nature: Dog Talk
+id=HumanNatureDogTalk
+author=Your name here
+description=An unofficial module for Human Nature. Ask survivors about the dog they had. Not made or supported by the makers of Human Nature.
+modversion=1.0.0
+versionMin=42.23.0
+require=\HumanNature

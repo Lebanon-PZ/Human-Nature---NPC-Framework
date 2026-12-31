@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="utf-8"?>
+<animNode>
+	<m_Name>HN_HumanSprint</m_Name>
+	<m_AnimName>Bob_Sprint</m_AnimName>
+	<m_BlendTime>0.20</m_BlendTime>
+	<m_SpeedScale>1.00</m_SpeedScale>
+	<m_ConditionPriority>20</m_ConditionPriority>
+	<m_Conditions x_name="ffc6cd79-6dde-4566-bd92-24af84d05b7f">
+		<m_Name>HumanNature</m_Name>
+		<m_Type>BOOL</m_Type>
+		<m_Value>true</m_Value>
+	</m_Conditions>
+	<m_Conditions x_name="3cbf7e3c-262f-4729-86c2-2255bb78168a">
+		<m_Name>HNRun</m_Name>
+		<m_Type>BOOL</m_Type>
+		<m_Value>true</m_Value>
+	</m_Conditions>
+	<m_Conditions x_name="31f0b59a-91e8-4d4e-98f1-dc2277307268">
+		<m_Name>HNSprint</m_Name>
+		<m_Type>BOOL</m_Type>
+		<m_Value>true</m_Value>
+	</m_Conditions>
+	<m_Conditions x_name="7f6c068c-b8d1-4ffe-b460-0e0f278dc3f5">
+		<m_Name>bMoving</m_Name>
+		<m_Type>BOOL</m_Type>
+		<m_Value>true</m_Value>
+	</m_Conditions>
+	<m_Events x_name="0b5e09be-8ba9-460d-9181-7bd436817fdb">
+		<m_EventName>PlaySound</m_EventName>
+		<m_TimePc>0.15</m_TimePc>
+		<m_ParameterValue>HumanFootstepsCombined</m_ParameterValue>
+	</m_Events>
+	<m_Events x_name="abe864fd-867f-49a7-b040-cc06b2220e99">
+		<m_EventName>PlaySound</m_EventName>
+		<m_TimePc>0.6</m_TimePc>
+		<m_ParameterValue>HumanFootstepsCombined</m_ParameterValue>
+	</m_Events>
+</animNode>

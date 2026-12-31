@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<animNode>
+	<m_Name>HN_HumanSignHands</m_Name>
+	<m_AnimName>Bob_EmoteSurrender</m_AnimName>
+	<m_Looped>true</m_Looped>
+	<m_SyncTrackingEnabled>false</m_SyncTrackingEnabled>
+	<m_BlendTime>0.40</m_BlendTime>
+	<m_SpeedScale>0.48</m_SpeedScale>
+	<m_ConditionPriority>28</m_ConditionPriority>
+	<m_Conditions x_name="5b1f4c1e-2f7a-5d0c-9a43-6a1be1c0a701">
+		<m_Name>HumanNature</m_Name>
+		<m_Type>BOOL</m_Type>
+		<m_Value>true</m_Value>
+	</m_Conditions>
+	<m_Conditions x_name="5b1f4c1e-2f7a-5d0c-9a43-6a1be1c0a702">
+		<m_Name>HNSign</m_Name>
+		<m_Type>STRING</m_Type>
+		<m_Value>hands</m_Value>
+	</m_Conditions>
+	<m_Events x_name="5b1f4c1e-2f7a-5d0c-9a43-6a1be1c0a703">
+		<m_EventName>SetVariable</m_EventName>
+		<m_TimePc>0.05</m_TimePc>
+		<m_ParameterValue>HNSignPlayed=true</m_ParameterValue>
+	</m_Events>
+</animNode>

@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="utf-8"?>
+<animNode>
+	<m_Name>HN_HumanSwing1H</m_Name>
+	<m_AnimName>Bob_Attack1Hand01_Hit</m_AnimName>
+	<m_Looped>false</m_Looped>
+	<m_BlendTime>0.15</m_BlendTime>
+	<m_SpeedScale>0.80</m_SpeedScale>
+	<m_ConditionPriority>30</m_ConditionPriority>
+	<m_Conditions x_name="540f2dcd-6818-473f-a106-de503b9ef09d">
+		<m_Name>HumanNature</m_Name>
+		<m_Type>BOOL</m_Type>
+		<m_Value>true</m_Value>
+	</m_Conditions>
+	<m_Conditions x_name="61ad1e00-0b5c-4e55-84da-b39df886cf0c">
+		<m_Name>HNSwing1H</m_Name>
+		<m_Type>BOOL</m_Type>
+		<m_Value>true</m_Value>
+	</m_Conditions>
+	<m_Events x_name="664ef51e-e1f7-44f8-8990-37ff1d27ac55">
+		<m_EventName>SetVariable</m_EventName>
+		<m_TimePc>0.10</m_TimePc>
+		<m_ParameterValue>ZombieHitReaction=HeadLeft</m_ParameterValue>
+	</m_Events>
+	<m_Events x_name="50be9e77-7b78-4cdb-a7fa-9d95ea38c536">
+		<m_EventName>SetVariable</m_EventName>
+		<m_TimePc>0.25</m_TimePc>
+		<m_ParameterValue>HNSwingHit=true</m_ParameterValue>
+	</m_Events>
+	<m_Events x_name="a8fc21a1-67eb-478a-ad78-9521911a19fb">
+		<m_EventName>SetVariable</m_EventName>
+		<m_Time>End</m_Time>
+		<m_ParameterValue>HNSwing1H=false</m_ParameterValue>
+	</m_Events>
+</animNode>

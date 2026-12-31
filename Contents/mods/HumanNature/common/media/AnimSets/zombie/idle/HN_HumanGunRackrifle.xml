@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<animNode>
+	<m_Name>HN_HumanGunRackrifle</m_Name>
+	<m_AnimName>Bob_Reload_Bolt_Rack</m_AnimName>
+	<m_Looped>false</m_Looped>
+	<m_SpeedScale>HNGunSpeed</m_SpeedScale>
+	<m_BlendTime>0.15</m_BlendTime>
+	<m_ConditionPriority>30</m_ConditionPriority>
+	<m_Conditions x_name="77d45fb6-0afa-4335-8653-3f0e39517146">
+		<m_Name>HumanNature</m_Name>
+		<m_Type>BOOL</m_Type>
+		<m_Value>true</m_Value>
+	</m_Conditions>
+	<m_Conditions x_name="15eeb214-3124-4e78-8c01-35bd960cbe87">
+		<m_Name>HNGunDo</m_Name>
+		<m_Type>STRING</m_Type>
+		<m_Value>rackrifle</m_Value>
+	</m_Conditions>
+</animNode>

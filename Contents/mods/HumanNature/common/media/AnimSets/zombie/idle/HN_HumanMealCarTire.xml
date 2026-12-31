@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<animNode>
+	<m_Name>HN_HumanMealCarTire</m_Name>
+	<m_AnimName>Bob_IdleMakingLow</m_AnimName>
+	<m_Looped>true</m_Looped>
+	<m_SyncTrackingEnabled>false</m_SyncTrackingEnabled>
+	<m_BlendTime>0.30</m_BlendTime>
+	<m_SpeedScale>0.80</m_SpeedScale>
+	<m_ConditionPriority>28</m_ConditionPriority>
+	<m_Conditions x_name="8d8a6e74-4e42-5ad5-8181-5731afd1443a">
+		<m_Name>HumanNature</m_Name>
+		<m_Type>BOOL</m_Type>
+		<m_Value>true</m_Value>
+	</m_Conditions>
+	<m_Conditions x_name="6b90d32e-60b8-50a5-b407-b41b7f880439">
+		<m_Name>HNMeal</m_Name>
+		<m_Type>STRING</m_Type>
+		<m_Value>cartire</m_Value>
+	</m_Conditions>
+	<m_Events x_name="b675a309-e9c8-51c1-9aac-a6199073c602">
+		<m_EventName>SetVariable</m_EventName>
+		<m_TimePc>0.25</m_TimePc>
+		<m_ParameterValue>HNMealPlayed=true</m_ParameterValue>
+	</m_Events>
+</animNode>

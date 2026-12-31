@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="utf-8"?>
+<animNode>
+	<m_Name>HN_HumanSwingSpearWalk</m_Name>
+	<m_AnimName>Bob_AttackSpear02_Hit</m_AnimName>
+	<m_Looped>false</m_Looped>
+	<m_BlendTime>0.15</m_BlendTime>
+	<m_SpeedScale>0.80</m_SpeedScale>
+	<m_ConditionPriority>30</m_ConditionPriority>
+	<m_Conditions x_name="45222854-4b7d-462f-baa0-bcffe325a40e">
+		<m_Name>HumanNature</m_Name>
+		<m_Type>BOOL</m_Type>
+		<m_Value>true</m_Value>
+	</m_Conditions>
+	<m_Conditions x_name="887dd834-7c36-427a-af20-b8004a50f034">
+		<m_Name>HNSwingSpear</m_Name>
+		<m_Type>BOOL</m_Type>
+		<m_Value>true</m_Value>
+	</m_Conditions>
+	<m_Events x_name="66df8853-d1b4-4647-bea0-e7d84167e3f7">
+		<m_EventName>SetVariable</m_EventName>
+		<m_TimePc>0.10</m_TimePc>
+		<m_ParameterValue>ZombieHitReaction=HeadRight</m_ParameterValue>
+	</m_Events>
+	<m_Events x_name="35787956-135d-4622-9b63-6b2444224dac">
+		<m_EventName>SetVariable</m_EventName>
+		<m_TimePc>0.25</m_TimePc>
+		<m_ParameterValue>HNSwingHit=true</m_ParameterValue>
+	</m_Events>
+	<m_Events x_name="ac981cbc-40e5-4810-98b5-19089ecb00ec">
+		<m_EventName>SetVariable</m_EventName>
+		<m_Time>End</m_Time>
+		<m_ParameterValue>HNSwingSpear=false</m_ParameterValue>
+	</m_Events>
+</animNode>

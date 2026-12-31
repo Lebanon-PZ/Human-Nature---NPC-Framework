@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<animNode>
+	<m_Name>HN_HumanGunFillmag</m_Name>
+	<m_AnimName>Bob_IdleLoadMagazine</m_AnimName>
+	<m_Looped>true</m_Looped>
+	<m_SpeedScale>HNGunSpeed</m_SpeedScale>
+	<m_BlendTime>0.15</m_BlendTime>
+	<m_ConditionPriority>30</m_ConditionPriority>
+	<m_Conditions x_name="db5b65d2-01c6-43da-8ce5-5643c2c15d09">
+		<m_Name>HumanNature</m_Name>
+		<m_Type>BOOL</m_Type>
+		<m_Value>true</m_Value>
+	</m_Conditions>
+	<m_Conditions x_name="2135034f-b067-4252-87a9-75b74ef49494">
+		<m_Name>HNGunDo</m_Name>
+		<m_Type>STRING</m_Type>
+		<m_Value>fillmag</m_Value>
+	</m_Conditions>
+</animNode>

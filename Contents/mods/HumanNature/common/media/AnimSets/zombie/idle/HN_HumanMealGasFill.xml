@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<animNode>
+	<m_Name>HN_HumanMealGasFill</m_Name>
+	<m_AnimName>Bob_IdleFill_GasCanAtPump</m_AnimName>
+	<m_Looped>true</m_Looped>
+	<m_SyncTrackingEnabled>false</m_SyncTrackingEnabled>
+	<m_BlendTime>0.30</m_BlendTime>
+	<m_SpeedScale>0.40</m_SpeedScale>
+	<m_ConditionPriority>28</m_ConditionPriority>
+	<m_Conditions x_name="3bc04146-fd03-5c2d-9611-65e103fae309">
+		<m_Name>HumanNature</m_Name>
+		<m_Type>BOOL</m_Type>
+		<m_Value>true</m_Value>
+	</m_Conditions>
+	<m_Conditions x_name="264b49b1-9e92-5757-ab19-be7dc30f9244">
+		<m_Name>HNMeal</m_Name>
+		<m_Type>STRING</m_Type>
+		<m_Value>gasfill</m_Value>
+	</m_Conditions>
+	<m_Events x_name="0caa2073-086b-5ea4-afc5-079a346d4ff6">
+		<m_EventName>SetVariable</m_EventName>
+		<m_TimePc>0.25</m_TimePc>
+		<m_ParameterValue>HNMealPlayed=true</m_ParameterValue>
+	</m_Events>
+</animNode>

@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<animNode>
+	<m_Name>HN_HumanAim2H</m_Name>
+	<m_AnimName>Bob_IdleAimBat</m_AnimName>
+	<m_Looped>true</m_Looped>
+	<m_BlendTime>0.20</m_BlendTime>
+	<m_SpeedScale>0.80</m_SpeedScale>
+	<m_ConditionPriority>25</m_ConditionPriority>
+	<m_Conditions x_name="04bf4b15-cfaa-4143-962f-5b8c5ab67c55">
+		<m_Name>HumanNature</m_Name>
+		<m_Type>BOOL</m_Type>
+		<m_Value>true</m_Value>
+	</m_Conditions>
+	<m_Conditions x_name="dbe7d019-c7b9-4a17-9326-5b4a3abdba36">
+		<m_Name>HNAim</m_Name>
+		<m_Type>STRING</m_Type>
+		<m_Value>2h</m_Value>
+	</m_Conditions>
+	<m_Events x_name="dbb3eec8-9caf-45e0-8e30-7260a716029d">
+		<m_EventName>SetVariable</m_EventName>
+		<m_TimePc>0.50</m_TimePc>
+		<m_ParameterValue>HNAimPlayed=true</m_ParameterValue>
+	</m_Events>
+</animNode>

@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<animNode>
+	<m_Name>HN_HumanGunLoadrevolver</m_Name>
+	<m_AnimName>Bob_Reload_Revolver_Load</m_AnimName>
+	<m_Looped>true</m_Looped>
+	<m_SpeedScale>HNGunSpeed</m_SpeedScale>
+	<m_BlendTime>0.15</m_BlendTime>
+	<m_ConditionPriority>30</m_ConditionPriority>
+	<m_Conditions x_name="f86783b8-59c0-459d-90a5-096b12c2d29b">
+		<m_Name>HumanNature</m_Name>
+		<m_Type>BOOL</m_Type>
+		<m_Value>true</m_Value>
+	</m_Conditions>
+	<m_Conditions x_name="4aabab26-bc12-4550-8158-0f2157e07ed2">
+		<m_Name>HNGunDo</m_Name>
+		<m_Type>STRING</m_Type>
+		<m_Value>loadrevolver</m_Value>
+	</m_Conditions>
+</animNode>

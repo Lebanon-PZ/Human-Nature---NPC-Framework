@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<animNode>
+	<m_Name>HN_HumanBandageHead</m_Name>
+	<m_AnimName>Bob_BandageHead</m_AnimName>
+	<m_Looped>true</m_Looped>
+	<m_BlendTime>0.20</m_BlendTime>
+	<m_SpeedScale>0.80</m_SpeedScale>
+	<m_ConditionPriority>30</m_ConditionPriority>
+	<m_Conditions x_name="c98d40dc-e6e9-473e-88c0-adedfc7eeb57">
+		<m_Name>HumanNature</m_Name>
+		<m_Type>BOOL</m_Type>
+		<m_Value>true</m_Value>
+	</m_Conditions>
+	<m_Conditions x_name="3b8bd276-a363-416d-851a-9df00c93f514">
+		<m_Name>HNBandage</m_Name>
+		<m_Type>STRING</m_Type>
+		<m_Value>Head</m_Value>
+	</m_Conditions>
+	<m_Events x_name="3226f3c1-acfb-48ee-930c-f7a4277597c2">
+		<m_EventName>SetVariable</m_EventName>
+		<m_TimePc>0.25</m_TimePc>
+		<m_ParameterValue>HNBandagePlayed=true</m_ParameterValue>
+	</m_Events>
+</animNode>

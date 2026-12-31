@@ -1,0 +1,123 @@
+VERSION = 1,
+
+option HumanNature.Enabled
+{
+	type = boolean,
+	default = true,
+	page = HumanNature,
+	translation = HumanNature_Enabled,
+}
+
+option HumanNature.Preset
+{
+	type = enum,
+	numValues = 5,
+	default = 3,
+	page = HumanNature,
+	translation = HumanNature_Preset,
+	valueTranslation = HumanNature_Preset,
+}
+
+option HumanNature.StartPeople
+{
+	type = enum,
+	numValues = 7,
+	default = 4,
+	page = HumanNature,
+	translation = HumanNature_StartPeople,
+	valueTranslation = HumanNature_StartPeople,
+}
+
+option HumanNature.StartCustom
+{
+	type = integer,
+	min = 0,
+	max = 450,
+	default = 200,
+	page = HumanNature,
+	translation = HumanNature_StartCustom,
+}
+
+option HumanNature.StartTown
+{
+	type = integer,
+	min = 0,
+	max = 60,
+	default = 15,
+	page = HumanNature,
+	translation = HumanNature_StartTown,
+}
+
+option HumanNature.Newcomers
+{
+	type = enum,
+	numValues = 4,
+	default = 3,
+	page = HumanNature,
+	translation = HumanNature_Newcomers,
+	valueTranslation = HumanNature_Newcomers,
+}
+
+option HumanNature.Strangers
+{
+	type = enum,
+	numValues = 3,
+	default = 2,
+	page = HumanNature,
+	translation = HumanNature_Strangers,
+	valueTranslation = HumanNature_Strangers,
+}
+
+option HumanNature.Walkies
+{
+	type = enum,
+	numValues = 5,
+	default = 3,
+	page = HumanNature,
+	translation = HumanNature_Walkies,
+	valueTranslation = HumanNature_Walkies,
+}
+
+option HumanNature.Raids
+{
+	type = enum,
+	numValues = 4,
+	default = 3,
+	page = HumanNature,
+	translation = HumanNature_Raids,
+	valueTranslation = HumanNature_Raids,
+}
+
+option HumanNature.Captive
+{
+	type = boolean,
+	default = true,
+	page = HumanNature,
+	translation = HumanNature_Captive,
+}
+
+option HumanNature.Cars
+{
+	type = enum,
+	numValues = 3,
+	default = 3,
+	page = HumanNature,
+	translation = HumanNature_Cars,
+	valueTranslation = HumanNature_Cars,
+}
+
+option HumanNature.Romance
+{
+	type = boolean,
+	default = true,
+	page = HumanNature,
+	translation = HumanNature_Romance,
+}
+
+option HumanNature.Debug
+{
+	type = boolean,
+	default = false,
+	page = HumanNature,
+	translation = HumanNature_Debug,
+}

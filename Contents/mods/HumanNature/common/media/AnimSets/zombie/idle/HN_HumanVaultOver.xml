@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<animNode>
+	<m_Name>HN_HumanVaultOver</m_Name>
+	<m_AnimName>Bob_ClimbFence_Success</m_AnimName>
+	<m_Looped>false</m_Looped>
+	<m_SyncTrackingEnabled>false</m_SyncTrackingEnabled>
+	<m_BlendTime>0.15</m_BlendTime>
+	<m_SpeedScale>1.20</m_SpeedScale>
+	<m_ConditionPriority>31</m_ConditionPriority>
+	<m_Conditions x_name="0f5b8514-b8b8-403e-b433-363b3422977a">
+		<m_Name>HumanNature</m_Name>
+		<m_Type>BOOL</m_Type>
+		<m_Value>true</m_Value>
+	</m_Conditions>
+	<m_Conditions x_name="9a9079f1-27d5-4c81-9d7e-0a9e0c08fed6">
+		<m_Name>HNVault</m_Name>
+		<m_Type>STRING</m_Type>
+		<m_Value>over</m_Value>
+	</m_Conditions>
+	<m_Events x_name="bf323427-86db-46c8-8aef-41e64cbed20d">
+		<m_EventName>SetVariable</m_EventName>
+		<m_TimePc>0.25</m_TimePc>
+		<m_ParameterValue>HNVaultPlayed=over</m_ParameterValue>
+	</m_Events>
+	<m_Events x_name="5d1f0c0e-6b0a-4a53-9f3e-2d1c1f7a9b11">
+		<m_EventName>SetVariable</m_EventName>
+		<m_Time>End</m_Time>
+		<m_ParameterValue>HNVaultPlayed=down</m_ParameterValue>
+	</m_Events>
+</animNode>

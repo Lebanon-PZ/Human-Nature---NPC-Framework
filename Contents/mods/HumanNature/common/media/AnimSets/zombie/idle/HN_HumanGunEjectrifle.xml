@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<animNode>
+	<m_Name>HN_HumanGunEjectrifle</m_Name>
+	<m_AnimName>Bob_Reload_Rifle_Load</m_AnimName>
+	<m_Looped>false</m_Looped>
+	<m_AnimReverse>true</m_AnimReverse>
+	<m_SpeedScale>HNGunSpeed</m_SpeedScale>
+	<m_BlendTime>0.15</m_BlendTime>
+	<m_ConditionPriority>30</m_ConditionPriority>
+	<m_Conditions x_name="e283aa13-7eb0-48fe-b8d0-5504439b22be">
+		<m_Name>HumanNature</m_Name>
+		<m_Type>BOOL</m_Type>
+		<m_Value>true</m_Value>
+	</m_Conditions>
+	<m_Conditions x_name="508288b0-fd39-49b0-a2d8-16858c8d2d80">
+		<m_Name>HNGunDo</m_Name>
+		<m_Type>STRING</m_Type>
+		<m_Value>ejectrifle</m_Value>
+	</m_Conditions>
+</animNode>
