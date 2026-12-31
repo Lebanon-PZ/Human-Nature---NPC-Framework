@@ -1122,6 +1122,7 @@ landStomp = function(id, s, byClock)
     local times = HN.tryOnce("fight.hitTimes", Fight.hitTimes, z) or 1
     body:setCriticalHit(false)
     z:Hit(Fight.hands(), body, dmg, false, del)
+    HN.tryOnce("chase.afterHit", Chase.afterHit, z)
     last.hit, last.head, last.behind, last.dmg, last.del, last.times, last.shoes = true, head, behind, dmg, del, times, power
     last.before, last.lost = before, before - z:getHealth()
     last.expect = dmg * times * del * Fight.NOT_PLAYER * Fight.BODY_LEVEL * Fight.GLOBAL

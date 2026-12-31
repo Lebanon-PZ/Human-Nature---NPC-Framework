@@ -396,6 +396,7 @@ function Chase.free(zombie, zx, zy, d2)
     local t = zombie:getTarget()
     if t == nil then return true, nil end
     if not Chase.SWITCH or not instanceof(t, "IsoPlayer") then return false, nil end
+    if zombie:getCurrentStateName() == "AttackState" then return false, nil end
     return math.sqrt(HN.dist2(zx, zy, t:getX(), t:getY())) > math.sqrt(d2) + Chase.NEARER, t
 end
 Chase.SWITCH = true
@@ -612,7 +613,14 @@ function Chase.update(now, bodies, states)
     end
 end
 
-local CLIMB = nil
+local CLIMB, ATTACK = nil, nil
+local function states()
+    if CLIMB ~= nil then return true end
+    if ClimbOverFenceState == nil or AttackState == nil then return false end
+    CLIMB = { [ClimbOverFenceState.instance()] = true, [ClimbThroughWindowState.instance()] = true }
+    ATTACK = AttackState.instance()
+    return true
+end
 Chase.LETGO = true
 Chase.climbs = 0
 local function letGo(z)
@@ -621,13 +629,14 @@ local function letGo(z)
     if t ~= nil and instanceof(t, "IsoZombie") then z:setTarget(nil) end
 end
 function Chase.onState(who, state)
-    if CLIMB == nil then CLIMB = { [ClimbOverFenceState.instance()] = true, [ClimbThroughWindowState.instance()] = true } end
-    if state == nil or not CLIMB[state] or not instanceof(who, "IsoZombie") then return end
-    Chase.climbs = Chase.climbs + 1
+    if not states() or state == nil or not (CLIMB[state] or state == ATTACK) or not instanceof(who, "IsoZombie") then return end
+    if CLIMB[state] then Chase.climbs = Chase.climbs + 1 end
     letGo(who)
 end
 function Chase.afterHit(z)
-    if instanceof(z, "IsoZombie") and CLIMB ~= nil and CLIMB[z:getCurrentState()] then letGo(z) end
+    if not instanceof(z, "IsoZombie") or not states() then return end
+    local state = z:getCurrentState()
+    if CLIMB[state] or state == ATTACK then letGo(z) end
 end
 
 function Chase.reset()

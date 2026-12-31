@@ -1,4 +1,4 @@
-# Human Nature (v1.1.0)
+# Human Nature (v1.1.0.1)
 
 NPC survivors for Project Zomboid Build 42. Up to 450 people live in Knox County with their own homes, pasts and plans, whether you ever meet them or not.
 
@@ -36,7 +36,7 @@ The Steam Workshop version is the easy way. From GitHub: **Code**, **Download ZI
 
 The download leaves out the reload-while-walking animations, because they are built from the game's own files. To build them, run `python tools/make_upper_clips.py` in the unzipped folder before you copy it. If your game is not in `C:\Steam`, add its folder after the command.
 
-When the mod is running, console.txt says `[HumanNature] loaded v1.1.0`.
+When the mod is running, console.txt says `[HumanNature] loaded v1.1.0.1`.
 
 ## Coming from A-Life?
 

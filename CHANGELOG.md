@@ -8,6 +8,12 @@ Newest first. Only a release gets a new number, and the number tells you how big
 | 1.**X**.0 | New content | 1.1.0 |
 | 1.0.**X** | Fixes and improvements | 1.0.1 |
 
+## 1.1.0.1 (December 2026)
+
+A hotfix for 1.1.
+
+- The game no longer drops you to the main menu when one of your people hits a zombie that is attacking you, or draws one off you mid-attack.
+
 ## 1.1.0 (December 2026)
 
 Everything that changed since 1.0. The big one: survivors drive.

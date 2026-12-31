@@ -1,7 +1,7 @@
 HumanNature = HumanNature or {}
 local HN = HumanNature
 
-HN.VERSION = "1.1.0"
+HN.VERSION = "1.1.0.1"
 HN.TAG = "[HumanNature]"
 
 HN.enabled = true
